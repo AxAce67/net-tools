@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { sameTimeZone } from './timeZones.ts';
 import { choosePlace, type Candidate } from './choosePlace.ts';
 import { guessedPlace, placeName } from './place.ts';
-import { placeFromName, placeOfRegion } from './placeHints.ts';
+import { placeFromName, placeFromNames, placeOfRegion } from './placeHints.ts';
 
 const at = (city: string | null, region: string | null, lat: number, lon: number, radius: number | null = null): Candidate => ({ city, cityJa: null, region, regionJa: null, country: 'JP', lat, lon, radius, timeZone: 'Asia/Tokyo' });
 const YOKOHAMA = at('Yokohama', 'Kanagawa', 35.44, 139.64, 10);
@@ -23,6 +23,12 @@ test('prefectures in the reverse names of Japanese providers', () => {
 
 test('names that do not stand for one prefecture say nothing', () => {
   for (const name of ['p794130-ipoe.ipoe.ocn.ne.jp', 'flh2-125-198-225-161.osk.mesh.ad.jp', 'p1.tubecm01.ap.so-net.ne.jp', 'i1.s99.a049.ap.plala.or.jp', 'x.osaka.ocn.ne.jp.example.com', '', null]) assert.equal(placeFromName(name), null, String(name));
+});
+
+test('names of one address that contradict each other say nothing', () => {
+  assert.equal(placeFromNames(['syd10s01-in-f99.1e100.net', 'nrt12s30-in-f3.1e100.net']), null);
+  assert.equal(placeFromNames(['nrt12s30-in-f3.1e100.net', 'example.com'])?.city, 'Tokyo');
+  assert.equal(placeFromNames([]), null);
 });
 
 test('a hint corrects a database in the wrong prefecture and keeps one in the right', () => {

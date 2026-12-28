@@ -3,7 +3,7 @@ import type { CityResponse } from 'mmdb-lib';
 import { choosePlace, type Candidate } from '@/lib/choosePlace';
 import { classify, formatAddress, maskOf, parseAddress, type Address } from '@/lib/ip';
 import { networkKind, type NetworkKind } from '@/lib/networkKind';
-import { placeFromName } from '@/lib/placeHints';
+import { placeFromNames } from '@/lib/placeHints';
 import { abuseContacts, announcedBy } from './bgp';
 import { cloudPlace } from './cloudRanges';
 import { dbs, geoReady } from './geoDatabases';
@@ -52,10 +52,10 @@ function candidate(record: CityResponse | null | undefined): Candidate | null {
   return { city: city?.en ?? null, cityJa: city?.ja ?? null, region: region?.en ?? null, regionJa: region?.ja ?? null, country: record?.country?.iso_code ?? null, lat, lon, radius: accuracy_radius ?? null, timeZone: time_zone ?? null };
 }
 
-/** Place and country of a public address. The reverse name, when the caller has it, can say more than the databases. */
-export function locate(ip: string, hostname: string | null = null): Pick<IpInfo, 'location' | 'country'> {
+/** Place and country of a public address. Its reverse names, when the caller has them, can say more than the databases. */
+export function locate(ip: string, hostnames: string[] = []): Pick<IpInfo, 'location' | 'country'> {
   const records = [dbs.geolite?.get(ip), dbs.city?.get(ip)];
-  const chosen = choosePlace(candidate(records[0]), candidate(records[1]), placeFromName(hostname) ?? cloudPlace(ip));
+  const chosen = choosePlace(candidate(records[0]), candidate(records[1]), placeFromNames(hostnames) ?? cloudPlace(ip));
   const nation = (code: string | null | undefined): IpInfo['country'] => {
     if (!code) return null;
     // The databases' Japanese names are formal and partly outdated (グルジア共和国, ネパール王国).
@@ -72,7 +72,9 @@ export function locate(ip: string, hostname: string | null = null): Pick<IpInfo,
 
 const within = <T>(ms: number, promise: Promise<T>): Promise<T | null> => Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
-async function reverseName(address: Address): Promise<Pick<IpInfo, 'hostname' | 'hostnameConfirmed' | 'hostnameFailed'>> {
+type ReverseName = Pick<IpInfo, 'hostname' | 'hostnameConfirmed' | 'hostnameFailed'>;
+
+async function reverseName(address: Address): Promise<{ name: ReverseName; names: string[] }> {
   const ip = formatAddress(address);
   const names = await within(
     1_500,
@@ -82,13 +84,13 @@ async function reverseName(address: Address): Promise<Pick<IpInfo, 'hostname' | 
     }),
   );
   const hostname = names?.[0] ?? null;
-  if (!hostname) return { hostname: null, hostnameConfirmed: null, hostnameFailed: names === null };
+  if (!names || !hostname) return { name: { hostname: null, hostnameConfirmed: null, hostnameFailed: names === null }, names: [] };
   const back = await within(1_000, lookupHost(hostname, { all: true }));
   const same = (other: string) => {
     const address = parseAddress(other);
     return address !== null && formatAddress(address) === ip;
   };
-  return { hostname, hostnameConfirmed: back ? back.some((a) => same(a.address)) : null, hostnameFailed: false };
+  return { name: { hostname, hostnameConfirmed: back ? back.some((a) => same(a.address)) : null, hostnameFailed: false }, names };
 }
 
 function networkOf(address: Address): string | null {
@@ -114,14 +116,14 @@ export async function describe(address: Address): Promise<IpInfo> {
   const ip = formatAddress(address);
   const scope = classify(address);
   const asn = scope === 'global' ? dbs.asn?.get(ip) : undefined;
-  const name = scope === 'global' ? await reverseName(address) : { hostname: null, hostnameConfirmed: null, hostnameFailed: false };
+  const { name, names } = scope === 'global' ? await reverseName(address) : { name: { hostname: null, hostnameConfirmed: null, hostnameFailed: false }, names: [] };
   return {
     ip,
     family: address.family,
     scope,
     ...name,
     network: scope === 'global' ? networkOf(address) : null,
-    ...(scope === 'global' ? locate(ip, name.hostname) : { location: null, country: null }),
+    ...(scope === 'global' ? locate(ip, names) : { location: null, country: null }),
     asn: asn?.autonomous_system_number ? { number: asn.autonomous_system_number, org: asn.autonomous_system_organization ?? '' } : null,
   };
 }

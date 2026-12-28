@@ -54,6 +54,12 @@ const SAKURA: Record<string, [string, string, string, number, number]> = {
   os: ['Osaka', '大阪市', 'osaka', 34.69, 135.5],
 };
 
+/** An address can have several names (one of Google's says both Sydney and Tokyo): they only count when they agree. */
+export function placeFromNames(names: string[]): Spot | null {
+  const spots = names.flatMap((name) => placeFromName(name) ?? []);
+  return spots.every((spot) => spot.lat === spots[0].lat && spot.lon === spots[0].lon) ? (spots[0] ?? null) : null;
+}
+
 export function placeFromName(hostname: string | null | undefined): Spot | null {
   const name = hostname?.toLowerCase().replace(/\.$/, '');
   if (!name) return null;
