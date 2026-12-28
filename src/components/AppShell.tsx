@@ -46,7 +46,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   const rest = useRest(locale);
   const items = [
     { href: '', label: nav.connection, current: rest === '' || rest.startsWith('/me/') },
-    { href: '/lookup', label: nav.tools, current: rest.startsWith('/lookup') || rest === '/subnet' || rest === '/mailheader' },
+    { href: '/lookup', label: nav.tools, current: rest.startsWith('/lookup') || rest === '/subnet' || rest === '/mailheader' || rest.startsWith('/guide/') },
   ];
   return (
     <nav className="flex gap-1 text-sm max-[389px]:order-last max-[389px]:-ml-2.5 max-[389px]:w-full">

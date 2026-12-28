@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
@@ -9,6 +10,8 @@ import { ToolFrame, type ToolNames } from '../Frame';
 import { CopyButton, ErrorBox, Loading, pill } from '../ui';
 import { Skeleton } from '../shadcn/skeleton';
 import SearchBox from '../SearchBox';
+import { fill } from '@/i18n/text';
+import { GUIDES, isGuide, nextStep, stepHref } from './guides';
 import { EXAMPLES, fetchTool, TOOL_API, type Tool } from './tools';
 import { BgpResult } from './results/bgp';
 import { BlacklistResult } from './results/blacklist';
@@ -108,10 +111,12 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
   function submit() {
     const value = input.trim();
     if (value && value === query) setAttempt((n) => n + 1);
-    else if (value) router.push(`${pathname}?q=${encodeURIComponent(value)}`);
+    else if (value) router.push(`${pathname}?${new URLSearchParams({ q: value, ...(isGuide(guide) ? { guide } : {}) })}`);
   }
 
   const Render = RENDERERS[tool];
+  const guide = params.get('guide');
+  const next = isGuide(guide) ? nextStep(guide, tool) : null;
 
   return (
     <ToolFrame tool={tool} query={query} title={t.tools[tool].name} lead={t.tools[tool].description} t={t} names={names} locale={locale}>
@@ -148,6 +153,19 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
               </a>
             </p>
           </>
+        )}
+        {isGuide(guide) && (state.status === 'error' || state.status === 'done') && (
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {next && (
+              <Link href={stepHref(locale, guide, next, query)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 py-2 text-[15px] font-medium text-primary-foreground hover:no-underline">
+                {fill(t.guideNext, { step: t.guides[guide].steps[(GUIDES[guide] as readonly string[]).indexOf(next)] })}
+                <ArrowRight aria-hidden className="size-4 shrink-0" />
+              </Link>
+            )}
+            <Link href={`/${locale}/guide/${guide}`} className="inline-flex min-h-9 items-center text-sm">
+              {next ? t.guideAll : t.guideEnd}
+            </Link>
+          </div>
         )}
       </div>
     </ToolFrame>

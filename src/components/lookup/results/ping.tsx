@@ -12,10 +12,11 @@ import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
 import Choice from './Choice';
 import { ToolLink, type ResultProps } from './shared';
+import World from './World';
 
 type RouteState = { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: string } | { status: 'done'; results: RouteData['results'] };
 
-export function PingResult({ data, t, common }: ResultProps<PingData>) {
+export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
   const m = t.measure;
   const family = useSearchParams().get('family') ?? '';
   const [route, setRoute] = useKept<RouteState>(`route:${data.host}:${family}`, { status: 'idle' });
@@ -105,6 +106,8 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
           {traced && map.dropped && ` ${m.mapDropped}`}
         </p>
       </div>
+
+      <World kind="ping" host={data.host} extra={family ? { family } : {}} t={t} locale={locale} />
 
       <div className="mt-8">
         {traced?.map((r) => (

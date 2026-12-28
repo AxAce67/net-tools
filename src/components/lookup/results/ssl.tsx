@@ -45,6 +45,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
         items={[
           { ok: weak ? null : true, label: s.versions, value: weak ? s.weak : s.modernOnly, hint: weak ? t.check.advice.oldTls : undefined },
           ...(data.authorized ? [{ ok: data.revoked === null ? ('info' as const) : !data.revoked, label: s.revocation, value: data.revoked === null ? s.revokedUnknown : data.revoked ? s.revoked : s.notRevoked }] : []),
+          { ok: data.postQuantum ? true : ('info' as const), label: s.quantum, value: data.postQuantum === null ? common.unknown : data.postQuantum ? s.quantumYes : s.quantumNo, hint: data.postQuantum === false ? s.quantumHint : undefined },
           { label: s.issuer, value: leaf?.issuer ?? '—' },
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}

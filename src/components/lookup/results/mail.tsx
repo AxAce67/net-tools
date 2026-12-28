@@ -7,6 +7,8 @@ import { dmarcStrength, spfStrength, type Strength } from '@/lib/mailPolicy';
 import type { MailData } from '@/lib/server/mail';
 import SearchBox from '../../SearchBox';
 import { Badge, Checks, Hero, More, Muted, Row, Status, Table, type Tone } from '../../ui';
+import { DmarcMaker, SpfMaker } from './RecordMaker';
+import SmtpCheck from './SmtpCheck';
 import { Mono, ToolLink, type ResultProps } from './shared';
 
 const TONES: Record<Strength, Tone> = { good: 'good', weak: 'warn', broken: 'bad', missing: 'bad' };
@@ -67,6 +69,14 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
           ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
         ]}
       />
+      {!data.mx.nullMx && <SmtpCheck domain={data.domain} enforced={data.mtaSts.enforced} t={t} locale={locale} />}
+      <div className="mt-4" />
+      <More label={data.spf ? t.maker.spfChange : t.maker.spfNew} open={tones.spf === 'bad'}>
+        <SpfMaker data={data} t={t} common={common} locale={locale} />
+      </More>
+      <More label={data.dmarc ? t.maker.dmarcChange : t.maker.dmarcNew} open={tones.dmarc === 'bad'}>
+        <DmarcMaker data={data} t={t} common={common} locale={locale} />
+      </More>
       <More label={m.mx} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
         {data.mx.nullMx ? (
           <Row label="MX">{m.nullMx}</Row>

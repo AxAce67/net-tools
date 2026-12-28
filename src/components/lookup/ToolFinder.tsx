@@ -7,7 +7,8 @@ import type { Locale } from '@/i18n/locales';
 import { useKept } from '../useKept';
 import { fill } from '@/i18n/text';
 import { kindOf } from '@/lib/query';
-import { TOOL_ICONS } from '../icons';
+import { GUIDE_ICONS, TOOL_ICONS } from '../icons';
+import { GUIDE_IDS } from './guides';
 import { LinkList, pill, Surface } from '../ui';
 import SearchBox from '../SearchBox';
 import { TOOL_GROUPS, toolsFor } from './tools';
@@ -80,6 +81,12 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
           <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-3')}</Surface>
         ) : (
           <div className="gap-3 lg:columns-2">
+            <section className="mb-3 break-inside-avoid">
+              <Surface className="px-2 sm:px-3">
+                <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
+                <LinkList items={GUIDE_IDS.map((id) => ({ href: `/${locale}/guide/${id}`, name: t.guides[id].name, description: t.guides[id].short, icon: GUIDE_ICONS[id] }))} />
+              </Surface>
+            </section>
             {TOOL_GROUPS.map((group) => (
               <section key={group.id} className="mb-3 break-inside-avoid">
                 <Surface className="px-2 sm:px-3">

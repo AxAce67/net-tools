@@ -41,6 +41,18 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   a tool early for names that do not exist or have broken DNSSEC, TLS versions are
   `null` when the server stayed silent, and each blocklist must list its own test
   entry before "not listed" is believed (`works()` in `dnsbl.ts`).
+- `world.ts` measures ping and DNS from about 20 countries through Globalping
+  (public, no account: 250 tests an hour for this server, one per country), so it
+  runs only on a button press, is cached and has its own limit per visitor.
+- `smtp.ts` connects to a domain's mail servers and stops after STARTTLS; it
+  never names a sender or sends a message. A server that does not answer is
+  "could not check", not "down".
+- `src/lib/recordMaker.ts` writes SPF and DMARC records from what is published
+  now. An `include:` belongs in `SENDERS` only if the name really has an SPF
+  record (`dig TXT`).
+- Problem guides (`/guide/<id>`, steps in `src/components/lookup/guides.ts`): the
+  steps open the ordinary tools with `&guide=<id>`, and the tool offers the next
+  step below its answer. They never run several tools at once.
 - What two tools judge is judged in one place: SPF, DMARC and DKIM in
   `src/lib/mailPolicy.ts`, the kind of network in `src/lib/networkKind.ts`.
   Certificate revocation reads the authority's CRL (`src/lib/der.ts`).
@@ -56,7 +68,8 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   must go through `src/lib/server/safeNet.ts`: `safeFetch()` for HTTP, or
   `assertPublic()` before connecting (Node skips `lookup` for IP literals) and
   `safeLookup` for the connection, so private, loopback, link-local and
-  metadata addresses can never be reached. Ports 80 and 443 only.
+  metadata addresses can never be reached. Ports 80 and 443 only, and 25 in
+  `smtp.ts` for hosts from MX records.
 - `src/lib/query.ts` tells what a visitor typed (domain, IP, AS, URL, CIDR);
   `lookup/tools.ts` maps that to the tools that accept it. `ToolFinder` (the one
   input on `/lookup`) and `ToolFrame` (same target, other tool) both use it.

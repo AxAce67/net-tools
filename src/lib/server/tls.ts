@@ -81,7 +81,10 @@ function describeCert(cert: PeerCertificate): Cert {
 const TLS_VERSIONS = ['TLSv1.3', 'TLSv1.2', 'TLSv1.1', 'TLSv1'] as const;
 type TlsVersion = (typeof TLS_VERSIONS)[number];
 
-function handshake(host: string, port: number, version?: TlsVersion) {
+/** Key exchange that a future quantum computer could not undo. */
+const POST_QUANTUM = 'X25519MLKEM768';
+
+function handshake(host: string, port: number, version?: TlsVersion, ecdhCurve?: string) {
   return new Promise<TLSSocket>((resolve, reject) => {
     const socket = connect({
       host,
@@ -92,6 +95,7 @@ function handshake(host: string, port: number, version?: TlsVersion) {
       rejectUnauthorized: false,
       ALPNProtocols: ['h2', 'http/1.1'],
       timeout: 8_000,
+      ...(ecdhCurve ? { ecdhCurve } : {}),
       ...(version ? { minVersion: version, maxVersion: version, ciphers: 'DEFAULT@SECLEVEL=0' } : {}),
     });
     socket.once('secureConnect', () => resolve(socket));
@@ -110,6 +114,17 @@ async function cipherFor(host: string, port: number, version: TlsVersion): Promi
   } catch (error) {
     const { code, message } = error as NodeJS.ErrnoException;
     return message === 'timeout' ? 'silent' : code === 'ECONNRESET' ? 'reset' : 'refused';
+  }
+}
+
+/** Does the server agree when nothing but the post-quantum exchange is offered? Null when it did not say. */
+async function postQuantum(host: string, port: number): Promise<boolean | null> {
+  try {
+    (await handshake(host, port, 'TLSv1.3', POST_QUANTUM)).destroy();
+    return true;
+  } catch (error) {
+    // Turned down with a TLS alert; a cut or silent connection says nothing.
+    return /^ERR_SSL/.test((error as NodeJS.ErrnoException).code ?? '') ? false : null;
   }
 }
 
@@ -143,8 +158,12 @@ async function inspect(host: string, port = 443) {
     const versions = await Promise.all(TLS_VERSIONS.map(async (version) => [version, await cipherFor(host, port, version)] as [TlsVersion, string]));
     // Some servers cut off several connections at once, which looks like a refusal: ask those again, one by one.
     for (const entry of versions) if (entry[1] === 'reset') entry[1] = await cipherFor(host, port, entry[0]);
+    const quantum = versions[0][1] === 'refused' ? false : await postQuantum(host, port);
     return {
       ...result,
+      // Node has no name for the exchange when it is a post-quantum one.
+      keyExchange: result.keyExchange ?? (quantum && result.protocol === 'TLSv1.3' ? POST_QUANTUM : null),
+      postQuantum: quantum,
       revoked: await revocation,
       versions: Object.fromEntries(versions.map(([version, used]) => [version, used === 'silent' ? null : used !== 'refused' && used !== 'reset'])) as Record<TlsVersion, boolean | null>,
       ciphers: Object.fromEntries(versions) as Record<TlsVersion, string>, // only meaningful for the versions accepted

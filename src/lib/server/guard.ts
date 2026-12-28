@@ -44,22 +44,22 @@ function parseQuery(raw: string | null): Query | null {
   return domain ? { kind: 'domain', domain } : null;
 }
 
-const WINDOW_MS = 60_000;
-const LIMIT_PER_WINDOW = 60;
+const PER_MINUTE = { name: '', limit: 60, windowMs: 60_000 };
+const LONGEST_WINDOW_MS = 10 * 60_000;
 const hits = new Map<string, number[]>();
 
-/** True when this visitor has made too many lookups in the last minute. */
-export function rateLimited(request: NextRequest): boolean {
+/** True when this visitor has made too many lookups in the last minute (or more of the costly kind `name` than its own limit allows). */
+export function rateLimited(request: NextRequest, { name, limit, windowMs } = PER_MINUTE): boolean {
   const { address } = clientIp(request.headers, request.headers.get('host') ?? '');
-  const key = address ? formatAddress(address) : 'unknown';
+  const key = `${name}:${address ? formatAddress(address) : 'unknown'}`;
   const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((at) => now - at < WINDOW_MS);
+  const recent = (hits.get(key) ?? []).filter((at) => now - at < windowMs);
   recent.push(now);
   hits.set(key, recent);
   if (hits.size > 10_000) {
-    for (const [k, times] of hits) if (times.every((at) => now - at >= WINDOW_MS)) hits.delete(k);
+    for (const [k, times] of hits) if (times.every((at) => now - at >= LONGEST_WINDOW_MS)) hits.delete(k);
   }
-  return recent.length > LIMIT_PER_WINDOW;
+  return recent.length > limit;
 }
 
 type Entry = { expires: number; value: unknown };
@@ -98,7 +98,7 @@ function reasonOf(error: unknown): string | null {
   for (let e = error; e instanceof Error; e = e.cause) {
     const text = `${(e as NodeJS.ErrnoException).code ?? ''} ${e.message}`;
     if (/ENOTFOUND|ENODATA|no_address|unknown_name/.test(text)) return 'unknown_name';
-    if (/dnssec_broken|dns_failed/.test(e.message)) return e.message;
+    if (/^(dnssec_broken|dns_failed|world_busy|no_mail)$/.test(e.message)) return e.message;
     if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET_ISSUER)/.test(text)) return 'certificate_invalid';
   }
   return null;

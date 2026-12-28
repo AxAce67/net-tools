@@ -95,6 +95,7 @@ export async function checkMail(domain: string, extraSelector: string | null) {
     ? {
         record: spfRecords[0],
         count: spfRecords.length,
+        records: spfRecords,
         all: await spfAll(spfRecords[0]),
         services: spfServices(spfRecords[0]),
         lookups: await spfLookups(spfRecords[0]),
