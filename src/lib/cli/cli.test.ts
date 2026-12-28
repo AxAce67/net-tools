@@ -34,3 +34,7 @@ test('layout', () => {
   const text = print({ tone: 'good', headline: 'OK', blocks: [{ lines: [{ ok: true, label: '場所', value: ['x', 'y'] }, { label: 'long', value: 'z' }] }, { rows: [] }] }, { colour: false, title: 'T', link: 'L' });
   assert.equal(text, '\nT\n\n✓ OK\n\n  ✓ 場所  x\n          y\n    long  z\n\nL\n');
 });
+
+test('/rdap/… is the WHOIS tool, which asks both', () => {
+  assert.deepEqual(parseCall('/rdap/web.app'), { command: 'whois', target: 'web.app', locale: null });
+});

@@ -23,6 +23,7 @@ export function parseCall(pathname: string): Call | null {
     return null;
   }
   const locale = parts[0] === 'ja' || parts[0] === 'en' ? (parts.shift() as 'ja' | 'en') : null;
+  if (parts[0] === 'rdap') parts[0] = 'whois'; // one tool asks both
   const [first = '', ...rest] = parts;
   // curl -L arrives with "https:/host" once the double slash has been folded.
   const target = rest.join('/').replace(/^(https?):\/+/i, '$1://');

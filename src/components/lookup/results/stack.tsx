@@ -2,7 +2,7 @@
 
 import { fill, listText, withNote } from '@/i18n/text';
 import type { StackData } from '@/lib/server/stack';
-import { companyName } from '@/lib/verdicts';
+import { companyName, issuerName, runBy } from '@/lib/verdicts';
 import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, Mono, ToolLink, type ResultProps } from './shared';
 
@@ -22,11 +22,11 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
           ...(carriers.length > 1 ? [{ label: s.delivery, value: list(carriers.slice(1)) }] : []),
           { label: s.network, value: orgs.length ? listText(locale, orgs) : s.unknown },
           { label: s.software, value: list(names('server', 'framework', 'cms')) },
-          { label: s.dns, value: list(names('dns')) },
-          { label: s.mail, value: data.mailServers.length ? list(names('mail')) : s.noMail },
-          { label: s.certificate, value: data.certificate ? fill(s.certValue, { issuer: data.certificate.issuer, days: data.certificate.daysLeft }) : s.unknown },
+          { label: s.dns, value: runBy('dns', data, s, locale) },
+          { label: s.mail, value: runBy('mail', data, s, locale) },
+          { label: s.certificate, value: data.certificate ? fill(s.certValue, { issuer: issuerName(data.certificate, locale), days: data.certificate.daysLeft }) : s.unknown },
           { label: s.protocols, value: protocols.length ? protocols.join(common.sep) : s.unknown },
-          ...(names('analytics', 'library', 'security').length ? [{ label: s.extras, value: list(names('analytics', 'library', 'security')) }] : []),
+          ...(names('service', 'analytics', 'library', 'security').length ? [{ label: s.extras, value: list(names('service', 'analytics', 'library', 'security')) }] : []),
         ]}
       />
       {data.findings.length > 0 && (
@@ -37,6 +37,12 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
             nowrap={[0, 1]}
             stack
           />
+        </More>
+      )}
+      {data.services.length > 0 && (
+        <More label={s.servicesTitle} aside={data.services.length}>
+          <Table columns={[s.cols.name, s.cols.evidence]} rows={data.services.map((x) => [x.name, <Mono key="e">{x.evidence}</Mono>])} stack />
+          <Footnote>{s.servicesNote}</Footnote>
         </More>
       )}
       <More label={s.dnsTitle}>
@@ -52,7 +58,7 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
               </span>,
             ]),
             ['NS', data.nameServers.length ? <Lines key="ns" items={data.nameServers} /> : '—'],
-            ['MX', data.mailServers.length ? <Lines key="mx" items={data.mailServers} /> : '—'],
+            ['MX', data.mailServers?.length ? <Lines key="mx" items={data.mailServers} /> : '—'],
           ]}
           nowrap={[0]}
         />

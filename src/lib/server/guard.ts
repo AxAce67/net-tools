@@ -45,7 +45,10 @@ function parseQuery(raw: string | null): Query | null {
   return domain ? { kind: 'domain', domain } : null;
 }
 
-const PER_MINUTE = { name: '', limit: 60, windowMs: 60_000 };
+// Far more than a person can press, so that only a script ever meets it.
+const PER_MINUTE = { name: '', limit: 300, windowMs: 60_000 };
+/** For what costs this server more, or reaches back to the visitor: port checks and relay passwords. */
+export const STRICT = { name: 'strict', limit: 60, windowMs: 60_000 };
 const LONGEST_WINDOW_MS = 10 * 60_000;
 const hits = new Map<string, number[]>();
 

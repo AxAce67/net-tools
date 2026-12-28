@@ -12,6 +12,8 @@ import { assertPublic, discard, readBytes, safeFetch, safeLookup } from './safeN
 type Cert = {
   subject: string;
   issuer: string;
+  /** The company behind the issuer: "Let's Encrypt" for "YE1". */
+  authority: string | null;
   validFrom: string;
   validTo: string;
   daysLeft: number;
@@ -64,6 +66,7 @@ function describeCert(cert: PeerCertificate): Cert {
   return {
     subject: name(cert.subject as unknown as Record<string, string>),
     issuer: name(cert.issuer as unknown as Record<string, string>),
+    authority: one(cert.issuer?.O),
     validFrom: new Date(from).toISOString(),
     validTo: new Date(to).toISOString(),
     daysLeft: Math.floor((to - Date.now()) / 86_400_000),

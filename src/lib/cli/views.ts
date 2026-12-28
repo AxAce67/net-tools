@@ -23,7 +23,7 @@ import type { SubdomainsData } from '../server/subdomains.ts';
 import type { SslData } from '../server/tls.ts';
 import type { WorldDns, WorldPing } from '../server/world.ts';
 import { subnetOf } from '../subnet.ts';
-import { checkLists, checkMark, checkText, companyName, dnsConsistent, expiryTone, gradeOf, rpkiTone, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
+import { checkLists, checkMark, checkText, companyName, dnsConsistent, expiryTone, gradeOf, issuerName, rpkiTone, runBy, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
 import type { Block, Line, Page } from './print.ts';
 
 // Each tool's answer for a terminal: the same verdict and words as its view in
@@ -59,7 +59,7 @@ export const stack: View<StackData> = (data, { t, locale }) => {
   const orgs = [...new Set(data.networks.map((n) => (n.org ? withNote(locale, n.org, n.asn ? `AS${n.asn}` : null) : n.ip)))];
   const protocols = [data.protocols.http3 ? 'HTTP/3' : data.protocols.http2 ? 'HTTP/2' : '', data.protocols.tls?.replace('TLSv', 'TLS ') ?? '', data.protocols.hsts ? 'HSTS' : ''].filter(Boolean);
   const carriers = names('cdn', 'hosting');
-  const extras = names('analytics', 'library', 'security');
+  const extras = names('service', 'analytics', 'library', 'security');
   return {
     headline: carriers[0] ?? orgs[0] ?? s.unknown,
     note: carriers.length || orgs.length ? s.heroNote : null,
@@ -69,14 +69,15 @@ export const stack: View<StackData> = (data, { t, locale }) => {
           ...(carriers.length > 1 ? [{ label: s.delivery, value: list(carriers.slice(1)) }] : []),
           { label: s.network, value: orgs.length ? orgs : s.unknown },
           { label: s.software, value: list(names('server', 'framework', 'cms')) },
-          { label: s.dns, value: list(names('dns')) },
-          { label: s.mail, value: data.mailServers.length ? list(names('mail')) : s.noMail },
-          { label: s.certificate, value: data.certificate ? fill(s.certValue, { issuer: data.certificate.issuer, days: data.certificate.daysLeft }) : s.unknown },
+          { label: s.dns, value: runBy('dns', data, s, locale) },
+          { label: s.mail, value: runBy('mail', data, s, locale) },
+          { label: s.certificate, value: data.certificate ? fill(s.certValue, { issuer: issuerName(data.certificate, locale), days: data.certificate.daysLeft }) : s.unknown },
           { label: s.protocols, value: list(protocols) },
           ...(extras.length ? [{ label: s.extras, value: list(extras) }] : []),
         ],
       },
       { title: s.evidenceTitle, rows: data.findings.map((f) => [companyName(f.name, locale), s.categories[f.category] ?? f.category, f.evidence]) },
+      { title: s.servicesTitle, rows: data.services.map((x) => [x.name, x.evidence]) },
     ],
     foot: s.note,
   };
@@ -293,7 +294,7 @@ export const ssl: View<SslData> = (data, { t, locale }) => {
       {
         title: s.certDetails,
         lines: [
-          { label: s.issuer, value: leaf?.issuer ?? '—' },
+          { label: s.issuer, value: leaf ? issuerName(leaf, locale) : '—' },
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
           { label: s.address, value: data.address ?? '—' },
           { label: s.protocol, value: data.protocol ?? '—' },

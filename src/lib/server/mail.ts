@@ -1,5 +1,5 @@
 import { dkimState, dmarcPolicy, isDkimKey, isWithdrawnKey } from '@/lib/mailPolicy';
-import { doh, mustWork, mxOf, nameExists, only, txtValue } from './dns';
+import { mustWork, mxOf, nameExists, txt } from './dns';
 import { discard, readLimited, safeFetch } from './safeNet';
 import { MAIL_PROVIDERS, SPF_SERVICES } from './stackRules';
 
@@ -15,11 +15,6 @@ const DKIM_SELECTORS = [
 const SPF_LOOKUP_LIMIT = 10;
 
 const POLICY_LIMIT = 2000; // of an mta-sts.txt; real ones are a few lines
-
-async function txt(name: string): Promise<string[]> {
-  const result = await doh(name, 'TXT');
-  return only(result, 'TXT').map((a) => txtValue(a.data));
-}
 
 function tags(record: string): Record<string, string> {
   return Object.fromEntries(

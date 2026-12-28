@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server';
-import { fail, ok, rateLimited } from '@/lib/server/guard';
+import { fail, ok, rateLimited, STRICT } from '@/lib/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 // is simply left out.
 
 export async function GET(request: NextRequest) {
-  if (rateLimited(request)) return fail('rate_limited', 429);
+  if (rateLimited(request, STRICT)) return fail('rate_limited', 429);
   const id = process.env.CF_TURN_KEY_ID;
   const token = process.env.CF_TURN_KEY_TOKEN;
   if (!id || !token) return fail('not_configured', 503);

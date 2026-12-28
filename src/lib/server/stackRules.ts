@@ -2,7 +2,7 @@
 // headers, HTML and cookie names for software, and the host names of CNAME,
 // NS and MX records for providers. Order matters: the first match names a host.
 
-export type Category = 'cdn' | 'hosting' | 'server' | 'framework' | 'cms' | 'analytics' | 'library' | 'dns' | 'mail' | 'security';
+export type Category = 'cdn' | 'hosting' | 'server' | 'framework' | 'cms' | 'analytics' | 'library' | 'dns' | 'mail' | 'security' | 'service';
 
 type Headers = Map<string, string>;
 type Rule = { name: string; category: Category; header?: (h: Headers) => string | null; html?: RegExp; cookie?: RegExp };
@@ -31,16 +31,52 @@ export const RULES: Rule[] = [
   { name: 'Fly.io', category: 'hosting', header: (h) => has('fly-request-id')(h) ?? headerMatch('server', /^Fly/i)(h) },
   { name: 'Render', category: 'hosting', header: has('rndr-id') },
   { name: 'Heroku', category: 'hosting', header: (h) => headerMatch('via', /vegur/i)(h) },
+  { name: 'Imperva', category: 'cdn', header: (h) => has('x-iinfo')(h) ?? headerMatch('x-cdn', /imperva|incapsula/i)(h), cookie: /^(incap_ses|visid_incap)_/ },
+  { name: 'Sucuri', category: 'cdn', header: has('x-sucuri-id') },
+  { name: 'KeyCDN', category: 'cdn', header: headerMatch('server', /keycdn/i) },
+  { name: 'CDN77', category: 'cdn', header: headerMatch('server', /^cdn77/i) },
+  { name: 'Gcore', category: 'cdn', header: headerMatch('server', /^gcore|^gcdn/i) },
+  { name: 'Alibaba Cloud CDN', category: 'cdn', header: (h) => has('eagleid')(h) ?? headerMatch('via', /kunlun|alicdn/i)(h) },
+  { name: 'Tencent EdgeOne', category: 'cdn', header: (h) => has('eo-log-uuid')(h) ?? has('x-nws-log-uuid')(h) },
+  { name: 'Google Cloud', category: 'hosting', header: (h) => headerMatch('via', /^1\.1 google$/i)(h) ?? has('x-cloud-trace-context')(h) ?? has('x-goog-generation')(h) },
+  { name: 'Amazon S3', category: 'hosting', header: headerMatch('server', /^AmazonS3/) },
+  { name: 'AWS Elastic Load Balancing', category: 'hosting', header: headerMatch('server', /^awselb/i), cookie: /^AWS(ALB|ELB)/ },
+  { name: 'Azure App Service', category: 'hosting', cookie: /^ARRAffinity/ },
+  { name: 'Railway', category: 'hosting', header: (h) => has('x-railway-edge')(h) ?? headerMatch('server', /^railway/i)(h) },
+  { name: 'DigitalOcean App Platform', category: 'hosting', header: has('x-do-app-origin') },
+  { name: 'Deno Deploy', category: 'hosting', header: headerMatch('server', /^deno/i) },
+  { name: 'Pantheon', category: 'hosting', header: has('x-pantheon-styx-hostname') },
+  { name: 'WP Engine', category: 'hosting', header: headerMatch('x-powered-by', /wp engine/i) },
+  { name: 'Kinsta', category: 'hosting', header: has('x-kinsta-cache') },
+  { name: 'WordPress.com', category: 'hosting', header: headerMatch('host-header', /wordpress\.com/i) },
+  { name: 'はてなブログ', category: 'hosting', html: /cdn\.blog\.st-hatena\.com/ },
+  { name: 'BASE', category: 'hosting', html: /(static|basefile)\.(thebase\.in|akamaized\.net\/base)|baseec-img/ },
+  { name: 'STORES', category: 'hosting', html: /imagedelivery[^"]*stores\.jp|assets\.stores\.jp/ },
+  { name: 'カラーミーショップ', category: 'hosting', html: /(img|file)\d*\.shop-pro\.jp/ },
+  { name: 'ペライチ', category: 'hosting', html: /cdn\.peraichi\.com/ },
+  { name: 'Jimdo', category: 'hosting', html: /assets\.jimstatic\.com/ },
+  { name: 'Blogger', category: 'hosting', html: /www\.blogger\.com\/static|content=["']blogger["']/ },
   // Web servers
   { name: 'nginx', category: 'server', header: headerMatch('server', /nginx/i) },
   { name: 'OpenResty', category: 'server', header: headerMatch('server', /openresty/i) },
-  { name: 'Apache', category: 'server', header: headerMatch('server', /apache/i) },
+  { name: 'Apache', category: 'server', header: headerMatch('server', /apache(?!-coyote)/i) },
   { name: 'LiteSpeed', category: 'server', header: headerMatch('server', /litespeed/i) },
   { name: 'Caddy', category: 'server', header: headerMatch('server', /caddy/i) },
   { name: 'Microsoft IIS', category: 'server', header: headerMatch('server', /iis/i) },
   { name: 'Envoy', category: 'server', header: (h) => headerMatch('server', /envoy/i)(h) ?? has('x-envoy-upstream-service-time')(h) },
   // Fastly's own machines call themselves varnish too.
   { name: 'Varnish', category: 'server', header: (h) => (h.has('x-fastly-request-id') || /cache-/i.test(h.get('x-served-by') ?? '') ? null : (headerMatch('via', /varnish/i)(h) ?? has('x-varnish')(h))) },
+  { name: 'Apache Tomcat', category: 'server', header: headerMatch('server', /coyote|tomcat/i) },
+  { name: 'Apache Traffic Server', category: 'server', header: headerMatch('server', /^ATS\b/) },
+  { name: 'Tengine', category: 'server', header: headerMatch('server', /^tengine/i) },
+  { name: 'lighttpd', category: 'server', header: headerMatch('server', /^lighttpd/i) },
+  { name: 'H2O', category: 'server', header: headerMatch('server', /^h2o/i) },
+  { name: 'Jetty', category: 'server', header: headerMatch('server', /^jetty/i) },
+  { name: 'Gunicorn', category: 'server', header: headerMatch('server', /gunicorn/i) },
+  { name: 'Uvicorn', category: 'server', header: headerMatch('server', /uvicorn/i) },
+  { name: 'Kestrel', category: 'server', header: headerMatch('server', /kestrel/i) },
+  { name: 'Cowboy', category: 'server', header: headerMatch('server', /^cowboy/i) },
+  { name: 'Phusion Passenger', category: 'server', header: (h) => headerMatch('x-powered-by', /passenger/i)(h) ?? headerMatch('server', /passenger/i)(h) },
   // Frameworks and languages
   { name: 'Next.js', category: 'framework', header: (h) => has('x-nextjs-cache')(h) ?? headerMatch('x-powered-by', /next\.js/i)(h), html: /\/_next\/static\// },
   { name: 'Nuxt', category: 'framework', html: /\/_nuxt\/|window\.__NUXT__/ },
@@ -49,7 +85,7 @@ export const RULES: Rule[] = [
   { name: 'Remix', category: 'framework', html: /window\.__remixContext/ },
   { name: 'Gatsby', category: 'framework', html: /id="___gatsby"/ },
   { name: 'Angular', category: 'framework', html: /ng-version="/ },
-  { name: 'Vue.js', category: 'framework', html: /data-v-app|data-server-rendered="true"/ },
+  { name: 'Vue.js', category: 'framework', html: /data-v-app|data-server-rendered="true"|\sdata-v-[0-9a-f]{8}[\s=>]/ },
   { name: 'React', category: 'framework', html: /data-reactroot|react-dom/ },
   { name: 'PHP', category: 'framework', header: headerMatch('x-powered-by', /php/i), cookie: /^PHPSESSID$/ },
   { name: 'ASP.NET', category: 'framework', header: (h) => headerMatch('x-powered-by', /asp\.net/i)(h) ?? has('x-aspnet-version')(h), cookie: /^ASP\.NET_SessionId$/ },
@@ -57,6 +93,14 @@ export const RULES: Rule[] = [
   { name: 'Laravel', category: 'framework', cookie: /^laravel_session$/ },
   { name: 'Java', category: 'framework', cookie: /^JSESSIONID$/ },
   { name: 'Ruby on Rails', category: 'framework', header: has('x-runtime'), cookie: /^_.*_session$/ },
+  { name: 'Django', category: 'framework', cookie: /^csrftoken$/ },
+  { name: 'Livewire', category: 'framework', html: /wire:snapshot=|livewire(\.min)?\.js/ },
+  { name: 'Inertia.js', category: 'framework', header: has('x-inertia'), html: /data-page="{&quot;component&quot;/ },
+  { name: 'React Router', category: 'framework', html: /window\.__reactRouterContext/ },
+  { name: 'Qwik', category: 'framework', html: /q:container=/ },
+  { name: 'Blazor', category: 'framework', html: /_framework\/blazor\./ },
+  { name: 'Phoenix LiveView', category: 'framework', html: /data-phx-(main|session)/ },
+  { name: 'Payload CMS', category: 'cms', header: headerMatch('x-powered-by', /payload/i) },
   // CMS and site builders
   { name: 'WordPress', category: 'cms', html: /\/wp-content\/|\/wp-includes\//, cookie: /^wordpress_/ },
   { name: 'Drupal', category: 'cms', header: (h) => has('x-drupal-cache')(h) ?? headerMatch('x-generator', /drupal/i)(h), html: /Drupal\.settings|\/sites\/default\/files\// },
@@ -69,7 +113,20 @@ export const RULES: Rule[] = [
   { name: 'STUDIO', category: 'cms', html: /studio\.design/ },
   { name: 'Framer', category: 'cms', html: /framerusercontent\.com|data-framer-/ },
   { name: 'Webflow', category: 'cms', html: /data-wf-site=/ },
-  // Analytics and add-ons
+  { name: 'microCMS', category: 'cms', html: /images\.microcms-assets\.io/ },
+  { name: 'Contentful', category: 'cms', html: /images\.ctfassets\.net/ },
+  { name: 'Sanity', category: 'cms', html: /cdn\.sanity\.io/ },
+  { name: 'Storyblok', category: 'cms', html: /a\.storyblok\.com/ },
+  { name: 'Prismic', category: 'cms', html: /images\.prismic\.io/ },
+  { name: 'Adobe Experience Manager', category: 'cms', html: /\/etc\.clientlibs\/|\/content\/dam\// },
+  { name: 'HubSpot CMS', category: 'cms', header: has('x-hs-hub-id') },
+  { name: 'Movable Type', category: 'cms', html: /content="Movable Type/ },
+  { name: 'concrete5', category: 'cms', html: /content="concrete5|\/concrete\/(js|css)\//, cookie: /^CONCRETE5/ },
+  { name: 'EC-CUBE', category: 'cms', cookie: /^eccube$/ },
+  { name: 'Magento', category: 'cms', header: has('x-magento-cache-debug'), html: /\/static\/version\d+\/frontend\// },
+  { name: 'MediaWiki', category: 'cms', html: /content="MediaWiki / },
+  { name: 'Discourse', category: 'cms', header: has('x-discourse-route') },
+  // Analytics, advertising and add-ons
   { name: 'Google Analytics', category: 'analytics', html: /googletagmanager\.com\/gtag|google-analytics\.com\/(analytics|ga)\.js/ },
   { name: 'Google Tag Manager', category: 'analytics', html: /googletagmanager\.com\/gtm\.js/ },
   { name: 'Cloudflare Web Analytics', category: 'analytics', html: /static\.cloudflareinsights\.com/ },
@@ -85,16 +142,95 @@ export const RULES: Rule[] = [
   { name: 'reCAPTCHA', category: 'security', html: /google\.com\/recaptcha/ },
   { name: 'Cloudflare Turnstile', category: 'security', html: /challenges\.cloudflare\.com\/turnstile/ },
   { name: 'hCaptcha', category: 'security', html: /hcaptcha\.com\/1\/api\.js/ },
+  { name: 'Google AdSense', category: 'analytics', html: /pagead2\.googlesyndication\.com/ },
+  { name: 'Meta Pixel', category: 'analytics', html: /connect\.facebook\.net\/[^"']*fbevents\.js/ },
+  { name: 'X Ads', category: 'analytics', html: /static\.ads-twitter\.com/ },
+  { name: 'LINE Tag', category: 'analytics', html: /d\.line-scdn\.net\/n\/line_tag/ },
+  { name: 'TikTok Pixel', category: 'analytics', html: /analytics\.tiktok\.com/ },
+  { name: 'LinkedIn Insight', category: 'analytics', html: /snap\.licdn\.com/ },
+  { name: 'Yahoo! JAPAN 広告', category: 'analytics', html: /s\.yimg\.jp\/images\/listing/ },
+  { name: 'Matomo', category: 'analytics', html: /(matomo|piwik)\.js/ },
+  { name: 'Fathom', category: 'analytics', html: /cdn\.usefathom\.com/ },
+  { name: 'PostHog', category: 'analytics', html: /\bi\.posthog\.com/ },
+  { name: 'Mixpanel', category: 'analytics', html: /cdn\.mxpnl\.com/ },
+  { name: 'Segment', category: 'analytics', html: /cdn\.segment\.com/ },
+  { name: 'Amplitude', category: 'analytics', html: /cdn\.amplitude\.com/ },
+  { name: 'Adobe Experience Platform', category: 'analytics', html: /assets\.adobedtm\.com/ },
+  { name: 'KARTE', category: 'analytics', html: /(static|cdn-edge|cdn)\.karte\.io/ },
+  { name: 'User Heat', category: 'analytics', html: /uh\.nakanohito\.jp/ },
+  { name: 'Ptengine', category: 'analytics', html: /js\.ptengine\.jp/ },
+  { name: 'Sentry', category: 'analytics', html: /browser\.sentry-cdn\.com|name="sentry-trace"/ },
+  { name: 'Datadog', category: 'analytics', html: /datadoghq-browser-agent/ },
+  { name: 'New Relic', category: 'analytics', html: /js-agent\.newrelic\.com|NREUM/ },
+  { name: 'Optimizely', category: 'analytics', html: /cdn\.optimizely\.com/ },
+  { name: 'Intercom', category: 'service', html: /widget\.intercom\.io/ },
+  { name: 'Zendesk', category: 'service', html: /static\.zdassets\.com/ },
+  { name: 'HubSpot', category: 'service', html: /js(-[a-z0-9]+)?\.hs-scripts\.com/ },
+  { name: 'Crisp', category: 'service', html: /client\.crisp\.chat/ },
+  { name: 'Tawk.to', category: 'service', html: /embed\.tawk\.to/ },
+  { name: 'Channel Talk', category: 'service', html: /cdn\.channel\.io/ },
+  { name: 'Stripe', category: 'service', html: /js\.stripe\.com/ },
+  { name: 'PayPal', category: 'service', html: /www\.paypal\.com\/sdk/ },
+  { name: 'PAY.JP', category: 'service', html: /(js|checkout)\.pay\.jp/ },
+  { name: 'OneTrust', category: 'service', html: /cdn\.cookielaw\.org/ },
+  { name: 'Cookiebot', category: 'service', html: /consent\.cookiebot\.com/ },
+  { name: 'CookieYes', category: 'service', html: /cdn-cookieyes\.com/ },
+  { name: 'Algolia', category: 'service', html: /algolianet\.com|cdn\.jsdelivr\.net\/npm\/(algoliasearch|@docsearch)/ },
+  { name: 'Adobe Fonts', category: 'library', html: /use\.typekit\.net/ },
+  { name: 'FONTPLUS', category: 'library', html: /webfont\.fontplus\.jp/ },
+  { name: 'TypeSquare', category: 'library', html: /typesquare\.com/ },
+  { name: 'jsDelivr', category: 'library', html: /cdn\.jsdelivr\.net/ },
+  { name: 'cdnjs', category: 'library', html: /cdnjs\.cloudflare\.com/ },
+  { name: 'unpkg', category: 'library', html: /\/\/unpkg\.com/ },
+  { name: 'Swiper', category: 'library', html: /swiper(-bundle)?(\.min)?\.(js|css)/ },
+  { name: 'Alpine.js', category: 'library', html: /alpine(js)?(@[\d.x]+)?[^"'\s]*\.js/ },
+  { name: 'htmx', category: 'library', html: /htmx(\.org|\.min)?[^"'\s]*\.js|\shx-(get|post)=/ },
+  { name: 'Tailwind CSS', category: 'library', html: /--tw-[a-z]+-[a-z]+:/ },
+  { name: 'DataDome', category: 'security', header: has('x-datadome'), cookie: /^datadome$/ },
+  { name: 'Akamai Bot Manager', category: 'security', cookie: /^(_abck|ak_bmsc|bm_sz)$/ },
+  { name: 'HUMAN (PerimeterX)', category: 'security', cookie: /^_px(hd|vid)?$/ },
+  { name: 'AWS WAF', category: 'security', header: has('x-amzn-waf-action'), cookie: /^aws-waf-token$/ },
 ];
 
 // DNS hosting and mail, from the names of the name servers and mail servers.
 export const DNS_PROVIDERS: [RegExp, string][] = [
-  [/\.cloudflare\.com$/, 'Cloudflare DNS'], [/awsdns/, 'Amazon Route 53'], [/googledomains\.com$|\.google\.com$/, 'Google Cloud DNS'],
+  [/\.cloudflare\.com$|\.foundationdns\.(com|net|org)$/, 'Cloudflare DNS'], [/awsdns/, 'Amazon Route 53'], [/googledomains\.com$|\.google\.com$/, 'Google Cloud DNS'],
   [/azure-dns/, 'Azure DNS'], [/vercel-dns\.com$/, 'Vercel DNS'], [/nsone\.net$/, 'NS1'], [/netlify/, 'Netlify DNS'], [/dnsimple/, 'DNSimple'],
   [/domaincontrol\.com$/, 'GoDaddy'], [/registrar-servers\.com$/, 'Namecheap'], [/dnsv\.jp$|onamae\.com$/, 'お名前.com'], [/xserver\.jp$/, 'エックスサーバー'],
   [/sakura\.ad\.jp$/, 'さくらインターネット'], [/value-domain\.com$/, 'バリュードメイン'], [/conoha\.io$/, 'ConoHa'], [/digitalocean\.com$/, 'DigitalOcean'],
   [/linode\.com$/, 'Linode'], [/hetzner/, 'Hetzner'], [/ovh\.net$/, 'OVH'], [/porkbun\.com$/, 'Porkbun'], [/name\.com$/, 'Name.com'], [/dynect\.net$/, 'Oracle Dyn'],
   [/ultradns/, 'UltraDNS'], [/akam\.net$|akamaiedge/, 'Akamai'], [/wixdns\.net$/, 'Wix'], [/squarespacedns/, 'Squarespace'], [/gandi\.net$/, 'Gandi'],
+  [/muumuu-domain\.com$/, 'ムームードメイン'],
+  [/star-domain\.jp$/, 'スタードメイン'],
+  [/\.dns\.ne\.jp$/, 'さくらインターネット'],
+  [/lolipop\.jp$|madame\.jp$/, 'ロリポップ！'],
+  [/gmointernet\.jp$|gmoregistry\.net$/, 'GMO'],
+  [/gehirndns\.(com|jp)$/, 'Gehirn DNS'],
+  [/kagoya\.net$/, 'KAGOYA'],
+  [/d-53\.(jp|net|info)$/, 'IIJ DNS プラットフォーム'],
+  [/idcfcloud\.(net|com)$/, 'IDCF クラウド'],
+  [/bunny\.net$/, 'Bunny DNS'],
+  [/spaceship\.(com|net)$/, 'Spaceship'],
+  [/\.he\.net$/, 'Hurricane Electric'],
+  [/fastlydns\.net$/, 'Fastly'],
+  [/dnsmadeeasy\.com$/, 'DNS Made Easy'],
+  [/cloudns\.net$/, 'ClouDNS'],
+  [/easydns\.(com|net|org|info)$/, 'easyDNS'],
+  [/dnsowl\.com$/, 'NameSilo'],
+  [/dns-parking\.com$/, 'Hostinger'],
+  [/ui-dns\./, 'IONOS'],
+  [/wordpress\.com$/, 'WordPress.com'],
+  [/gcorelabs\.net$|gcdn\.services$/, 'Gcore'],
+  [/alidns\.com$|hichina\.com$/, 'Alibaba Cloud DNS'],
+  [/dnspod\.(net|com)$/, 'DNSPod'],
+  [/markmonitor\.(com|zone)$/, 'MarkMonitor'],
+  [/cscdns\.(net|uk)$/, 'CSC'],
+  [/dnsnode\.net$/, 'Netnod'],
+  [/oraclecloud\.net$/, 'Oracle Cloud DNS'],
+  [/afraid\.org$/, 'FreeDNS'],
+  [/desec\.(io|org)$/, 'deSEC'],
+  [/(your-server\.de|second-ns\.(de|com))$/, 'Hetzner'],
+  [/worldnic\.com$/, 'Network Solutions'],
 ];
 export const MAIL_PROVIDERS: [RegExp, string][] = [
   [/(^|\.)google\.com$|googlemail\.com$/, 'Google Workspace / Gmail'], [/outlook\.com$|protection\.outlook\.com$/, 'Microsoft 365'], [/icloud\.com$/, 'iCloud'],
@@ -102,6 +238,34 @@ export const MAIL_PROVIDERS: [RegExp, string][] = [
   [/amazonaws\.com$|amazonses/, 'Amazon SES'], [/mailgun\.org$/, 'Mailgun'], [/sendgrid\.net$/, 'SendGrid'], [/yandex/, 'Yandex'], [/improvmx\.com$/, 'ImprovMX'],
   [/forwardemail\.net$/, 'Forward Email'], [/mimecast/, 'Mimecast'], [/pphosted\.com$/, 'Proofpoint'], [/barracudanetworks/, 'Barracuda'], [/xserver\.jp$/, 'エックスサーバー'],
   [/sakura\.ne\.jp$/, 'さくらのメール'], [/kagoya\.net$/, 'KAGOYA'], [/secureserver\.net$/, 'GoDaddy'], [/migadu\.com$/, 'Migadu'],
+  [/securemx\.jp$/, 'IIJ セキュア MX'],
+  [/worksmobile\.com$/, 'LINE WORKS'],
+  [/lolipop\.jp$/, 'ロリポップ！'],
+  [/muumuu-mail\.com$/, 'ムームーメール'],
+  [/star-domain\.jp$/, 'スタードメイン'],
+  [/gmoserver\.jp$|\.gmo\.jp$/, 'GMO'],
+  [/cybermail\.jp$/, 'CYBERMAIL'],
+  [/ppe-hosted\.com$/, 'Proofpoint Essentials'],
+  [/iphmx\.com$/, 'Cisco Secure Email'],
+  [/messagelabs\.com$/, 'Symantec Email Security'],
+  [/trendmicro\.(com|eu|co\.jp)$/, 'Trend Micro Email Security'],
+  [/hornetsecurity\.com$/, 'Hornetsecurity'],
+  [/mailchannels\.net$/, 'MailChannels'],
+  [/privateemail\.com$/, 'Namecheap Private Email'],
+  [/spacemail\.com$/, 'Spacemail'],
+  [/emailsrvr\.com$/, 'Rackspace Email'],
+  [/titan\.email$/, 'Titan'],
+  [/hostinger\.com$/, 'Hostinger'],
+  [/kundenserver\.de$|ionos\.(com|de)$/, 'IONOS'],
+  [/\.ovh\.(net|ca)$/, 'OVH'],
+  [/gandi\.net$/, 'Gandi'],
+  [/tutanota\.de$/, 'Tuta'],
+  [/mailbox\.org$/, 'mailbox.org'],
+  [/simplelogin\.co$/, 'SimpleLogin'],
+  [/anonaddy\.me$|addy\.io$/, 'addy.io'],
+  [/qq\.com$/, 'Tencent QQ Mail'],
+  [/mxhichina\.com$|aliyun\.com$/, 'Alibaba Mail'],
+  [/mail\.ru$/, 'Mail.ru'],
 ];
 
 // Services that send mail for a domain, from the include: names in its SPF.
@@ -110,6 +274,12 @@ export const SPF_SERVICES: [RegExp, string][] = [
   [/hubspotemail\.net$/, 'HubSpot'], [/sparkpostmail\.com$/, 'SparkPost'], [/mtasv\.net$|postmarkapp\.com$/, 'Postmark'], [/freshdesk\.com$|freshemail\.io$/, 'Freshdesk'],
   [/atlassian\.net$/, 'Atlassian'], [/shopify\.com$/, 'Shopify'], [/sendinblue\.com$|brevo\.com$/, 'Brevo'], [/mailjet\.com$/, 'Mailjet'], [/helpscoutemail\.com$/, 'Help Scout'],
   [/createsend\.com$/, 'Campaign Monitor'], [/firebasemail\.com$/, 'Firebase'], [/stripe\.com$/, 'Stripe'], [/spf\.mandrill/, 'Mailchimp'],
+  [/exacttarget\.com$/, 'Salesforce Marketing Cloud'],
+  [/pardot\.com$/, 'Salesforce Account Engagement'],
+  [/prtimes\.jp$/, 'PR TIMES'],
+  [/qualtrics\.com$/, 'Qualtrics'],
+  [/oracleemaildelivery\.com$/, 'Oracle Email Delivery'],
+  [/slack\.com$/, 'Slack'],
 ];
 
 // Hosting that shows in the site's CNAME.
@@ -123,4 +293,67 @@ export const CNAME_HOSTS: { pattern: RegExp; name: string; category: Category }[
   { pattern: /pages\.dev$/, name: 'Cloudflare Pages', category: 'hosting' },
   { pattern: /herokudns\.com$/, name: 'Heroku', category: 'hosting' },
   { pattern: /azurewebsites\.net$|azureedge\.net$/, name: 'Microsoft Azure', category: 'hosting' },
+  { pattern: /azurefd\.net$/, name: 'Azure Front Door', category: 'cdn' },
+  { pattern: /b-cdn\.net$/, name: 'Bunny CDN', category: 'cdn' },
+  { pattern: /cdn77\.org$/, name: 'CDN77', category: 'cdn' },
+  { pattern: /(impervadns|incapdns)\.net$/, name: 'Imperva', category: 'cdn' },
+  { pattern: /cdn\.cloudflare\.net$/, name: 'Cloudflare', category: 'cdn' },
+  { pattern: /gcdn\.co$/, name: 'Gcore', category: 'cdn' },
+  { pattern: /elb\.amazonaws\.com$/, name: 'AWS Elastic Load Balancing', category: 'hosting' },
+  { pattern: /s3[\w.-]*\.amazonaws\.com$/, name: 'Amazon S3', category: 'hosting' },
+  { pattern: /fly\.dev$/, name: 'Fly.io', category: 'hosting' },
+  { pattern: /onrender\.com$/, name: 'Render', category: 'hosting' },
+  { pattern: /railway\.app$/, name: 'Railway', category: 'hosting' },
+  { pattern: /ghs\.googlehosted\.com$/, name: 'Google', category: 'hosting' },
+  { pattern: /(firebaseapp\.com|web\.app)$/, name: 'Firebase Hosting', category: 'hosting' },
+  { pattern: /myshopify\.com$/, name: 'Shopify', category: 'hosting' },
+  { pattern: /wixdns\.net$/, name: 'Wix', category: 'hosting' },
+  { pattern: /squarespace\.com$/, name: 'Squarespace', category: 'hosting' },
+  { pattern: /webflow\.(com|io)$/, name: 'Webflow', category: 'hosting' },
+  { pattern: /hubspot\.net$/, name: 'HubSpot CMS', category: 'hosting' },
+  { pattern: /wpengine\.com$/, name: 'WP Engine', category: 'hosting' },
+  { pattern: /hatenablog\.com$/, name: 'はてなブログ', category: 'hosting' },
+  { pattern: /pantheonsite\.io$/, name: 'Pantheon', category: 'hosting' },
+  { pattern: /readthedocs\.io$/, name: 'Read the Docs', category: 'hosting' },
+  { pattern: /gitbook\.io$/, name: 'GitBook', category: 'hosting' },
+  { pattern: /stspg-customer\.com$/, name: 'Atlassian Statuspage', category: 'hosting' },
 ];
+
+// Hosting that shows in the reverse name of an address. On a rented web server
+// the same company also runs the mail; a cloud only rents out the machine.
+export const RENTED: [RegExp, string][] = [
+  [/\.(xserver\.jp|xbiz\.ne\.jp)$/, 'エックスサーバー'], [/(?<!\.vs)\.sakura\.ne\.jp$/, 'さくらインターネット'], [/\.lolipop\.jp$/, 'ロリポップ！'], [/\.heteml\.(jp|net)$/, 'ヘテムル'], [/\.mixhost\.jp$/, 'mixhost'],
+  [/\.kagoya\.net$/, 'KAGOYA'], [/\.coreserver\.jp$/, 'コアサーバー'], [/\.secureserver\.net$/, 'GoDaddy'], [/\.bluehost\.com$/, 'Bluehost'], [/\.hostgator\.com$/, 'HostGator'], [/\.dreamhost\.com$/, 'DreamHost'],
+];
+export const CLOUDS: [RegExp, string][] = [
+  [/\.amazonaws\.com$/, 'Amazon Web Services'], [/\.googleusercontent\.com$/, 'Google Cloud'], [/\.(linode\.com|linodeusercontent\.com)$/, 'Akamai Cloud (Linode)'], [/\.vultrusercontent\.com$/, 'Vultr'],
+  [/\.your-server\.de$/, 'Hetzner'], [/\.contaboserver\.net$/, 'Contabo'], [/\.(cnode\.io|myvps\.jp)$/, 'ConoHa'], [/\.vs\.sakura\.ne\.jp$/, 'さくらの VPS'],
+];
+
+// Services a domain was registered with, from the TXT records that prove
+// ownership. "slack-domain-verification=…" names its service itself; these do not, or spell it differently.
+const PROOFS: [RegExp, string][] = [
+  [/^google-site-verification/, 'Google Search Console / Workspace'], [/^ms=/, 'Microsoft 365'], [/^facebook-domain/, 'Meta'], [/^apple-domain/, 'Apple'], [/^openai-domain/, 'OpenAI'], [/^docusign/, 'Docusign'], [/^_?globalsign/, 'GlobalSign'],
+  [/^adobe-(idp|sign)/, 'Adobe'], [/^amazonses/, 'Amazon SES'], [/^atlassian/, 'Atlassian'], [/^status-page/, 'Atlassian Statuspage'], [/^cisco-?ci/, 'Cisco'], [/^h1-domain/, 'HackerOne'], [/^mongodb/, 'MongoDB'], [/^hubspot/, 'HubSpot'],
+  [/^onetrust/, 'OneTrust'], [/^knowbe4/, 'KnowBe4'], [/^teamviewer/, 'TeamViewer'], [/^pardot/, 'Salesforce Account Engagement'], [/^sfmc-/, 'Salesforce Marketing Cloud'], [/^zoom[-_]/, 'Zoom'], [/^tailscale-/, 'Tailscale'], [/^dynatrace/, 'Dynatrace'],
+  [/^bill-one/, 'Bill One'], [/^liveramp/, 'LiveRamp'], [/^workplace-domain/, 'Workplace from Meta'], [/^shopify/, 'Shopify'], [/^yandex/, 'Yandex'], [/^protonmail/, 'Proton Mail'], [/^logmein/, 'LogMeIn'], [/^lastpass/, 'LastPass'], [/^citrix/, 'Citrix'],
+  [/^paloaltonetworks/, 'Palo Alto Networks'], [/^airtable/, 'Airtable'], [/^mixpanel/, 'Mixpanel'], [/^miro-/, 'Miro'], [/^stripe-/, 'Stripe'], [/^docker-/, 'Docker'], [/^bugcrowd/, 'Bugcrowd'], [/^keybase-/, 'Keybase'], [/^smartsheet/, 'Smartsheet'],
+  [/^aws-domain/, 'AWS'], [/^mailru/, 'Mail.ru'], [/^qqmail/, 'Tencent QQ Mail'], [/^vmware/, 'VMware'], [/^infoblox/, 'Infoblox'], [/^hcp-/, 'HashiCorp Cloud'], [/^lovable/, 'Lovable'], [/^brevo-code/, 'Brevo'], [/^1password/, '1Password'], [/^perplexity/, 'Perplexity'], [/^hpe-greenlake/, 'HPE GreenLake'], [/^rzp-/, 'Razorpay'], [/^have-i-been-pwned/, 'Have I Been Pwned'],
+];
+
+/** The service a TXT record was written for, or null when it does not say. */
+export function serviceOfTxt(text: string): string | null {
+  const known = PROOFS.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
+  if (known) return known;
+  const named = /^([a-z0-9]+(?:-[a-z0-9]+)?)-(?:domain|site)-verification(?:-[a-z0-9]+)?=/i.exec(text)?.[1];
+  return named ? named.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') : null;
+}
+
+/** The first host that a known company runs, and that company. */
+export function provider(hosts: string[], table: [RegExp, string][]): { name: string; host: string } | null {
+  for (const host of hosts) for (const [pattern, name] of table) if (pattern.test(host)) return { name, host };
+  return null;
+}
+
+/** Is this server named under the domain itself, as those that somebody runs on their own are? */
+export const isOwn = (host: string, zone: string) => host === zone || host.endsWith(`.${zone}`);

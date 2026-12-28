@@ -51,7 +51,7 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <nav aria-label={menu} className="max-lg:hidden">
-        <Groups groups={groups} className="sticky top-4 -ml-3" />
+        <Groups groups={groups} className="sticky top-[57px] -ml-3 -mt-4 max-h-[calc(100dvh-57px)] overflow-y-auto pt-4 pb-4 [scrollbar-width:thin]" />
       </nav>
       <div className="min-w-0">
         <div className="mb-4">

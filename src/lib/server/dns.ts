@@ -140,3 +140,8 @@ export async function zoneOf(name: string): Promise<string> {
   }
   return labels.slice(-2).join('.');
 }
+
+export async function txt(name: string): Promise<string[]> {
+  const result = await doh(name, 'TXT');
+  return only(result, 'TXT').map((a) => txtValue(a.data));
+}

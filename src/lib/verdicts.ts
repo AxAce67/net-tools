@@ -1,9 +1,10 @@
 import type { Dictionary } from '../i18n/ja.ts';
 import type { Locale } from '../i18n/locales.ts';
-import { fill } from '../i18n/text.ts';
+import { fill, withNote } from '../i18n/text.ts';
 import type { DnsData } from './server/dnsCheck.ts';
 import type { CheckData } from './server/siteCheck.ts';
 import type { SmtpData } from './server/smtp.ts';
+import type { StackData } from './server/stack.ts';
 
 // How answers are judged and worded, for the pages and the command line alike.
 
@@ -59,6 +60,20 @@ const ENGLISH_NAMES: Record<string, string> = {
   'さくらインターネット': 'SAKURA internet',
   'さくらのメール': 'SAKURA internet mail',
   'バリュードメイン': 'Value Domain',
+  'ムームードメイン': 'Muumuu Domain',
+  'ムームーメール': 'Muumuu Mail',
+  'スタードメイン': 'Star Domain',
+  'ロリポップ！': 'Lolipop!',
+  'ヘテムル': 'heteml',
+  'コアサーバー': 'CORESERVER',
+  'さくらの VPS': 'SAKURA VPS',
+  'IIJ DNS プラットフォーム': 'IIJ DNS Platform Service',
+  'IDCF クラウド': 'IDCF Cloud',
+  'IIJ セキュア MX': 'IIJ Secure MX',
+  'はてなブログ': 'Hatena Blog',
+  'カラーミーショップ': 'Color Me Shop',
+  'ペライチ': 'Peraichi',
+  'Yahoo! JAPAN 広告': 'Yahoo! JAPAN Ads',
 };
 export const companyName = (name: string, locale: Locale) => (locale === 'en' ? (ENGLISH_NAMES[name] ?? name) : name);
 
@@ -70,4 +85,17 @@ export function smtpVerdict(servers: SmtpData['servers'], s: Dictionary['lookup'
   if (good.length < known.length) return { tone: 'warn', headline: fill(s.someGood, { n: good.length, total: known.length }) };
   if (good.some((server) => !server.certificate?.trusted)) return { tone: 'neutral', headline: s.goodButCertificate };
   return known.length < servers.length ? { tone: 'neutral', headline: fill(s.knownGood, { n: good.length, total: servers.length }) } : { tone: 'good', headline: s.allGood };
+}
+
+/** The issuer of a certificate, by the company's name where it is not in the certificate's own: "Let's Encrypt (YE1)". */
+export const issuerName = ({ issuer, authority }: { issuer: string; authority?: string | null }, locale: Locale) => (authority && !issuer.toLowerCase().includes(authority.toLowerCase()) ? withNote(locale, authority, issuer) : issuer);
+
+/** Who runs a domain's DNS or mail: the company where we know it, else whose name and network the server has. */
+export function runBy(kind: 'dns' | 'mail', data: StackData, s: Dictionary['lookup']['stack'], locale: Locale): string {
+  const known = data.findings.filter((f) => f.category === kind).map((f) => companyName(f.name, locale));
+  if (known.length) return known.join(', ');
+  if (kind === 'mail' && data.mailServers && !data.mailServers.length) return s.noMail;
+  const server = kind === 'dns' ? data.dnsServer : data.mailServer;
+  if (!server) return s.unknown;
+  return withNote(locale, server.own ? s.own : server.host, server.own ? [server.host, server.org].filter(Boolean).join(' / ') : server.org);
 }

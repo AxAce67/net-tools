@@ -2,7 +2,7 @@ import { connect } from 'node:net';
 import type { NextRequest } from 'next/server';
 import { classify, formatAddress } from '@/lib/ip';
 import { clientIp } from '@/lib/server/clientIp';
-import { fail, ok, rateLimited } from '@/lib/server/guard';
+import { fail, ok, rateLimited, STRICT } from '@/lib/server/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 // Only ever the address the request came from, so it cannot be used to scan
 // anyone else. This server has no IPv6 route, so IPv4 only.
 export async function GET(request: NextRequest) {
-  if (rateLimited(request)) return fail('rate_limited', 429);
+  if (rateLimited(request, STRICT)) return fail('rate_limited', 429);
   const port = Number(request.nextUrl.searchParams.get('port'));
   if (!Number.isInteger(port) || port < 1 || port > 65535) return fail('invalid');
   const { address } = clientIp(request.headers, request.headers.get('host') ?? '');

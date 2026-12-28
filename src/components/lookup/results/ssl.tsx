@@ -3,6 +3,7 @@
 import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import type { SslData } from '@/lib/server/tls';
+import { issuerName } from '@/lib/verdicts';
 import { Progress } from '../../shadcn/progress';
 import { Checks, Hero, More, Row, Table, type Tone } from '../../ui';
 import FilterList from './FilterList';
@@ -47,7 +48,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
           { ok: weak ? null : unsure ? 'info' : true, label: s.versions, value: weak ? s.weak : unsure ? common.unknown : s.modernOnly, hint: weak ? t.check.advice.oldTls : undefined },
           ...(data.authorized ? [{ ok: data.revoked === null ? ('info' as const) : !data.revoked, label: s.revocation, value: data.revoked === null ? s.revokedUnknown : data.revoked ? s.revoked : s.notRevoked }] : []),
           { ok: data.postQuantum ? true : ('info' as const), label: s.quantum, value: data.postQuantum === null ? common.unknown : data.postQuantum ? s.quantumYes : s.quantumNo, hint: data.postQuantum === false ? s.quantumHint : undefined },
-          { label: s.issuer, value: leaf?.issuer ?? '—' },
+          { label: s.issuer, value: leaf ? issuerName(leaf, locale) : '—' },
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}
       />

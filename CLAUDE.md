@@ -31,7 +31,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   WHOIS (RDAP via IANA bootstrap, port-43 WHOIS for TLDs without RDAP such as
   .jp), SSL/TLS, HTTP, mail (MX/SPF/DKIM/DMARC/MTA-STS), BGP (RIPEstat),
   blocklists (DNSBL through the server's own resolver). `src/lib/server/guard.ts`
-  has the input parser, a per-visitor rate limit (60/min), a short cache and
+  has the input parser, a per-visitor rate limit (300/min; `STRICT`, 60/min, for port checks and TURN; the owner wants it loose), a short cache and
   `lookupRoute()`, which makes a route's GET out of those. Routes stay a few
   lines long; the work and the response type (`DnsData`, `SslData`, …) live in
   the matching file in `src/lib/server/`, and the browser imports that type with
@@ -45,6 +45,10 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   server away, stays silent (.es) or has no WHOIS (.gr, .vn) must never read as "not
   registered". `whoisText.ts` was checked against the real answers of about 50
   registries in December 2026.
+- Site stack: signals in `stackRules.ts` (headers, HTML, cookies, CNAME/NS/MX,
+  reverse names, TXT proofs of ownership). Match HTML by the address of a script or
+  file, not by a product's name, which any article may mention. A mail or name
+  server under the domain itself is worded as "seems to run its own" (`runBy()`).
 - `world.ts` measures ping and DNS from about 20 countries through Globalping
   (public, no account: 250 tests an hour for this server, one per country), so it
   runs only on a button press, is cached and has its own limit per visitor.
