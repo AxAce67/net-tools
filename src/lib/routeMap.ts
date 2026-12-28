@@ -1,4 +1,5 @@
 import { AGENTS } from './agents.ts';
+import { distanceKm } from './distance.ts';
 import type { PingData, RouteData } from './server/measure.ts';
 
 // What the ping map can honestly draw. IP databases often place routers (and
@@ -8,13 +9,6 @@ import type { PingData, RouteData } from './server/measure.ts';
 
 type LonLat = [number, number];
 type Place = { lat: number; lon: number };
-
-/** Great-circle distance in km. */
-export function distanceKm(a: Place, b: Place) {
-  const rad = Math.PI / 180;
-  const h = Math.sin(((b.lat - a.lat) * rad) / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((b.lon - a.lon) * rad) / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 /**
  * Could a reply in `ms` (round trip) have come from `km` away? Light in fibre

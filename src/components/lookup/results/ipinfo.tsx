@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { listText } from '@/i18n/text';
 import { bitsOf, expandAddress, parseAddress, reverseLabels } from '@/lib/ip';
-import { cityName, placeName, providerName } from '@/lib/place';
+import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { isAnycast, placeFits } from '@/lib/routeMap';
 import type { IpDetails, IpInfoData } from '@/lib/server/lookup';
 import type { PingData } from '@/lib/server/measure';
@@ -56,31 +56,34 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
   const single = data.addresses.length === 1;
   const time = (zone: string) => new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
 
-  const facts = (info: IpDetails) => [
-    {
-      label: x.place,
-      value: judged?.[info.ip] === 'anycast' ? x.anycast : (
-        <>
-          {placeName(info.location, info.country, locale) ?? common.unknown}
-          {judged?.[info.ip] === 'doubtful' && <span className="block text-[13px] text-muted-foreground">{x.doubtful}</span>}
-        </>
-      ),
-    },
-    ...(single && info.asn ? [] : [{ label: x.provider, value: info.asn ? <ToolLink tool="bgp" q={`AS${info.asn.number}`}>{providerName(info.asn, locale)}</ToolLink> : common.unknown }]),
-    ...(info.kind ? [{ label: x.kind, value: x.kinds[info.kind] }] : []),
-    { label: x.network, value: info.network ? <span className="font-mono">{info.network}</span> : common.unknown },
-    {
-      label: x.hostname,
-      value: info.hostname ? (
-        <>
-          <span className="break-all font-mono text-sm">{info.hostname}</span>
-          {info.hostnameConfirmed !== null && <span className="block text-[13px] text-muted-foreground">{info.hostnameConfirmed ? x.confirmedYes : x.confirmedNo}</span>}
-        </>
-      ) : info.hostnameFailed ? x.hostnameFailed : x.none,
-    },
-    ...(info.abuse.length ? [{ label: x.abuse, value: <span className="break-all">{listText(locale, info.abuse)}</span> }] : []),
-    ...(info.location?.timeZone && judged?.[info.ip] !== 'anycast' ? [{ label: x.localTime, value: `${time(info.location.timeZone)} ${info.location.timeZone}` }] : []),
-  ];
+  const facts = (info: IpDetails) => {
+    const doubt = judged?.[info.ip] === 'doubtful' ? x.doubtful : guessedPlace(info.location, locale, common.guess);
+    return [
+      {
+        label: x.place,
+        value: judged?.[info.ip] === 'anycast' ? x.anycast : (
+          <>
+            {placeName(info.location, info.country, locale) ?? common.unknown}
+            {doubt && <span className="block text-[13px] text-muted-foreground">{doubt}</span>}
+          </>
+        ),
+      },
+      ...(single && info.asn ? [] : [{ label: x.provider, value: info.asn ? <ToolLink tool="bgp" q={`AS${info.asn.number}`}>{providerName(info.asn, locale)}</ToolLink> : common.unknown }]),
+      ...(info.kind ? [{ label: x.kind, value: x.kinds[info.kind] }] : []),
+      { label: x.network, value: info.network ? <span className="font-mono">{info.network}</span> : common.unknown },
+      {
+        label: x.hostname,
+        value: info.hostname ? (
+          <>
+            <span className="break-all font-mono text-sm">{info.hostname}</span>
+            {info.hostnameConfirmed !== null && <span className="block text-[13px] text-muted-foreground">{info.hostnameConfirmed ? x.confirmedYes : x.confirmedNo}</span>}
+          </>
+        ) : info.hostnameFailed ? x.hostnameFailed : x.none,
+      },
+      ...(info.abuse.length ? [{ label: x.abuse, value: <span className="break-all">{listText(locale, info.abuse)}</span> }] : []),
+      ...(info.location?.timeZone && judged?.[info.ip] !== 'anycast' ? [{ label: x.localTime, value: `${time(info.location.timeZone)} ${info.location.timeZone}` }] : []),
+    ];
+  };
 
   // The same address the way other programs may write it.
   const forms = (info: IpDetails) => {
@@ -92,7 +95,7 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
         <Row label={x.integer} mono>{address.value.toString()}</Row>
         <Row label={x.hex} mono>0x{address.value.toString(16).padStart(bitsOf(address.family) / 4, '0')}</Row>
         <Row label={x.ptr} mono>{`${reverseLabels(address)}.${address.family === 4 ? 'in-addr' : 'ip6'}.arpa`}</Row>
-        {info.location && <Row label={x.position} mono>{`${info.location.lat}, ${info.location.lon}${info.location.radius ? ` (±${info.location.radius} km)` : ''}`}</Row>}
+        {info.location && <Row label={x.position} mono>{`${info.location.lat}, ${info.location.lon} (±${info.location.radius} km)`}</Row>}
         <Row label={x.scope}>{x.scopes[info.scope] ?? info.scope}</Row>
       </Card>
     );
@@ -117,7 +120,7 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
       )}
       <div className="mt-3" />
       {!judged && data.addresses.some((info) => info.location) && <Loading label={x.measuring} />}
-      {judged && located.length > 0 && <WorldMap points={places.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location!.radius }))} />}
+      {judged && located.length > 0 && <WorldMap points={places.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: (info.location!.sure && cityName(info.location, locale)) || undefined, radius: info.location!.radius }))} />}
       {(!judged || located.length > 0) && <Footnote>{x.approx}</Footnote>}
       <More label={x.forms}>{data.addresses.map(forms)}</More>
     </>

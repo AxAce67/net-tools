@@ -26,6 +26,14 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   (`scripts/fetch-dbip.sh` during the Docker build). `src/instrumentation.ts`
   starts it. `lookup.ts` answers from them (place, provider, reverse DNS). Both
   credits are in the footer (the GeoLite EULA requires it).
+- Place of an address: `src/lib/choosePlace.ts` picks between the databases and
+  says whether the city is `sure`; if not, pages name only the country and give
+  the city as a possibility. Its km figures were measured on 3,456 addresses of
+  known position (RIPE Atlas), so do not tune them by feel. `placeHints.ts` has
+  prefecture codes in Japanese providers' reverse names (checked on 5,800 names)
+  and the clouds' regions (`cloudRanges.ts` fetches their lists daily). Tried and
+  dropped: providers' geofeeds (the databases already have them), RIPE IPmap
+  (often a continent off, and it would be told the address).
 - Lookup tools (`/[locale]/lookup/[tool]`, APIs under `src/app/api/<tool>`): DNS
   (DoH JSON at Cloudflare/Google/NextDNS + the domain's authoritative servers),
   WHOIS (RDAP via IANA bootstrap, port-43 WHOIS for TLDs without RDAP such as

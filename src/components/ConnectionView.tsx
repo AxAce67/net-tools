@@ -7,7 +7,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
 import { readBrowser, type BrowserInfo } from '@/lib/browserInfo';
 import { fetchMyIp, IPV4_URL, IPV6_URL, type MyIp } from '@/lib/myIp';
-import { cityName, placeName, providerName } from '@/lib/place';
+import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
 import { ME_TESTS } from './me/tests';
 import { coloName, fetchTrace, type Trace } from './me/trace';
@@ -100,7 +100,15 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                   { ok: v4Works ? true : v4.state === 'loading' ? 'pending' : null, label: t.families.ipv4, value: ipv4Line },
                   { ok: v6Works ? true : v6.state === 'loading' ? 'pending' : null, label: t.families.ipv6, value: ipv6Line },
                   { label: t.provider, value: info ? (providerName(info.asn, locale) ?? common.unknown) : common.loading },
-                  { label: t.place, value: info ? (placeName(info.location, info.country, locale) ?? common.unknown) : common.loading },
+                  {
+                    label: t.place,
+                    value: info ? (
+                      <>
+                        {placeName(info.location, info.country, locale) ?? common.unknown}
+                        <span className="block text-[13px] text-muted-foreground">{guessedPlace(info.location, locale, common.guess)}</span>
+                      </>
+                    ) : common.loading,
+                  },
                 ]}
               />
             </div>
@@ -110,7 +118,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
         {info?.location && (
           <div>
-            <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location.radius }]} />
+            <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: (info.location.sure && cityName(info.location, locale)) || undefined, radius: info.location.radius }]} />
             <p className="mt-2 px-1 text-[13px] text-muted-foreground">{t.approx}</p>
           </div>
         )}

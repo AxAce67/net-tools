@@ -18,6 +18,7 @@ export const en: Dictionary = {
     loading: 'Checking…',
     none: 'None',
     unknown: 'Unknown',
+    guess: 'The city is not certain: perhaps {place}, but that can be {km} km off',
     yes: 'Yes',
     no: 'No',
     tone: { bad: 'Problem', warn: 'Warning', good: 'OK' },

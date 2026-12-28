@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PingData, RouteData } from './server/measure.ts';
-import { distanceKm, isAnycast, placeFits, plausible, routeMap } from './routeMap.ts';
+import { distanceKm } from './distance.ts';
+import { isAnycast, placeFits, plausible, routeMap } from './routeMap.ts';
 
-const at = (lat: number, lon: number) => ({ city: null, region: null, cityJa: null, regionJa: null, lat, lon, radius: null, timeZone: null });
+const at = (lat: number, lon: number) => ({ city: null, region: null, cityJa: null, regionJa: null, lat, lon, radius: 20, sure: true, timeZone: null });
 const TOKYO = at(35.68, 139.69);
 const LONDON = at(51.5, -0.12);
 const ping = (location: ReturnType<typeof at> | null, jp: number, us: number, sg: number): PingData['results'] =>

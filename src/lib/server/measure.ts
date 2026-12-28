@@ -1,7 +1,7 @@
 import { classify, parseAddress } from '@/lib/ip';
 import { askAll } from './agents';
 import { geoReady } from './geoDatabases';
-import { locate } from './lookup';
+import { locate, type IpInfo } from './lookup';
 
 // Ping, route (mtr) and DNS lookups from jp, us and sg at the same time. The
 // agents check again that the destination is a public address.
@@ -12,9 +12,9 @@ type Route = { address: string; hubs: Hub[] };
 type DnsAnswer = { values: string[]; ttl: number | null };
 
 /** Approximate place of a public address, for the maps; null for private or unknown ones. */
-function place(ip: string | null | undefined) {
+function place(ip: string | null | undefined): IpInfo['location'] {
   const address = ip ? parseAddress(ip) : null;
-  return address && classify(address) === 'global' ? locate(ip!) : null;
+  return address && classify(address) === 'global' ? locate(ip!).location : null;
 }
 
 function query(host: string, family: string | null) {

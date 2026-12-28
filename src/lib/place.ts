@@ -1,4 +1,4 @@
-import { withNote } from '../i18n/text.ts';
+import { fill, withNote } from '../i18n/text.ts';
 import type { Locale } from '../i18n/locales.ts';
 import type { IpInfo } from './server/lookup.ts';
 
@@ -16,12 +16,23 @@ export function countryName(country: IpInfo['country'] | undefined, locale: Loca
   return country ? (country.name[locale] ?? country.code) : null;
 }
 
-/** "横浜市, 神奈川県（日本）" / "Yokohama, Kanagawa (Japan)" — city-level at best. */
-export function placeName(location: Location, country: IpInfo['country'] | undefined, locale: Locale): string | null {
+function localName(location: Location, locale: Locale): string {
   const region = (locale === 'ja' ? location?.regionJa : null) ?? location?.region;
-  const local = [cityName(location, locale), region].filter(Boolean).join(', ');
+  const city = cityName(location, locale);
+  return [city, region === city ? null : region].filter(Boolean).join(', ');
+}
+
+/** "横浜市, 神奈川県（日本）" / "Yokohama, Kanagawa (Japan)"; only the country when the city is a guess (see guessedPlace). */
+export function placeName(location: Location, country: IpInfo['country'] | undefined, locale: Locale): string | null {
+  const local = localName(location, locale);
   const nation = countryName(country, locale);
-  return local ? withNote(locale, local, nation) : nation;
+  return local && (location?.sure || !nation) ? withNote(locale, local, nation) : nation;
+}
+
+/** For addresses whose city is often wrong: the databases' guess, worded with `template` (common.guess). Null when the place is sure. */
+export function guessedPlace(location: Location, locale: Locale, template: string): string | null {
+  const place = localName(location, locale);
+  return place && location && !location.sure ? fill(template, { place, km: String(location.radius) }) : null;
 }
 
 /** "KDDI CORPORATION（AS2516）" / "KDDI CORPORATION (AS2516)" */

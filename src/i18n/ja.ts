@@ -17,6 +17,7 @@ export const ja = {
     loading: '調べています…',
     none: 'なし',
     unknown: '不明',
+    guess: '市までは確かではありません。{place} の可能性がありますが、{km} km ほど外れることもあります',
     yes: 'はい',
     no: 'いいえ',
     tone: { bad: '問題', warn: '注意', good: 'OK' },

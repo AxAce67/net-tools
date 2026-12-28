@@ -2,6 +2,7 @@ import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { Reader, type AsnResponse, type CityResponse, type Response } from 'mmdb-lib';
+import { refreshClouds } from './cloudRanges';
 
 // Location and AS data are read from local databases, so a visitor's address
 // is never sent to a third-party service:
@@ -120,6 +121,8 @@ export function startRefreshing() {
   // this first download (see geoReady) instead of answering from DB-IP.
   shared.__netToolsGeoLite = refreshGeoLite();
   setInterval(() => void refreshGeoLite(), 6 * 3600_000).unref();
+  void refreshClouds();
+  setInterval(() => void refreshClouds(), DAY_MS).unref();
 }
 
 /** Wait (at most 20 s) for the GeoLite2 download that runs at start-up, if it is still going. */

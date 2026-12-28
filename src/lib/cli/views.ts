@@ -5,7 +5,7 @@ import { AGENTS } from '../agents.ts';
 import { date, daysUntil, ttlText } from '../dates.ts';
 import { classify, expandAddress, formatAddress, parseCidr } from '../ip.ts';
 import { dmarcStrength, spfStrength, type Strength } from '../mailPolicy.ts';
-import { placeName, probePlace, providerName } from '../place.ts';
+import { guessedPlace, placeName, probePlace, providerName } from '../place.ts';
 import { average, isAnycast } from '../routeMap.ts';
 import type { BgpData } from '../server/bgp.ts';
 import type { DnsData } from '../server/dnsCheck.ts';
@@ -95,7 +95,7 @@ export const ipinfo: View<IpInfoData & { pings?: PingData['results'] }> = (data,
       return {
         title: only ? undefined : info.ip,
         lines: [
-          { label: x.place, value: anycast ? x.anycast : (placeName(info.location, info.country, locale) ?? t.common.unknown) },
+          { label: x.place, value: anycast ? x.anycast : (placeName(info.location, info.country, locale) ?? t.common.unknown), hint: anycast ? null : guessedPlace(info.location, locale, t.common.guess) },
           ...(only ? [] : [{ label: x.provider, value: providerName(info.asn, locale) ?? t.common.unknown }]),
           ...(info.kind ? [{ label: x.kind, value: x.kinds[info.kind] }] : []),
           { label: x.network, value: info.network ?? t.common.unknown },

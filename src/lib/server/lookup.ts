@@ -1,8 +1,11 @@
 import { lookup as lookupHost, reverse } from 'node:dns/promises';
 import type { CityResponse } from 'mmdb-lib';
+import { choosePlace, type Candidate } from '@/lib/choosePlace';
 import { classify, formatAddress, maskOf, parseAddress, type Address } from '@/lib/ip';
 import { networkKind, type NetworkKind } from '@/lib/networkKind';
+import { placeFromName } from '@/lib/placeHints';
 import { abuseContacts, announcedBy } from './bgp';
+import { cloudPlace } from './cloudRanges';
 import { dbs, geoReady } from './geoDatabases';
 import { cached } from './guard';
 
@@ -21,7 +24,7 @@ export type IpInfo = {
   /** The block of addresses that belongs to the same provider, from the AS database. */
   network: string | null;
   country: { code: string; name: Record<string, string> } | null;
-  /** Approximate place (city level at best), from GeoLite2 or DB-IP. */
+  /** Approximate place (city level at best), see choosePlace.ts. */
   location: {
     city: string | null;
     region: string | null;
@@ -29,35 +32,35 @@ export type IpInfo = {
     regionJa: string | null;
     lat: number;
     lon: number;
-    /** How far off it may be, in km (GeoLite2's estimate; 1000 when only the country is known). */
-    radius: number | null;
+    /** How far off it may be, in km: 8 of 10 test addresses were closer (1000 when only the country is known). */
+    radius: number;
+    /** False when the city is only a guess: name the country, and the city as a possibility. */
+    sure: boolean;
     /** IANA time zone of the place, when the database has it (GeoLite2 does). */
     timeZone: string | null;
   } | null;
   asn: { number: number; org: string } | null;
 };
 
-/**
- * The best record for an address: GeoLite2 when it names a city, else DB-IP
- * when that does, else whichever has a position at all. GeoLite2 often knows
- * only the country and then gives the country's middle, which on a map looks
- * like a precise (and wrong) place.
- */
-function cityRecord(ip: string): CityResponse | null {
-  const records = [dbs.geolite?.get(ip), dbs.city?.get(ip)];
-  const placed = (r: CityResponse | null | undefined) => r?.location?.latitude !== undefined && r.location.longitude !== undefined;
-  return records.find((r) => placed(r) && r?.city?.names) ?? records.find(placed) ?? records.find(Boolean) ?? null;
-}
-
-export function locate(ip: string): IpInfo['location'] {
-  const record = cityRecord(ip);
-  const lat = record?.location?.latitude;
-  const lon = record?.location?.longitude;
+function candidate(record: CityResponse | null | undefined): Candidate | null {
+  const { latitude: lat, longitude: lon, accuracy_radius, time_zone } = record?.location ?? {};
   if (lat === undefined || lon === undefined) return null;
   const city = record?.city?.names;
   const region = record?.subdivisions?.[0]?.names;
-  const radius = city ? (record?.location?.accuracy_radius ?? null) : 1000;
-  return { city: city?.en ?? null, region: region?.en ?? null, cityJa: city?.ja ?? null, regionJa: region?.ja ?? null, lat, lon, radius, timeZone: record?.location?.time_zone ?? null };
+  return { city: city?.en ?? null, cityJa: city?.ja ?? null, region: region?.en ?? null, regionJa: region?.ja ?? null, country: record?.country?.iso_code ?? null, lat, lon, radius: accuracy_radius ?? null, timeZone: time_zone ?? null };
+}
+
+/** Place and country of a public address. The reverse name, when the caller has it, can say more than the databases. */
+export function locate(ip: string, hostname: string | null = null): Pick<IpInfo, 'location' | 'country'> {
+  const records = [dbs.geolite?.get(ip), dbs.city?.get(ip)];
+  const chosen = choosePlace(candidate(records[0]), candidate(records[1]), placeFromName(hostname) ?? cloudPlace(ip));
+  const code = chosen?.country ?? records.find((r) => r?.country)?.country?.iso_code;
+  const names = records.find((r) => r?.country?.iso_code === code)?.country?.names;
+  const name = (language: 'en' | 'ja') => names?.[language] ?? new Intl.DisplayNames([language], { type: 'region' }).of(code!) ?? code!;
+  const country = code ? { code, name: { en: name('en'), ja: name('ja') } } : null;
+  if (!chosen) return { location: null, country };
+  const { city, cityJa, region, regionJa, lat, lon, radius, timeZone, sure } = chosen;
+  return { location: { city, cityJa, region, regionJa, lat, lon, radius, timeZone, sure }, country };
 }
 
 const within = <T>(ms: number, promise: Promise<T>): Promise<T | null> => Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
@@ -103,16 +106,15 @@ export async function describe(address: Address): Promise<IpInfo> {
   await geoReady();
   const ip = formatAddress(address);
   const scope = classify(address);
-  const country = scope === 'global' ? cityRecord(ip)?.country : undefined;
   const asn = scope === 'global' ? dbs.asn?.get(ip) : undefined;
+  const name = scope === 'global' ? await reverseName(address) : { hostname: null, hostnameConfirmed: null, hostnameFailed: false };
   return {
     ip,
     family: address.family,
     scope,
-    ...(scope === 'global' ? await reverseName(address) : { hostname: null, hostnameConfirmed: null, hostnameFailed: false }),
+    ...name,
     network: scope === 'global' ? networkOf(address) : null,
-    location: scope === 'global' ? locate(ip) : null,
-    country: country?.iso_code ? { code: country.iso_code, name: { en: country.names?.en ?? country.iso_code, ja: country.names?.ja ?? country.names?.en ?? country.iso_code } } : null,
+    ...(scope === 'global' ? locate(ip, name.hostname) : { location: null, country: null }),
     asn: asn?.autonomous_system_number ? { number: asn.autonomous_system_number, org: asn.autonomous_system_organization ?? '' } : null,
   };
 }
