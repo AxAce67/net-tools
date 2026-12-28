@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
-import { Checks, Hero, RunButton } from '../ui';
+import { Checks, Hero, RunButton, Waiting } from '../ui';
 import { useKept } from '../useKept';
 import { siteAddresses, webrtcAddresses } from './webrtc';
 
@@ -20,7 +20,8 @@ export default function WebRtcTest({ t, again, locale }: { t: Dictionary['me']['
     setState({ site, rtc });
   }
 
-  if (state === 'idle' || state === 'running') return <RunButton onClick={run} running={state === 'running' && t.running} label={t.start} />;
+  if (state === 'running') return <Waiting label={t.running} />;
+  if (state === 'idle') return <RunButton onClick={run} running={false} label={t.start} />;
   const { site, rtc } = state;
   if (!rtc) return <Hero tone="good">{t.disabled}</Hero>;
 

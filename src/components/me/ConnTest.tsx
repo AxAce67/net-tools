@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
-import { Checks, ErrorBox, Footnote, Hero, Loading } from '../ui';
+import { Checks, ErrorBox, Footnote, Hero, Waiting } from '../ui';
 import { useKept } from '../useKept';
 import { coloName, fetchTrace, usesWarp, type Trace } from './trace';
 
@@ -16,7 +16,7 @@ export default function ConnTest({ t, locale }: { t: Dictionary['me']['conn']; l
     void fetchTrace().then(setTrace);
   }, [setTrace]);
 
-  if (trace === 'loading') return <Loading label={t.running} />;
+  if (trace === 'loading') return <Waiting label={t.running} />;
   if (!trace) return <ErrorBox message={t.failed} />;
 
   const http = trace.http ?? '';

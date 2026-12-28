@@ -8,7 +8,7 @@ import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { providerName } from '@/lib/place';
 import { useMyLocation } from './me/useMyLocation';
 import { useRegionLatency } from './me/useRegionLatency';
-import { Checks, Footnote, RunButton } from './ui';
+import { Checks, Footnote, Pending, RunButton } from './ui';
 import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
@@ -67,7 +67,7 @@ export default function DnsCheck({ t, regions, locale }: { t: Dictionary['dns'][
                 return {
                   label: fill(t.latency, { site: regions[region] }),
                   value:
-                    results[region] === undefined || results[region] === 'running' ? '…' : ms === null ? t.latencyFailed : (
+                    results[region] === undefined || results[region] === 'running' ? <Pending className="w-16" /> : ms === null ? t.latencyFailed : (
                       <>
                         <span className="font-mono">{Math.round(ms)} ms</span>
                         {connected.includes(region) && <span className="ml-3 text-muted-foreground">{t.connected}</span>}

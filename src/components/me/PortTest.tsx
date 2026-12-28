@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import SearchBox from '../SearchBox';
-import { Elapsed, ErrorBox, Footnote, Hero, pill } from '../ui';
+import { ErrorBox, Footnote, Hero, Loading, pill } from '../ui';
 import { useKept } from '../useKept';
 
 const COMMON = [22, 80, 443, 3389, 25565];
@@ -40,7 +40,7 @@ export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; e
           onSubmit={() => port && void check(port)}
           inputMode="numeric"
           placeholder={t.placeholder}
-          submit={running ? <>…<Elapsed /></> : t.check}
+          submit={t.check}
           busy={running}
           icon={false}
         />
@@ -54,8 +54,9 @@ export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; e
         ))}
       </p>
 
+      {running && <div className="mt-4"><Loading label={t.running} /></div>}
       {result && (
-        <div className="mt-8">
+        <div className="mt-4">
           {'error' in result ? (
             <ErrorBox message={t.errors[result.error] ?? errors[result.error] ?? errors.lookup_failed} />
           ) : (

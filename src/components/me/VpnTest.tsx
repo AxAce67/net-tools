@@ -6,7 +6,7 @@ import { fill, listText } from '@/i18n/text';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { isDataCentre } from '@/lib/networkKind';
 import { sameTimeZone } from '@/lib/timeZones';
-import { Checks, Footnote, Hero, RunButton, type Check } from '../ui';
+import { type Check, Checks, Footnote, Hero, RunButton, Waiting } from '../ui';
 import { useKept } from '../useKept';
 import { fetchTrace, usesWarp, type Trace } from './trace';
 import { siteAddresses, webrtcAddresses } from './webrtc';
@@ -59,10 +59,11 @@ export default function VpnTest({ t, again, locale }: { t: Dictionary['me']['vpn
     setState({ ip, trace, site, rtc });
   }
 
-  if (state === 'idle' || state === 'running') {
+  if (state === 'running') return <Waiting label={t.running} />;
+  if (state === 'idle') {
     return (
       <>
-        <RunButton onClick={run} running={state === 'running' && t.running} label={t.start} />
+        <RunButton onClick={run} running={false} label={t.start} />
         <Footnote>{t.before}</Footnote>
       </>
     );

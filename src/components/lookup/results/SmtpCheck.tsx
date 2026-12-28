@@ -5,8 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
 import type { SmtpData } from '@/lib/server/smtp';
 import { smtpVerdict } from '@/lib/verdicts';
-import { Button } from '../../shadcn/button';
-import { Card, Checks, ErrorBox, Footnote, Loading, type Check } from '../../ui';
+import { Card, type Check, Checks, ErrorBox, Footnote, Loading, RunButton } from '../../ui';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
 import { date } from './shared';
@@ -28,9 +27,7 @@ export default function SmtpCheck({ domain, enforced, t, locale }: { domain: str
   if (state.status !== 'done') {
     return (
       <div className="mt-4 space-y-3">
-        <Button type="button" variant="outline" onClick={run} className="h-11 rounded-full bg-card px-6 shadow-none">
-          {s.run}
-        </Button>
+        <RunButton extra onClick={run} running={false} label={s.run} />
         {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} ours={state.error === 'smtp_unavailable'} />}
       </div>
     );

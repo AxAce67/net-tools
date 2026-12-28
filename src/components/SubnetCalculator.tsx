@@ -29,7 +29,7 @@ function reverseZone(network: Address, prefix: number): { zone: string; aligned:
 function binary(value: bigint, prefix: number) {
   const bits = value.toString(2).padStart(32, '0');
   return (
-    <span className="font-mono text-xs">
+    <span className="font-mono text-[13px]">
       {Array.from({ length: 4 }, (_, octet) => (
         <span key={octet}>
           {octet > 0 && '.'}

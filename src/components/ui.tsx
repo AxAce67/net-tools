@@ -9,6 +9,7 @@ import { flagOf } from '@/lib/flag';
 import { Badge as BadgeBase } from './shadcn/badge';
 import { Button } from './shadcn/button';
 import { Card as CardBase } from './shadcn/card';
+import { Skeleton } from './shadcn/skeleton';
 
 // Building blocks shared by every page, on top of shadcn/ui: headed cards,
 // key/value rows, tables, lists of findings.
@@ -94,7 +95,7 @@ export function Table({ columns, rows, mono = [], nowrap = [], stack = false }: 
               {cells.map((cell, c) =>
                 cell === '' || cell === null || cell === undefined ? null : (
                   <div key={c}>
-                    {c > 0 && columns[c] && <span className="block text-xs text-muted-foreground">{columns[c]}</span>}
+                    {c > 0 && columns[c] && <span className="block text-[13px] text-muted-foreground">{columns[c]}</span>}
                     <span className={`block min-w-0 break-words ${c === 0 ? 'font-semibold' : ''} ${mono.includes(c) ? 'break-all font-mono text-[13px]' : ''}`}>{cell}</span>
                   </div>
                 ),
@@ -228,9 +229,9 @@ export function TextSections({ sections }: { sections: { h: string; p: string[] 
 /** Page heading with a one-line description. */
 export function PageHeader({ title, lead }: { title: ReactNode; lead?: ReactNode }) {
   return (
-    <div className="mb-6">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-      {lead && <p className="mt-1.5 text-[15px] text-muted-foreground">{lead}</p>}
+    <div className="mb-5">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      {lead && <p className="mt-1 text-[15px] text-muted-foreground">{lead}</p>}
     </div>
   );
 }
@@ -333,14 +334,40 @@ export function Elapsed() {
   return seconds >= 2 ? <span className="ml-2 font-mono">{seconds}s</span> : null;
 }
 
-/** "調べています… 4s": some lookups take 10–25 s, so show that time is passing. */
+/** "調べています… 4s": some lookups take 10–25 s, so show that time is passing. The one way to say that something is being done. */
 export function Loading({ label }: { label: string }) {
   return (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-busy="true" aria-live="polite">
-      <LoaderCircle aria-hidden className="size-4 animate-spin text-primary motion-reduce:animate-none" />
-      {label}…
-      <Elapsed />
+    <p className="flex min-h-11 items-center gap-2 px-1 text-[15px] text-muted-foreground" aria-busy="true" aria-live="polite">
+      <LoaderCircle aria-hidden className="size-5 animate-spin text-primary motion-reduce:animate-none" />
+      <span>
+        {label}…
+        <Elapsed />
+      </span>
     </p>
+  );
+}
+
+/** Loading, with the outline of the answer to come, for a page whose answer replaces it as a whole. */
+export function Waiting({ label }: { label: string }) {
+  return (
+    <>
+      <Loading label={label} />
+      <div aria-hidden className="mt-2 space-y-3">
+        <Skeleton className="h-24 rounded-3xl bg-card motion-reduce:animate-none" />
+        <Skeleton className="h-56 rounded-3xl bg-card motion-reduce:animate-none" />
+      </div>
+    </>
+  );
+}
+
+/** In place of a single value that is not there yet. */
+export function Pending({ className }: { className?: string }) {
+  const word = { ja: '調べています', en: 'Checking' }[useLocale()];
+  return (
+    <span className="inline-block align-middle">
+      <Skeleton aria-hidden className={cn('h-4 w-28 bg-muted motion-reduce:animate-none', className)} />
+      <span className="sr-only">{word}</span>
+    </span>
   );
 }
 
@@ -348,18 +375,19 @@ export function Loading({ label }: { label: string }) {
 export function ErrorBox({ message, ours = false }: { message: string; ours?: boolean }) {
   const Icon = ours ? Info : CircleX;
   return (
-    <p className={`flex gap-3 rounded-3xl px-5 py-4 text-sm font-medium ${ours ? 'bg-card text-foreground' : 'bg-bad-soft text-bad'}`}>
+    <p className={`flex gap-3 rounded-3xl px-5 py-4 text-[15px] font-medium ${ours ? 'bg-card text-foreground' : 'bg-bad-soft text-bad'}`}>
       <Icon aria-hidden className={`size-5 shrink-0 ${ours ? 'text-muted-foreground' : ''}`} />
       {message}
     </p>
   );
 }
 
-/** The button that starts a test; while it runs, `running` says what is being done. */
-export function RunButton({ onClick, running, label }: { onClick: () => void; running: string | false; label: string }) {
+/** The button that starts a test, and in its place, while it runs, what is being done (`running`). `extra`: a further test below an answer. */
+export function RunButton({ onClick, running, label, extra = false }: { onClick: () => void; running: string | false; label: string; extra?: boolean }) {
+  if (running !== false) return <Loading label={running} />;
   return (
-    <Button type="button" onClick={onClick} disabled={running !== false} className="h-11 rounded-full px-6">
-      {running === false ? label : <>{running}…<Elapsed /></>}
+    <Button type="button" variant={extra ? 'outline' : 'default'} onClick={onClick} className={cn('h-11 rounded-full px-6', extra && 'bg-card shadow-none')}>
+      {label}
     </Button>
   );
 }

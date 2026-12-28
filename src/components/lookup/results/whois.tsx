@@ -88,7 +88,7 @@ export function WhoisResult({ data, t, common, locale }: ResultProps<WhoisData>)
       <>
         <DomainSummary name={r.name} {...r.fields} t={t} locale={locale} />
         <More label={withNote(locale, w.raw, r.server)}>
-          <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">{r.raw}</pre>
+          <pre className="whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed">{r.raw}</pre>
         </More>
       </>
     );

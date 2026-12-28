@@ -5,8 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { probePlace } from '@/lib/place';
 import type { WorldDns, WorldPing } from '@/lib/server/world';
-import { Card, Checks, ErrorBox, Flag, Footnote, Loading, Table } from '../../ui';
-import { Button } from '../../shadcn/button';
+import { Card, Checks, ErrorBox, Flag, Footnote, Loading, RunButton, Table } from '../../ui';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
 
@@ -27,9 +26,7 @@ export default function World({ kind, host, extra, t, locale }: { kind: 'ping' |
   if (state.status !== 'done') {
     return (
       <div className="mt-4 space-y-3">
-        <Button type="button" variant="outline" onClick={run} className="h-11 rounded-full bg-card px-6 shadow-none">
-          {w.run}
-        </Button>
+        <RunButton extra onClick={run} running={false} label={w.run} />
         {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} ours={state.error === 'world_busy'} />}
       </div>
     );

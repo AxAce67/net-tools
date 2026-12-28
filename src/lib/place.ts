@@ -19,7 +19,9 @@ export function countryName(country: IpInfo['country'] | undefined, locale: Loca
 function localName(location: Location, locale: Locale): string {
   const region = (locale === 'ja' ? location?.regionJa : null) ?? location?.region;
   const city = cityName(location, locale);
-  return [city, region === city ? null : region].filter(Boolean).join(', ');
+  // 東京, 東京都 says the same twice.
+  if (city && region?.startsWith(city)) return region;
+  return [city, region].filter(Boolean).join(', ');
 }
 
 /** "横浜市, 神奈川県（日本）" / "Yokohama, Kanagawa (Japan)"; only the country when the city is a guess (see guessedPlace). */

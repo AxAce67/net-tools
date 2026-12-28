@@ -756,6 +756,7 @@ export const en: Dictionary = {
       description: 'Whether your port can be reached from the Internet',
       placeholder: 'Port (e.g. 25565)',
       check: 'Check',
+      running: 'Trying to connect from outside',
       common: 'Common:',
       port: 'Port {port}',
       address: 'IP checked',

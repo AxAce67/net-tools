@@ -121,7 +121,7 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
             ...data.compare.map((c) => [RESOLVER_NAMES[c.resolver] ?? c.resolver, c.error ? <Muted key="e">{common.unknown}</Muted> : <Lines items={c.a} />, c.error ? '' : <Lines items={c.aaaa} />]),
             ...data.authoritative.map((a) => [
               <span key="s">
-                <span className="text-xs text-muted-foreground">{d.authoritative}</span>
+                <span className="text-[13px] text-muted-foreground">{d.authoritative}</span>
                 <span className="block break-all font-mono text-[13px]">{a.server}</span>
               </span>,
               a.error ? <Muted key="e">{common.unknown}</Muted> : <Lines items={a.a} />,

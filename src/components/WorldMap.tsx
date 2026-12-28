@@ -94,7 +94,7 @@ export default function WorldMap({ points, lines = [], tall }: { points: MapPoin
       <a
         href="https://www.openstreetmap.org/copyright"
         rel="noopener"
-        className="absolute bottom-0 right-0 rounded-tl-xl bg-card/80 px-2.5 py-0.5 text-[11px] text-muted-foreground"
+        className="absolute bottom-0 right-0 rounded-tl-xl bg-card/80 px-2.5 py-0.5 text-[13px] text-muted-foreground"
       >
         © OpenStreetMap
       </a>

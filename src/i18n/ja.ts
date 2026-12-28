@@ -755,6 +755,7 @@ export const ja = {
       description: 'インターネットから届くか',
       placeholder: 'ポート番号（例：25565）',
       check: '確かめる',
+      running: '外から接続できるか確かめています',
       common: 'よく使うもの：',
       port: 'ポート {port}',
       address: '確かめた IP',

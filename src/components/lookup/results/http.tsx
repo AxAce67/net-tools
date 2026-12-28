@@ -62,13 +62,13 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
             rows={data.security.map((header) => [
               <span key="n">
                 <span className="block font-mono text-[13px]">{header.name}</span>
-                <span className="block text-xs text-muted-foreground">{h.hints[header.name]}</span>
+                <span className="block text-[13px] text-muted-foreground">{h.hints[header.name]}</span>
               </span>,
               <Badge key="b" tone={header.present ? 'good' : 'warn'}>
                 {header.present ? h.present : h.missing}
               </Badge>,
               header.value ? (
-                <span key="v" className="break-all font-mono text-xs">
+                <span key="v" className="break-all font-mono text-[13px]">
                   {header.value}
                 </span>
               ) : (

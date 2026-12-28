@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import { AGENTS, type Region } from '@/lib/agents';
-import { Checks, Footnote, Hero, RunButton } from '../ui';
+import { Checks, Footnote, Hero, Pending, RunButton } from '../ui';
 import WorldMap from '../WorldMap';
 import { useMyLocation } from './useMyLocation';
 import { useRegionLatency } from './useRegionLatency';
@@ -28,10 +28,10 @@ export default function LatencyTest({ t, regions }: { t: Dictionary['me']['laten
           <Checks
             items={AGENTS.map(({ region }) => {
               const ms = msOf(region);
-              return { label: regions[region], value: results[region] === 'running' ? '…' : ms === null ? t.failed : <span className="font-mono">{Math.round(ms)} ms</span> };
+              return { label: regions[region], value: results[region] === 'running' ? <Pending className="w-16" /> : ms === null ? t.failed : <span className="font-mono">{Math.round(ms)} ms</span> };
             })}
           />
-                    <Footnote>{t.note}</Footnote>
+          <Footnote>{t.note}</Footnote>
         </div>
       )}
       <div className="mt-6">

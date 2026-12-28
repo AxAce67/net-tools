@@ -81,7 +81,7 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
                   i === 0 ? (route.prefix ?? '') : '',
                   <span key="as">
                     <ToolLink tool="bgp" q={`AS${origin.asn}`} />
-                    <span className="block text-xs text-muted-foreground">{origin.holder}</span>
+                    <span className="block text-[13px] text-muted-foreground">{origin.holder}</span>
                   </span>,
                   <Badge key="r" tone={rpkiTone(origin.rpki)}>
                     {b.rpkiStatus[origin.rpki ?? 'unknown'] ?? origin.rpki}

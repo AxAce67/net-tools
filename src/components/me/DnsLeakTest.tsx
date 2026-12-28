@@ -7,7 +7,7 @@ import type { Region } from '@/lib/agents';
 import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { countryName, providerName } from '@/lib/place';
-import { ErrorBox, Flag, Footnote, Hero, RunButton, Surface } from '../ui';
+import { ErrorBox, Flag, Footnote, Hero, RunButton, Surface, Waiting } from '../ui';
 import { useKept } from '../useKept';
 
 // Which DNS servers this device really uses (see leakResolvers), and whether
@@ -22,7 +22,8 @@ export default function DnsLeakTest({ t, again, regions, locale }: { t: Dictiona
     setState(resolvers ? { resolvers, mine } : 'failed');
   }
 
-  if (state === 'idle' || state === 'running') return <RunButton onClick={run} running={state === 'running' && t.running} label={t.start} />;
+  if (state === 'running') return <Waiting label={t.running} />;
+  if (state === 'idle') return <RunButton onClick={run} running={false} label={t.start} />;
   const retry = <div className="mt-5"><RunButton onClick={run} running={false} label={again} /></div>;
   if (state === 'failed' || !state.resolvers.length) return <><ErrorBox message={state === 'failed' ? t.failed : t.none} />{retry}</>;
 

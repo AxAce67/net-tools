@@ -5,8 +5,7 @@ import { fill } from '@/i18n/text';
 import { AGENTS } from '@/lib/agents';
 import { average, routeMap } from '@/lib/routeMap';
 import type { PingData, RouteData } from '@/lib/server/measure';
-import { Button } from '../../shadcn/button';
-import { Card, Checks, ErrorBox, Footnote, Hero, Loading, Table } from '../../ui';
+import { Card, Checks, ErrorBox, Footnote, Hero, Loading, RunButton, Table } from '../../ui';
 import WorldMap from '../../WorldMap';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
@@ -80,9 +79,7 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
 
       <div className="mt-4">
         {(route.status === 'idle' || route.status === 'error') && (
-          <Button type="button" variant="outline" onClick={loadRoute} className="h-11 rounded-full bg-card px-6 shadow-none">
-            {m.showRoute}
-          </Button>
+          <RunButton extra onClick={loadRoute} running={false} label={m.showRoute} />
         )}
         {route.status === 'error' && (
           <div className="mt-4">

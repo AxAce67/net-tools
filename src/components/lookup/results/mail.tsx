@@ -149,7 +149,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         <Row label={m.mtaSts}>{data.mtaSts.record ? <><Mono>{data.mtaSts.record}</Mono>{!data.mtaSts.enforced && <span className="block text-sm">{m.mtaStsOff}</span>}</> : <Muted>{m.notSet}</Muted>}</Row>
         {data.mtaSts.policy && (
           <Row label="mta-sts.txt">
-            <pre className="whitespace-pre-wrap break-all font-mono text-xs">{data.mtaSts.policy}</pre>
+            <pre className="whitespace-pre-wrap break-all font-mono text-[13px]">{data.mtaSts.policy}</pre>
           </Row>
         )}
         <Row label={m.tlsRpt}>{data.tlsRpt ? <Mono>{data.tlsRpt}</Mono> : <Muted>{m.notSet}</Muted>}</Row>

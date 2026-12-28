@@ -11,7 +11,8 @@ import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
 import { ME_TESTS } from './me/tests';
 import { coloName, fetchTrace, type Trace } from './me/trace';
-import { Checks, CopyButton, Flag, Footnote, LinkList, More, Muted, pill, Row, Status, Surface } from './ui';
+import { Skeleton } from './shadcn/skeleton';
+import { Checks, CopyButton, Flag, Footnote, LinkList, More, Muted, Pending, pill, Row, Status, Surface } from './ui';
 import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
@@ -81,8 +82,11 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
   const testsDone = v4.state !== 'loading' && v6.state !== 'loading' && main.state !== 'loading';
   const verdict = !testsDone ? null : v4Works && v6Works ? t.families.verdict.dual : v4Works ? t.families.verdict.v4only : v6Works ? t.families.verdict.v6only : t.families.verdict.none;
 
-  const ipv4Line = v4.state === 'loading' && !v4Works ? common.loading : v4Works ? (v4Address ?? t.families.reachable) : t.families.unreachable;
-  const ipv6Line = v6.state === 'loading' && !v6Works ? common.loading : v6Works ? (v6Address ?? t.families.reachableHidden) : t.families.unreachable;
+  const ipv4Line = v4.state === 'loading' && !v4Works ? <Pending /> : v4Works ? (v4Address ?? t.families.reachable) : t.families.unreachable;
+  const ipv6Line = v6.state === 'loading' && !v6Works ? <Pending /> : v6Works ? (v6Address ?? t.families.reachableHidden) : t.families.unreachable;
+
+  // Before the answer, and in its place when there was none.
+  const missing = main.state === 'loading' ? <Pending /> : <Muted>{common.unknown}</Muted>;
 
   return (
     <>
@@ -91,7 +95,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
           <Surface className="py-5 sm:py-6">
             <h1 className="text-sm text-muted-foreground">{t.yourIp}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 break-all text-[min(2.5rem,9vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? '…' : common.unknown)}</span>
+              <span className="min-w-0 break-all text-[min(2.5rem,9vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? <Pending className="h-8 w-52 sm:h-10" /> : common.unknown)}</span>
               {info?.ip && <CopyButton text={info.ip} labels={common} />}
             </div>
             <div className="mt-4 border-t border-border">
@@ -99,7 +103,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                 items={[
                   { ok: v4Works ? true : v4.state === 'loading' ? 'pending' : null, label: t.families.ipv4, value: ipv4Line },
                   { ok: v6Works ? true : v6.state === 'loading' ? 'pending' : null, label: t.families.ipv6, value: ipv6Line },
-                  { label: t.provider, value: info ? (providerName(info.asn, locale) ?? common.unknown) : common.loading },
+                  { label: t.provider, value: info ? (providerName(info.asn, locale) ?? common.unknown) : missing },
                   {
                     label: t.place,
                     value: info ? (
@@ -108,7 +112,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                         {placeName(info.location, info.country, locale) ?? common.unknown}
                         <span className="block text-[13px] text-muted-foreground">{guessedPlace(info.location, locale, common)}</span>
                       </>
-                    ) : common.loading,
+                    ) : missing,
                   },
                 ]}
               />
@@ -117,6 +121,8 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
           </Surface>
         </div>
 
+        {/* The map's place is kept, so that nothing below moves when it comes. */}
+        {main.state === 'loading' && <Skeleton aria-hidden className="h-60 rounded-3xl bg-card motion-reduce:animate-none sm:h-[380px]" />}
         {info?.location && (
           <div>
             <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: (info.location.sure && cityName(info.location, locale)) || undefined, radius: info.location.radius }]} />
@@ -153,10 +159,10 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
       <div className="mt-8">
         <More label={t.details}>
-          <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{info.hostnameFailed ? common.unknown : common.none}</Muted> : <Muted>{common.loading}</Muted>}</Row>
-          <Row label={lookup.ipinfo.network} mono>{info?.network ?? <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
-          <Row label={t.scope}>{info?.scope ? t.scopes[info.scope] ?? info.scope : <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
-          <Row label={t.families.preferred}>{info?.family ? `IPv${info.family}` : <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
+          <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{info.hostnameFailed ? common.unknown : common.none}</Muted> : missing}</Row>
+          <Row label={lookup.ipinfo.network} mono>{info?.network ?? missing}</Row>
+          <Row label={t.scope}>{info?.scope ? t.scopes[info.scope] ?? info.scope : missing}</Row>
+          <Row label={t.families.preferred}>{info?.family ? `IPv${info.family}` : missing}</Row>
           {trace && (
             <>
               <Row label={me.conn.http} mono>{trace.http}</Row>
@@ -177,7 +183,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                 </Status>
               )
             ) : (
-              <Muted>{common.loading}</Muted>
+              missing
             )}
           </Row>
         </More>
@@ -205,7 +211,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
               <Footnote>{t.browser.note}</Footnote>
             </>
           ) : (
-            <Row label="">{common.loading}</Row>
+            <Pending />
           )}
         </More>
 
@@ -215,7 +221,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
               {value}
             </Row>
           ))}
-          {!headers && <Row label="">{common.loading}</Row>}
+          {!headers && <Pending />}
         </More>
 
         <More label={t.cli.title}>

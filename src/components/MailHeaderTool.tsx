@@ -161,7 +161,7 @@ export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheade
               </Card>
 
               <More label={fill(t.allHeaders, { n: result.headers.length })}>
-                <Table columns={[t.cols.name, t.cols.value]} rows={result.headers.map((h) => [h.name, <span key="v" className="break-all font-mono text-[12px]">{h.value}</span>])} nowrap={[0]} />
+                <Table columns={[t.cols.name, t.cols.value]} rows={result.headers.map((h) => [h.name, <span key="v" className="break-all font-mono text-[13px]">{h.value}</span>])} nowrap={[0]} />
               </More>
             </>
           )}

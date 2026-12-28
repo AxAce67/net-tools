@@ -4,7 +4,7 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import { agentOf, AGENTS, type Region } from '@/lib/agents';
-import { Card, Checks, ErrorBox, Footnote, pill, RunButton } from '../ui';
+import { Card, Checks, ErrorBox, Footnote, Pending, pill, RunButton } from '../ui';
 import { useKept } from '../useKept';
 import { download, jitter, latency, median, packetLoss, sampleLatency, upload } from './net';
 import { rateUses, type Rating } from './quality';
@@ -114,7 +114,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
                 <div key={label} className="rounded-3xl bg-card p-5 sm:p-6">
                   <dt className="text-sm text-muted-foreground">{label}</dt>
                   <dd className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
-                    {value === null ? (active ? '…' : '—') : value >= 100 ? value.toFixed(0) : value.toFixed(1)}
+                    {value === null ? (active ? <Pending className="h-9 w-24 sm:h-11" /> : '—') : value >= 100 ? value.toFixed(0) : value.toFixed(1)}
                     <span className="ml-1.5 text-base font-normal tracking-normal text-muted-foreground">Mbps</span>
                   </dd>
                 </div>
@@ -122,8 +122,8 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
             </dl>
             <Checks
               items={[
-                { label: t.ping, value: ping === null ? '…' : <span className="font-mono">{Math.round(ping)} ms</span> },
-                { label: t.jitter, value: shake === null ? (ping === null ? '—' : '…') : <span className="font-mono">{shake.toFixed(1)} ms</span> },
+                { label: t.ping, value: ping === null ? <Pending className="w-16" /> : <span className="font-mono">{Math.round(ping)} ms</span> },
+                { label: t.jitter, value: shake === null ? <Pending className="w-16" /> : <span className="font-mono">{shake.toFixed(1)} ms</span> },
                 ...(loss !== null
                   ? [{ ok: loss < 0.5 ? true : loss < 2 ? null : false, label: t.loss, value: <span className="font-mono">{loss.toFixed(1)} %</span> }]
                   : []),
@@ -132,7 +132,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
                   label: t.loaded,
                   value:
                     phase !== 'done' ? (
-                      phase === 'download' || phase === 'upload' ? '…' : '—'
+                      <Pending />
                     ) : (
                       <>
                         {worst < 30 ? t.bloatGood : worst < 100 ? t.bloatWarn : t.bloatBad}

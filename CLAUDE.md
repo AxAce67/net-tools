@@ -167,8 +167,11 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   their own card unless they are already in one (`Surface`). Icons are Lucide,
   one per tool in `src/components/icons.ts`.
 
-- Anything that runs for more than a moment shows the elapsed seconds
-  (`Elapsed` / `Loading` in `ui.tsx` / `LookupTool.tsx`).
+- Waiting looks the same everywhere (`ui.tsx`): `Loading` (spinner, what is being
+  done, elapsed seconds), `Waiting` (the same with the outline of the answer) where
+  the answer replaces the page, `Pending` in place of a single value. Never "…" or
+  words inside a button. `RunButton` turns into `Loading` by itself.
+- `Flag` goes before a country's name, not where the country is doubtful.
 - Code is not run through Prettier (the files are hand-formatted; a default
   Prettier run rewrites everything).
 

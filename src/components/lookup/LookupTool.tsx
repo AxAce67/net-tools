@@ -8,8 +8,7 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { curlFor } from '@/lib/cli/commands';
 import { ToolFrame, type ToolNames } from '../Frame';
-import { CopyButton, ErrorBox, Loading, pill } from '../ui';
-import { Skeleton } from '../shadcn/skeleton';
+import { CopyButton, ErrorBox, pill, Waiting } from '../ui';
 import SearchBox from '../SearchBox';
 import { fill } from '@/i18n/text';
 import { GUIDES, isGuide, nextStep, stepHref } from './guides';
@@ -134,15 +133,7 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
       )}
 
       <div className="mt-4">
-        {state.status === 'loading' && (
-          <>
-            <Loading label={t.checking} />
-            <div aria-hidden className="mt-4 space-y-3">
-              <Skeleton className="h-24 rounded-3xl motion-reduce:animate-none" />
-              <Skeleton className="h-56 rounded-3xl motion-reduce:animate-none" />
-            </div>
-          </>
-        )}
+        {state.status === 'loading' && <Waiting label={t.checking} />}
         {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
         {state.status === 'done' && (
           <>
