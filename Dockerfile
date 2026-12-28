@@ -22,7 +22,7 @@ RUN addgroup -S app && adduser -S -G app app
 # Owned by the app user: Next writes its route cache under .next at run time.
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
-# Map outlines (copied from world-atlas into public/geo at build time).
+# With the world map (scripts/prepare-map.sh, run by the build).
 COPY --from=build --chown=app:app /app/public ./public
 # Writable by the app: geoDatabases.ts replaces the databases each month.
 COPY --from=build --chown=app:app /app/data ./data

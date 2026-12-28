@@ -6,6 +6,7 @@ import { LOCALES } from '@/i18n/locales';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageLocale } from '@/i18n/pageLocale';
 import AppShell from '@/components/AppShell';
+import { THEME_SCRIPT } from '@/components/themeScript';
 import '../globals.css';
 
 type Props = { children: ReactNode; params: Promise<{ locale: string }> };
@@ -22,7 +23,10 @@ export default async function LocaleLayout({ children, params }: Props) {
   const t = getDictionary(locale);
 
   return (
-    <html lang={locale}>
+    <html lang={locale} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body suppressHydrationWarning>
         <Script
           src="https://analytics.aki.sh/script.js"

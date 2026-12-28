@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Region } from '@/lib/agents';
 import { AKI_DNS_SITES } from '@/lib/akiDns';
 import { CopyButton, pill } from './ui';
+import { useKept } from './useKept';
 
 // Setup steps, one device at a time. The tab for the visitor's own
 // device is picked from the user agent after loading.
@@ -24,8 +25,9 @@ function guess(): Device {
 }
 
 export default function DnsSetup({ t, regions, copy }: { t: T; regions: Record<Region, string>; copy: { copy: string; copied: string } }) {
-  const [device, setDevice] = useState<Device>('iphone');
-  useEffect(() => setDevice(guess()), []);
+  const [chosen, setDevice] = useKept<Device | null>('dns:device', null);
+  useEffect(() => setDevice((current) => current ?? guess()), [setDevice]);
+  const device = chosen ?? 'iphone';
 
   const code = (text: string) => (
     <span className="inline-flex flex-wrap items-baseline gap-x-3">

@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { Checks, RunButton } from '../ui';
+import { useKept } from '../useKept';
 import { siteAddresses, webrtcAddresses } from './webrtc';
 
 // Compares the addresses WebRTC reveals (webrtc.ts) with the ones this site sees.
@@ -12,7 +12,7 @@ import { siteAddresses, webrtcAddresses } from './webrtc';
 type Result = { site: string[]; rtc: Awaited<ReturnType<typeof webrtcAddresses>> };
 
 export default function WebRtcTest({ t, locale }: { t: Dictionary['me']['webrtc']; locale: Locale }) {
-  const [state, setState] = useState<'idle' | 'running' | Result>('idle');
+  const [state, setState] = useKept<'idle' | 'running' | Result>('webrtc', 'idle');
 
   async function run() {
     setState('running');

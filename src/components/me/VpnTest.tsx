@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
-import { fetchMyIp } from '@/lib/myIp';
+import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { Checks, Footnote, RunButton, type Check } from '../ui';
-import { fetchTrace, usesWarp } from './trace';
+import { useKept } from '../useKept';
+import { fetchTrace, usesWarp, type Trace } from './trace';
 import { siteAddresses, webrtcAddresses } from './webrtc';
 
 // Does this connection look like it goes through a VPN or proxy? Only clues,
@@ -31,48 +31,49 @@ function offset(timeZone: string): string | null {
   }
 }
 
+type Facts = { ip: MyIp | null; trace: Trace | null; site: string[]; rtc: Awaited<ReturnType<typeof webrtcAddresses>> };
+
+function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], locale: Locale): Check[] {
+  const clues: Check[] = [];
+
+  const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const place = ip?.location?.timeZone;
+  if (device && place) {
+    const same = offset(device) === offset(place);
+    clues.push({ ok: same ? true : null, label: t.timeZone, value: fill(same ? t.tzSame : t.tzDiffer, { device, place }) });
+  } else {
+    clues.push({ label: t.timeZone, value: fill(t.tzUnknown, { device: device || '?' }) });
+  }
+
+  const asn = ip?.asn;
+  if (asn?.org) {
+    const dc = DATA_CENTRES.some((word) => asn.org.toLowerCase().includes(word));
+    clues.push({ ok: dc ? null : true, label: t.network, value: fill(dc ? t.dataCentre : t.isp, { org: `${asn.org} AS${asn.number}` }) });
+  }
+
+  if (!rtc) {
+    clues.push({ label: t.webrtc, value: t.rtcOff });
+  } else {
+    const other = rtc.publicIps.filter((a) => !site.includes(a));
+    clues.push({ ok: other.length ? null : true, label: t.webrtc, value: other.length ? fill(t.rtcDiffer, { ips: listText(locale, other) }) : t.rtcSame });
+  }
+
+  if (trace) {
+    const warp = usesWarp(trace);
+    clues.push({ ok: warp ? null : true, label: t.warp, value: warp ? t.warpOn : t.warpOff });
+  }
+
+  const signs = clues.filter((c) => c.ok === null).length;
+  return [{ ok: signs ? null : true, label: t.verdict, value: signs ? fill(t.likely, { count: signs }) : t.unlikely }, ...clues];
+}
+
 export default function VpnTest({ t, locale }: { t: Dictionary['me']['vpn']; locale: Locale }) {
-  const [state, setState] = useState<'idle' | 'running' | Check[]>('idle');
+  const [state, setState] = useKept<'idle' | 'running' | Facts>('vpn', 'idle');
 
   async function run() {
     setState('running');
-    const [ip, trace, site, rtc] = await Promise.all([
-      fetchMyIp().catch(() => null),
-      fetchTrace(),
-      siteAddresses(),
-      webrtcAddresses(),
-    ]);
-    const clues: Check[] = [];
-
-    const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const place = ip?.location?.timeZone;
-    if (device && place) {
-      const same = offset(device) === offset(place);
-      clues.push({ ok: same ? true : null, label: t.timeZone, value: fill(same ? t.tzSame : t.tzDiffer, { device, place }) });
-    } else {
-      clues.push({ label: t.timeZone, value: fill(t.tzUnknown, { device: device || '?' }) });
-    }
-
-    const asn = ip?.asn;
-    if (asn?.org) {
-      const dc = DATA_CENTRES.some((word) => asn.org.toLowerCase().includes(word));
-      clues.push({ ok: dc ? null : true, label: t.network, value: fill(dc ? t.dataCentre : t.isp, { org: `${asn.org} AS${asn.number}` }) });
-    }
-
-    if (!rtc) {
-      clues.push({ label: t.webrtc, value: t.rtcOff });
-    } else {
-      const other = rtc.publicIps.filter((a) => !site.includes(a));
-      clues.push({ ok: other.length ? null : true, label: t.webrtc, value: other.length ? fill(t.rtcDiffer, { ips: listText(locale, other) }) : t.rtcSame });
-    }
-
-    if (trace) {
-      const warp = usesWarp(trace);
-      clues.push({ ok: warp ? null : true, label: t.warp, value: warp ? t.warpOn : t.warpOff });
-    }
-
-    const signs = clues.filter((c) => c.ok === null).length;
-    setState([{ ok: signs ? null : true, label: t.verdict, value: signs ? fill(t.likely, { count: signs }) : t.unlikely }, ...clues]);
+    const [ip, trace, site, rtc] = await Promise.all([fetchMyIp().catch(() => null), fetchTrace(), siteAddresses(), webrtcAddresses()]);
+    setState({ ip, trace, site, rtc });
   }
 
   if (state === 'idle' || state === 'running') {
@@ -85,7 +86,7 @@ export default function VpnTest({ t, locale }: { t: Dictionary['me']['vpn']; loc
   }
   return (
     <>
-      <Checks items={state} />
+      <Checks items={cluesFrom(state, t, locale)} />
       <Footnote>{t.note}</Footnote>
     </>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
@@ -12,13 +12,14 @@ import ToolTabs from './lookup/ToolTabs';
 import { ME_TESTS } from './me/tests';
 import { coloName, fetchTrace, type Trace } from './me/trace';
 import { Card, Checks, CopyButton, Footnote, More, Muted, Row, Status, Surface, Tile } from './ui';
+import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
 type Probe = { state: 'loading' } | { state: 'ok'; data: MyIp } | { state: 'failed' };
 
 /** Is this host reachable? `enabled` is null until that is known; when false, it counts as not reachable. */
 function useProbe(url: string, enabled: boolean | null): Probe {
-  const [probe, setProbe] = useState<Probe>({ state: 'loading' });
+  const [probe, setProbe] = useKept<Probe>(`probe:${url}`, { state: 'loading' });
   useEffect(() => {
     if (!enabled) return;
     let live = true;
@@ -28,7 +29,7 @@ function useProbe(url: string, enabled: boolean | null): Probe {
     return () => {
       live = false;
     };
-  }, [url, enabled]);
+  }, [url, enabled, setProbe]);
   return enabled === false ? { state: 'failed' } : probe;
 }
 
@@ -36,13 +37,14 @@ type Clock = { offset: number; margin: number } | null;
 
 export default function ConnectionView({ locale, t, common, me, lookup }: { locale: Locale; t: Dictionary['connection']; common: Dictionary['common']; me: Dictionary['me']; lookup: Dictionary['lookup'] }) {
   // The family tests need the real ipv4./ipv6. hosts; in development they are skipped.
-  const [production, setProduction] = useState<boolean | null>(null);
-  const [main, setMain] = useState<Probe>({ state: 'loading' });
-  const [clock, setClock] = useState<Clock>(null);
-  const [browser, setBrowser] = useState<BrowserInfo | null>(null);
-  const [trace, setTrace] = useState<Trace | null>(null);
-  const [headers, setHeaders] = useState<[string, string][] | null>(null);
+  const [production, setProduction] = useKept<boolean | null>('me:production', null);
+  const [main, setMain] = useKept<Probe>('me:ip', { state: 'loading' });
+  const [clock, setClock] = useKept<Clock>('me:clock', null);
+  const [browser, setBrowser] = useKept<BrowserInfo | null>('me:browser', null);
+  const [trace, setTrace] = useKept<Trace | null>('me:trace', null);
+  const [headers, setHeaders] = useKept<[string, string][] | null>('me:headers', null);
 
+  // Asked again on every visit; until then the last answers stay on screen.
   useEffect(() => {
     setProduction(location.hostname === 'net.aki.sh');
 
@@ -63,7 +65,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
     setBrowser(readBrowser());
     void fetchTrace().then(setTrace);
-  }, []);
+  }, [setProduction, setMain, setClock, setHeaders, setBrowser, setTrace]);
 
   const v4 = useProbe(IPV4_URL, production);
   const v6 = useProbe(IPV6_URL, production);
@@ -105,7 +107,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
         {info?.location && (
           <div>
-            <WorldMap tall={380} points={[{ lat: info.location.lat, lon: info.location.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location.radius }]} />
+            <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location.radius }]} />
             <p className="mt-2 px-1 text-xs text-muted-foreground">{t.approx}</p>
           </div>
         )}

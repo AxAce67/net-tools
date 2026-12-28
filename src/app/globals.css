@@ -3,69 +3,57 @@
 /* White cards on a pale ground, large rounded corners, one blue for whatever
    can be pressed. Green, amber and red are kept for verdicts, always together
    with an icon of its own shape. The names are shadcn/ui's, so its components
-   (src/components/shadcn) work as they come; `good`, `warn`, `bad` and `map-*`
-   are ours. Dark mode follows the system. */
+   (src/components/shadcn) work as they come; `good`, `warn`, `bad` and
+   `map-water` are ours. Each colour is light-dark(light, dark): the device's
+   setting decides, or the button in the header (src/components/theme.ts). */
 
 :root {
+  color-scheme: light dark;
   --radius: 0.75rem;
-  --background: #f4f6fb;
-  --foreground: #1b1d22;
-  --card: #ffffff;
-  --card-foreground: #1b1d22;
-  --popover: #ffffff;
-  --popover-foreground: #1b1d22;
-  --primary: #2459d6;
-  --primary-foreground: #ffffff;
-  --secondary: #e3eafc;
-  --secondary-foreground: #163a94;
-  --muted: #eceff6;
-  --muted-foreground: #5a606c;
-  --accent: #eaeffb;
-  --accent-foreground: #1b1d22;
-  --destructive: #bf2b2b;
-  --border: #e3e6ee;
-  --input: #c3c9d6;
-  --ring: #2459d6;
-  --good: #18743c;
-  --good-soft: #e2f4e8;
-  --warn: #8d5700;
-  --warn-soft: #fdf0d5;
-  --bad: #bf2b2b;
-  --bad-soft: #fce7e6;
-  --map-water: #dfe9f8;
-  --map-land: #fbfcfe;
-  --map-line: #b9c4d8;
+  --background: light-dark(#f4f6fb, #111318);
+  --foreground: light-dark(#1b1d22, #e6e8ee);
+  --card: light-dark(#ffffff, #1c1f26);
+  --card-foreground: light-dark(#1b1d22, #e6e8ee);
+  --popover: light-dark(#ffffff, #1c1f26);
+  --popover-foreground: light-dark(#1b1d22, #e6e8ee);
+  --primary: light-dark(#2459d6, #a5c0ff);
+  --primary-foreground: light-dark(#ffffff, #0d2766);
+  --secondary: light-dark(#e3eafc, #2a3757);
+  --secondary-foreground: light-dark(#163a94, #d5e0ff);
+  --muted: light-dark(#eceff6, #272b34);
+  --muted-foreground: light-dark(#5a606c, #a2a8b6);
+  --accent: light-dark(#eaeffb, #262b37);
+  --accent-foreground: light-dark(#1b1d22, #e6e8ee);
+  --destructive: light-dark(#bf2b2b, #ff9d96);
+  --border: light-dark(#e3e6ee, #2d313b);
+  --input: light-dark(#c3c9d6, #4a5060);
+  --ring: light-dark(#2459d6, #a5c0ff);
+  --good: light-dark(#18743c, #7fd69b);
+  --good-soft: light-dark(#e2f4e8, #17321f);
+  --warn: light-dark(#8d5700, #f3c46b);
+  --warn-soft: light-dark(#fdf0d5, #382a0e);
+  --bad: light-dark(#bf2b2b, #ff9d96);
+  --bad-soft: light-dark(#fce7e6, #421c1b);
+  --map-water: light-dark(#b5dbf5, #12263a);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #111318;
-    --foreground: #e6e8ee;
-    --card: #1c1f26;
-    --card-foreground: #e6e8ee;
-    --popover: #1c1f26;
-    --popover-foreground: #e6e8ee;
-    --primary: #a5c0ff;
-    --primary-foreground: #0d2766;
-    --secondary: #2a3757;
-    --secondary-foreground: #d5e0ff;
-    --muted: #272b34;
-    --muted-foreground: #a2a8b6;
-    --accent: #262b37;
-    --accent-foreground: #e6e8ee;
-    --destructive: #ff9d96;
-    --border: #2d313b;
-    --input: #4a5060;
-    --ring: #a5c0ff;
-    --good: #7fd69b;
-    --good-soft: #17321f;
-    --warn: #f3c46b;
-    --warn-soft: #382a0e;
-    --bad: #ff9d96;
-    --bad-soft: #421c1b;
-    --map-water: #18202e;
-    --map-land: #2a303c;
-    --map-line: #465065;
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* For the "dark:" classes in shadcn/ui's components. */
+@custom-variant dark {
+  &:where([data-theme='dark'], [data-theme='dark'] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(html:not([data-theme='light']), html:not([data-theme='light']) *) {
+      @slot;
+    }
   }
 }
 
@@ -109,7 +97,6 @@
   }
 
   html {
-    color-scheme: light dark;
     -webkit-text-size-adjust: 100%;
   }
 

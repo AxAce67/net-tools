@@ -47,6 +47,26 @@ const RENDERERS: Record<Tool, (props: ResultProps<never>) => ReactNode> = {
   blacklist: BlacklistResult,
 };
 
+// Answers of the last five minutes, so that switching the language or going
+// back does not ask again. A question still on its way is shared, too.
+const KEEP_MS = 5 * 60_000;
+const answers = new Map<string, { at: number; answer: Promise<State>; state?: State }>();
+
+function recent(key: string): State | null {
+  const entry = answers.get(key);
+  return entry?.state?.status === 'done' && Date.now() - entry.at < KEEP_MS ? entry.state : null;
+}
+
+function ask(key: string, load: () => ReturnType<typeof fetchTool>): Promise<State> {
+  const waiting = answers.get(key);
+  if (waiting && !waiting.state) return waiting.answer;
+  const answer = load().then((result): State => (result.ok ? { status: 'done', data: result.data } : { status: 'error', error: result.error }));
+  const entry: { at: number; answer: Promise<State>; state?: State } = { at: Date.now(), answer };
+  void answer.then((state) => Object.assign(entry, { at: Date.now(), state }));
+  answers.set(key, entry);
+  return answer;
+}
+
 export default function LookupTool({ tool, locale, t, common }: { tool: Tool; locale: Locale; t: Dictionary['lookup']; common: Dictionary['common'] }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -58,7 +78,8 @@ export default function LookupTool({ tool, locale, t, common }: { tool: Tool; lo
   const extras = Object.fromEntries(new URLSearchParams(extra));
   const path = TOOL_API[tool]?.path ?? `/api/${tool}`;
   const [input, setInput] = useState(query);
-  const [state, setState] = useState<State>({ status: 'idle' });
+  const key = JSON.stringify([path, query, extra]);
+  const [state, setState] = useState<State>(() => recent(key) ?? { status: 'idle' });
 
   useEffect(() => setInput(query), [query]);
 
@@ -67,15 +88,20 @@ export default function LookupTool({ tool, locale, t, common }: { tool: Tool; lo
       setState({ status: 'idle' });
       return;
     }
+    const known = recent(key);
+    if (known) {
+      setState(known);
+      return;
+    }
     let live = true;
     setState({ status: 'loading' });
-    void fetchTool(path, query, Object.fromEntries(new URLSearchParams(extra))).then((result) => {
-      if (live) setState(result.ok ? { status: 'done', data: result.data } : { status: 'error', error: result.error });
+    void ask(key, () => fetchTool(path, query, Object.fromEntries(new URLSearchParams(extra)))).then((next) => {
+      if (live) setState(next);
     });
     return () => {
       live = false;
     };
-  }, [path, query, extra]);
+  }, [key, path, query, extra]);
 
   function submit() {
     const value = input.trim();

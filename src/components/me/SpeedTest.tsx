@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import { agentOf, AGENTS, type Region } from '@/lib/agents';
 import { Card, Checks, ErrorBox, Footnote, pill, RunButton } from '../ui';
+import { useKept } from '../useKept';
 import { download, jitter, latency, median, packetLoss, sampleLatency, upload } from './net';
 import { rateUses, type Rating } from './quality';
 import WorldMap from '../WorldMap';
@@ -14,16 +14,16 @@ import { useMyLocation } from './useMyLocation';
 type Phase = 'idle' | 'latency' | 'loss' | 'download' | 'upload' | 'done' | 'failed';
 
 export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me']['speed']; regions: Record<Region, string>; locale: Locale }) {
-  const [region, setRegion] = useState<Region>('jp');
+  const [region, setRegion] = useKept<Region>('speed:region', 'jp');
   const server = agentOf(region);
   const me = useMyLocation();
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [ping, setPing] = useState<number | null>(null);
-  const [down, setDown] = useState<number | null>(null);
-  const [up, setUp] = useState<number | null>(null);
+  const [phase, setPhase] = useKept<Phase>('speed:phase', 'idle');
+  const [ping, setPing] = useKept<number | null>('speed:ping', null);
+  const [down, setDown] = useKept<number | null>('speed:down', null);
+  const [up, setUp] = useKept<number | null>('speed:up', null);
   // Round trips while idle, during the download and during the upload.
-  const [delay, setDelay] = useState<{ idle: number[]; down: number[]; up: number[] }>({ idle: [], down: [], up: [] });
-  const [loss, setLoss] = useState<number | null>(null);
+  const [delay, setDelay] = useKept<{ idle: number[]; down: number[]; up: number[] }>('speed:delay', { idle: [], down: [], up: [] });
+  const [loss, setLoss] = useKept<number | null>('speed:loss', null);
   const busy = phase === 'latency' || phase === 'loss' || phase === 'download' || phase === 'upload';
 
   async function run() {

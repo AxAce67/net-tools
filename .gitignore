@@ -5,5 +5,5 @@ tsconfig.tsbuildinfo
 data/*.mmdb
 .env*
 !.env.example
-public/geo
+public/map
 scripts/agents.env

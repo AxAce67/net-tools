@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { fill } from '@/i18n/text';
 import { AGENTS } from '@/lib/agents';
@@ -9,6 +8,7 @@ import type { PingData, RouteData } from '@/lib/server/measure';
 import { Button } from '../../shadcn/button';
 import { Card, Checks, ErrorBox, Footnote, Hero, Loading, Table } from '../../ui';
 import WorldMap from '../../WorldMap';
+import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
 import Choice from './Choice';
 import { ToolLink, type ResultProps } from './shared';
@@ -18,7 +18,7 @@ type RouteState = { status: 'idle' } | { status: 'loading' } | { status: 'error'
 export function PingResult({ data, t, common }: ResultProps<PingData>) {
   const m = t.measure;
   const family = useSearchParams().get('family') ?? '';
-  const [route, setRoute] = useState<RouteState>({ status: 'idle' });
+  const [route, setRoute] = useKept<RouteState>(`route:${data.host}:${family}`, { status: 'idle' });
 
   async function loadRoute() {
     setRoute({ status: 'loading' });

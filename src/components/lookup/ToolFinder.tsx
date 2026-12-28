@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
+import { useKept } from '../useKept';
 import { fill } from '@/i18n/text';
 import { kindOf } from '@/lib/query';
 import { TOOL_ICONS } from '../icons';
@@ -22,7 +23,7 @@ const COLUMNS: Record<number, string> = { 1: 'lg:grid-cols-1', 2: 'lg:grid-cols-
 
 export default function ToolFinder({ t, common, entries, locale }: { t: Dictionary['lookup']; common: Dictionary['common']; entries: Record<string, Entry>; locale: Locale }) {
   const router = useRouter();
-  const [input, setInput] = useState('');
+  const [input, setInput] = useKept('finder', '');
   const [tried, setTried] = useState(false);
   const text = input.trim();
   const target = encodeURIComponent(text);

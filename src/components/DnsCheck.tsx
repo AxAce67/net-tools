@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { AGENTS, type Region } from '@/lib/agents';
-import { akiDnsSite, leakResolvers } from '@/lib/akiDns';
+import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { providerName } from '@/lib/place';
 import { useMyLocation } from './me/useMyLocation';
 import { useRegionLatency } from './me/useRegionLatency';
 import { Checks, Footnote, RunButton } from './ui';
+import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
 // One button: "is this device using dns.aki.sh?" (the DNS leak lookups,
@@ -20,24 +20,24 @@ import WorldMap from './WorldMap';
 type Check = 'failed' | { sites: Region[]; others: string[] };
 
 export default function DnsCheck({ t, regions, locale }: { t: Dictionary['dns']['check']; regions: Record<Region, string>; locale: Locale }) {
-  const [running, setRunning] = useState(false);
-  const [check, setCheck] = useState<Check | null>(null);
+  const [running, setRunning] = useKept('dns:running', false);
+  const [found, setFound] = useKept<LeakResolver[] | 'failed' | null>('dns:found', null);
+  const check: Check | null =
+    found === null || found === 'failed'
+      ? found
+      : {
+          sites: [...new Set(found.map((r) => akiDnsSite(r.ip)).filter((s) => s !== null))],
+          others: [...new Set(found.filter((r) => !akiDnsSite(r.ip)).map((r) => providerName(r.asn, locale) ?? r.ip))],
+        };
   const { results, measure, clear, msOf, nearest } = useRegionLatency();
   const me = useMyLocation();
 
   async function run() {
     setRunning(true);
-    setCheck(null);
+    setFound(null);
     clear();
     const resolvers = await leakResolvers();
-    setCheck(
-      resolvers && resolvers.length
-        ? {
-            sites: [...new Set(resolvers.map((r) => akiDnsSite(r.ip)).filter((s) => s !== null))],
-            others: [...new Set(resolvers.filter((r) => !akiDnsSite(r.ip)).map((r) => providerName(r.asn, locale) ?? r.ip))],
-          }
-        : 'failed',
-    );
+    setFound(resolvers?.length ? resolvers : 'failed');
     await measure();
     setRunning(false);
   }

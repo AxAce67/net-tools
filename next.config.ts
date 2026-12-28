@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: 'Content-Type', value: 'application/x-apple-aspen-config' }],
       },
       {
+        // Both files carry their version in the name.
+        source: '/map/:file',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         source: '/:path*',
         headers: [
           { key: 'Content-Security-Policy', value: CSP },

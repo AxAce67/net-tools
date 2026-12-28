@@ -46,8 +46,10 @@ Ping, route, propagation and the DNS leak test need the agents.
 ## Data
 
 GeoLite2 by [MaxMind](https://www.maxmind.com) and [IP Geolocation by
-DB-IP](https://db-ip.com) (CC BY 4.0), both read locally; map outlines from
-[Natural Earth](https://www.naturalearthdata.com).
+DB-IP](https://db-ip.com) (CC BY 4.0), both read locally; the map is
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL),
+as prepared by [Protomaps](https://protomaps.com), drawn with
+[MapLibre](https://maplibre.org).
 
 ## License
 

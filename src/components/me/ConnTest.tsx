@@ -1,19 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
 import { Checks, ErrorBox, Footnote, Loading } from '../ui';
+import { useKept } from '../useKept';
 import { coloName, fetchTrace, usesWarp, type Trace } from './trace';
 
 // What this connection to the site is made of, as Cloudflare saw it.
 
 export default function ConnTest({ t, locale }: { t: Dictionary['me']['conn']; locale: Locale }) {
-  const [trace, setTrace] = useState<Trace | null | 'loading'>('loading');
+  const [trace, setTrace] = useKept<Trace | null | 'loading'>('conn', 'loading');
   useEffect(() => {
     void fetchTrace().then(setTrace);
-  }, []);
+  }, [setTrace]);
 
   if (trace === 'loading') return <Loading label={t.running} />;
   if (!trace) return <ErrorBox message={t.failed} />;

@@ -1,15 +1,22 @@
-// Where things go on WorldMap: which longitude to centre on, and where labels
-// fit. Plain arithmetic, no drawing.
+import type { Feature } from 'geojson';
 
-export type MapPoint = { lat: number; lon: number; label?: string; kind?: 'main' | 'site' | 'hop'; /** km it may be off; widens a lone point's view */ radius?: number | null };
+// What the page gives WorldMap, turned into shapes on a flat map: which side
+// of the world to show, lines along the shortest way, and what must be in view.
+// Plain arithmetic, no drawing.
+
+export type MapPoint = { lat: number; lon: number; label?: string; kind?: 'main' | 'site' | 'hop'; /** km it may be off; drawn as a circle */ radius?: number | null };
 export type MapLine = { points: [number, number][]; dashed?: boolean }; // [lon, lat] pairs
+export type Bounds = [[number, number], [number, number]]; // south-west, north-east
+
+const RAD = Math.PI / 180;
+const KM_PER_DEGREE = 111.2;
+const norm = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
 
 // The longitude to put in the middle. The map's edge (opposite the middle)
 // goes where it cuts the fewest lines, and among those, furthest from any
 // point, so routes across the Pacific are not split between both edges.
 export function centreLongitude(longitudes: number[], segments: [number, number][]): number {
   if (longitudes.length === 0) return 0;
-  const norm = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
   const gap = (a: number, b: number) => Math.abs(norm(a - b));
   // Does the shorter way from a to b pass over longitude x?
   const crosses = (a: number, b: number, x: number) => {
@@ -26,54 +33,70 @@ export function centreLongitude(longitudes: number[], segments: [number, number]
   return norm(best.edge + 180);
 }
 
-type Box = { x: number; y: number; w: number; h: number };
-type Placed = { x: number; y: number; anchor: 'start' | 'middle' | 'end'; label: string; size: number };
-
-function textWidth(text: string, size: number): number {
-  let w = 0;
-  for (const ch of text) w += ch.charCodeAt(0) > 0x2e80 ? size : size * 0.62;
-  return w;
+/** The shortest way over the globe from a to b, in short steps; longitudes run on past ±180 instead of jumping. */
+export function greatCircle(a: [number, number], b: [number, number]): [number, number][] {
+  const vector = ([lon, lat]: [number, number]) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
+  const [p, q] = [vector(a), vector(b)];
+  const angle = Math.acos(Math.min(1, Math.max(-1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  if (angle < 1e-6 || Math.PI - angle < 1e-6) return [a, [a[0] + norm(b[0] - a[0]), b[1]]];
+  const steps = Math.max(1, Math.ceil(angle / RAD / 2));
+  const way: [number, number][] = [a];
+  for (let i = 1; i <= steps; i++) {
+    const [f, g] = [Math.sin((1 - i / steps) * angle) / Math.sin(angle), Math.sin((i / steps) * angle) / Math.sin(angle)];
+    const [x, y, z] = [0, 1, 2].map((k) => f * p[k] + g * q[k]);
+    const before = way[way.length - 1][0];
+    way.push([before + norm(Math.atan2(y, x) / RAD - before), Math.asin(Math.min(1, Math.max(-1, z))) / RAD]);
+  }
+  return way;
 }
 
-const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** A circle of `km` around a point. */
+function circle([lon, lat]: [number, number], km: number): [number, number][] {
+  const r = km / KM_PER_DEGREE;
+  const wide = r / Math.max(0.05, Math.cos(lat * RAD));
+  return Array.from({ length: 65 }, (_, i) => [lon + wide * Math.cos((i / 32) * Math.PI), Math.max(-85, Math.min(85, lat + r * Math.sin((i / 32) * Math.PI)))]);
+}
 
-// Try eight spots around each point and keep the one that covers the fewest
-// lines, points and earlier labels (and stays inside the map).
-export function placeLabels(points: { x: number; y: number; label?: string; kind?: MapPoint['kind'] }[], lineDots: [number, number][], width: number, height: number): Placed[] {
-  const taken: Box[] = points.map((p) => ({ x: p.x - 12, y: p.y - 12, w: 24, h: 24 }));
-  const placed: Placed[] = [];
-  const order = points.map((p, i) => i).sort((a, b) => (points[a].kind === 'main' ? -1 : 0) - (points[b].kind === 'main' ? -1 : 0));
-  for (const i of order) {
-    const p = points[i];
-    if (!p.label) continue;
-    const size = p.kind === 'hop' ? 11 : 14;
-    const w = textWidth(p.label, size) + 4;
-    const h = size + 4;
-    const gap = 12;
-    const spots: [Box, Placed['anchor'], number, number][] = [
-      [{ x: p.x + gap, y: p.y - h / 2, w, h }, 'start', p.x + gap + 2, p.y],
-      [{ x: p.x + gap - 4, y: p.y - gap - h, w, h }, 'start', p.x + gap - 2, p.y - gap - h / 2],
-      [{ x: p.x + gap - 4, y: p.y + gap, w, h }, 'start', p.x + gap - 2, p.y + gap + h / 2],
-      [{ x: p.x - gap - w, y: p.y - h / 2, w, h }, 'end', p.x - gap - 2, p.y],
-      [{ x: p.x - gap - w + 4, y: p.y - gap - h, w, h }, 'end', p.x - gap + 2, p.y - gap - h / 2],
-      [{ x: p.x - gap - w + 4, y: p.y + gap, w, h }, 'end', p.x - gap + 2, p.y + gap + h / 2],
-      [{ x: p.x - w / 2, y: p.y - gap - h - 2, w, h }, 'middle', p.x, p.y - gap - h / 2 - 2],
-      [{ x: p.x - w / 2, y: p.y + gap + 2, w, h }, 'middle', p.x, p.y + gap + h / 2 + 2],
-    ];
-    let best: { score: number; spot: (typeof spots)[number] } | null = null;
-    for (const spot of spots) {
-      const [box] = spot;
-      let score = 0;
-      if (box.x < 2 || box.y < 2 || box.x + box.w > width - 2 || box.y + box.h > height - 2) score += 1000;
-      for (const t of taken) if (overlaps(box, t)) score += 50;
-      for (const [x, y] of lineDots) if (x > box.x && x < box.x + box.w && y > box.y && y < box.y + box.h) score += 1;
-      if (!best || score < best.score) best = { score, spot };
-      if (score === 0) break;
-    }
-    if (!best) continue;
-    const [box, anchor, x, y] = best.spot;
-    taken.push(box);
-    placed.push({ x, y, anchor, label: p.label, size });
+/** Everything to draw, as GeoJSON, and the part of the world that must be visible (null: all of it). */
+export function mapGeometry(points: MapPoint[], lines: MapLine[]): { features: Feature[]; bounds: Bounds | null } {
+  const centre = centreLongitude(
+    [...points.map((p) => p.lon), ...lines.flatMap((l) => l.points.map((c) => c[0]))],
+    lines.flatMap((l) => l.points.slice(1).map((c, i): [number, number] => [l.points[i][0], c[0]])),
+  );
+  const near = (lon: number) => centre + norm(lon - centre);
+  const features: Feature[] = [];
+  const inView: [number, number][] = [];
+
+  for (const { points: stops, dashed } of lines) {
+    if (stops.length < 2) continue;
+    let way: [number, number][] = [[near(stops[0][0]), stops[0][1]]];
+    for (const stop of stops.slice(1)) way = [...way.slice(0, -1), ...greatCircle(way[way.length - 1], stop)];
+    inView.push(...way);
+    features.push({ type: 'Feature', properties: { shape: 'line', dashed: Boolean(dashed) }, geometry: { type: 'LineString', coordinates: way } });
   }
-  return placed;
+
+  // Of two labelled points close together, the western one is labelled on its left.
+  const labelled = points.filter((p) => p.label);
+  const span = Math.max(1, ...labelled.map((p) => Math.abs(near(p.lon) - near(labelled[0].lon))));
+  const crowded = (p: MapPoint) => labelled.some((q) => q !== p && near(q.lon) > near(p.lon) && near(q.lon) - near(p.lon) < span / 6);
+
+  for (const point of points) {
+    const { lon, lat, label, kind = 'main', radius } = point;
+    const at: [number, number] = [near(lon), lat];
+    inView.push(at);
+    // Beyond 300 km only the country is known; a circle that size would say nothing.
+    if (kind === 'main' && radius && radius <= 300) {
+      const area = circle(at, radius);
+      if (points.length === 1) inView.push(...area);
+      features.push({ type: 'Feature', properties: { shape: 'area' }, geometry: { type: 'Polygon', coordinates: [area] } });
+    }
+    features.push({ type: 'Feature', properties: { shape: 'point', kind, label: label ?? '', side: crowded(point) ? 'left' : 'right' }, geometry: { type: 'Point', coordinates: at } });
+  }
+
+  if (!inView.length) return { features, bounds: null };
+  // A lone point gets its surroundings, more of them when it is only roughly known.
+  if (points.length === 1 && inView.length === 1) inView.push(...circle(inView[0], (points[0].radius ?? 0) > 300 ? 900 : 100));
+  if (points.length === 1) inView.push(...circle([near(points[0].lon), points[0].lat], 100));
+  const [lons, lats] = [inView.map((c) => c[0]), inView.map((c) => c[1])];
+  return { features, bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]] };
 }

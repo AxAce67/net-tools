@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
+import { useKept } from './useKept';
 import { fill, withNote } from '@/i18n/text';
 import { classify, parseAddress } from '@/lib/ip';
 import { analyse } from '@/lib/mailHeader';
@@ -27,8 +28,8 @@ const isPublic = (ip: string | null) => {
 };
 
 export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheader']; locale: Locale }) {
-  const [text, setText] = useState('');
-  const [shown, setShown] = useState('');
+  const [text, setText] = useKept('mail:text', '');
+  const [shown, setShown] = useKept('mail:shown', '');
   const result = useMemo(() => (shown ? analyse(shown) : null), [shown]);
 
   const authItem = (method: 'spf' | 'dkim' | 'dmarc') => {

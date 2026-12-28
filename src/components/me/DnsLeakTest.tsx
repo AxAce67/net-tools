@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
@@ -9,12 +8,13 @@ import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { countryName, providerName } from '@/lib/place';
 import { Checks, ErrorBox, Footnote, RunButton, Surface } from '../ui';
+import { useKept } from '../useKept';
 
 // Which DNS servers this device really uses (see leakResolvers), and whether
 // they belong to the visitor's own provider.
 
 export default function DnsLeakTest({ t, regions, locale }: { t: Dictionary['me']['dnsleak']; regions: Record<Region, string>; locale: Locale }) {
-  const [state, setState] = useState<'idle' | 'running' | 'failed' | { resolvers: LeakResolver[]; mine: MyIp | null }>('idle');
+  const [state, setState] = useKept<'idle' | 'running' | 'failed' | { resolvers: LeakResolver[]; mine: MyIp | null }>('dnsleak', 'idle');
 
   async function run() {
     setState('running');
@@ -45,15 +45,15 @@ export default function DnsLeakTest({ t, regions, locale }: { t: Dictionary['me'
       <div className="mt-3">
         <Surface className="py-4">
           <ul className="space-y-1 font-mono text-sm">
-        {state.resolvers.map((r) => (
-          <li key={r.ip} className="break-all py-0.5">
-            {r.ip}
-            <span className="text-muted-foreground">
-              {r.country ? `  ${countryName(r.country, locale)}` : ''}
-              {r.hostname ? `  ${r.hostname}` : ''}
-            </span>
-          </li>
-        ))}
+            {state.resolvers.map((r) => (
+              <li key={r.ip} className="break-all py-0.5">
+                {r.ip}
+                <span className="text-muted-foreground">
+                  {r.country ? `  ${countryName(r.country, locale)}` : ''}
+                  {r.hostname ? `  ${r.hostname}` : ''}
+                </span>
+              </li>
+            ))}
           </ul>
         </Surface>
       </div>

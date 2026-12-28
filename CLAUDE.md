@@ -75,7 +75,17 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   buttons and tabs, one blue for whatever can be pressed; green, amber and red
   only for verdicts, each with its own icon. No shadows beyond the map buttons.
   Do not copy Google's logo or exact colours. Tokens in `src/app/globals.css`
-  use shadcn/ui's names; dark mode follows the system.
+  use shadcn/ui's names, each as `light-dark(light, dark)`. The device's setting
+  decides until the header button is pressed (`src/components/theme.ts`).
+- Switching the language must feel instant and lose nothing: results, typed text
+  and running tests live in `useKept` (not `useState`), as data and never as
+  finished sentences; `LookupTool` keeps its answers for five minutes.
+- Map: MapLibre in `WorldMap.tsx` (frame), `mapEngine.ts` (loaded only where a
+  map is shown), `mapStyle.ts` (looks) and `mapLayout.ts` (geometry). The world is
+  one file on this site, a zoom 0-6 extract of Protomaps' OpenStreetMap basemap
+  that `scripts/prepare-map.sh` downloads from this repository's `map-<date>`
+  release before `dev` and `build`. No map service is contacted, and
+  "© OpenStreetMap" must stay visible on the map.
 - Components: shadcn/ui parts as generated in `src/components/shadcn/` (add more
   with `npx shadcn@latest add <name>`), wrapped by our own in
   `src/components/ui.tsx`; pages use the wrappers. `Checks` and `Table` bring

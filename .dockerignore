@@ -2,4 +2,5 @@ node_modules
 .next
 data/*.mmdb
 .git
+public/map
 scripts/agents.env

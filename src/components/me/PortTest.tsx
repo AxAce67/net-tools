@@ -1,19 +1,19 @@
 'use client';
 
-import { useState } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import SearchBox from '../SearchBox';
 import { Checks, Elapsed, ErrorBox, Footnote, pill } from '../ui';
+import { useKept } from '../useKept';
 
 const COMMON = [22, 80, 443, 3389, 25565];
 
 type Result = { ip: string; port: number; result: 'open' | 'closed' | 'filtered'; ms: number } | { error: string };
 
 export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; errors: Record<string, string> }) {
-  const [port, setPort] = useState('');
-  const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
+  const [port, setPort] = useKept('port:input', '');
+  const [running, setRunning] = useKept('port:running', false);
+  const [result, setResult] = useKept<Result | null>('port:result', null);
 
   async function check(value: string) {
     setPort(value);

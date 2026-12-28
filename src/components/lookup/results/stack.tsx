@@ -5,9 +5,19 @@ import type { StackData } from '@/lib/server/stack';
 import { Card, Checks, Footnote, Hero, Table } from '../../ui';
 import { Lines, Mono, ToolLink, type ResultProps } from './shared';
 
+// Japanese companies, as they call themselves in English.
+const ENGLISH_NAMES: Record<string, string> = {
+  'お名前.com': 'Onamae.com',
+  'エックスサーバー': 'Xserver',
+  'さくらインターネット': 'SAKURA internet',
+  'さくらのメール': 'SAKURA internet mail',
+  'バリュードメイン': 'Value Domain',
+};
+
 export function StackResult({ data, t, common, locale }: ResultProps<StackData>) {
   const s = t.stack;
-  const names = (...categories: string[]) => data.findings.filter((f) => categories.includes(f.category)).map((f) => f.name);
+  const named = (name: string) => (locale === 'en' ? (ENGLISH_NAMES[name] ?? name) : name);
+  const names = (...categories: string[]) => data.findings.filter((f) => categories.includes(f.category)).map((f) => named(f.name));
   const list = (items: string[]) => (items.length ? items.join(common.sep) : s.unknown);
   const orgs = [...new Set(data.networks.map((n) => (n.org ? withNote(locale, n.org, n.asn ? `AS${n.asn}` : null) : n.ip)))];
   const protocols = [data.protocols.http3 ? 'HTTP/3' : data.protocols.http2 ? 'HTTP/2' : null, data.protocols.tls?.replace('TLSv', 'TLS '), data.protocols.hsts ? 'HSTS' : null].filter(Boolean);
@@ -31,7 +41,7 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
         <Card title={s.evidenceTitle}>
           <Table
             columns={[s.cols.name, s.cols.kind, s.cols.evidence]}
-            rows={data.findings.map((f) => [f.name, s.categories[f.category] ?? f.category, <Mono key="e">{f.evidence}</Mono>])}
+            rows={data.findings.map((f) => [named(f.name), s.categories[f.category] ?? f.category, <Mono key="e">{f.evidence}</Mono>])}
             nowrap={[0, 1]}
             stack
           />

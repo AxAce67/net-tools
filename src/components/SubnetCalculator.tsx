@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import { bitsOf, classify, expandAddress, formatAddress, maskOf, parseCidr, type Address, type Family } from '@/lib/ip';
 import { Card, ClearButton, CopyButton, Row } from './ui';
+import { useKept } from './useKept';
 
 const SPLIT_LIST_LIMIT = 64;
 
@@ -54,13 +55,13 @@ export default function SubnetCalculator({
   common: Dictionary['common'];
   scopes: Record<string, string>;
 }) {
-  const [input, setInput] = useState('192.168.10.25/22');
-  const [splitPrefix, setSplitPrefix] = useState<number | null>(null);
+  const [input, setInput] = useKept('subnet:input', '192.168.10.25/22');
+  const [splitPrefix, setSplitPrefix] = useKept<number | null>('subnet:split', null);
   // /subnet?q=10.0.0.0/22, as the list of tools links here.
   useEffect(() => {
     const q = new URLSearchParams(location.search).get('q');
     if (q) setInput(q);
-  }, []);
+  }, [setInput]);
   const cidr = useMemo(() => parseCidr(input), [input]);
 
   const result = useMemo(() => {
