@@ -4,7 +4,7 @@ import { fill } from '@/i18n/text';
 import type { SubdomainsData } from '@/lib/server/subdomains';
 import { Footnote, Hero, Surface } from '../../ui';
 import FilterList from './FilterList';
-import { ToolLink, type ResultProps } from './shared';
+import { HostLink, type ResultProps } from './shared';
 
 export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData>) {
   const x = t.subdomains;
@@ -16,7 +16,7 @@ export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData
           <FilterList
             t={t}
             clearLabel={common.clear}
-            items={data.names.map((name) => ({ text: name, node: name.startsWith('*.') ? name : <ToolLink tool="check" q={name} /> }))}
+            items={data.names.map((name) => ({ text: name, node: <HostLink host={name} lookUp={t.lookUp} /> }))}
             wide
           />
         </Surface>

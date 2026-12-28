@@ -6,7 +6,7 @@ import type { SslData } from '@/lib/server/tls';
 import { Progress } from '../../shadcn/progress';
 import { Checks, Hero, More, Row, Table, type Tone } from '../../ui';
 import FilterList from './FilterList';
-import { date, Mono, ToolLink, type ResultProps } from './shared';
+import { date, HostLink, Mono, ToolLink, type ResultProps } from './shared';
 
 const VERSION_LABEL: Record<string, string> = { 'TLSv1.3': 'TLS 1.3', 'TLSv1.2': 'TLS 1.2', 'TLSv1.1': 'TLS 1.1', TLSv1: 'TLS 1.0' };
 
@@ -88,7 +88,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
 
       {leaf && leaf.san.length > 0 && (
         <More label={s.san} aside={leaf.san.length}>
-              <FilterList t={t} clearLabel={common.clear} items={leaf.san.map((name) => ({ text: name, node: name }))} wide />
+              <FilterList t={t} clearLabel={common.clear} items={leaf.san.map((name) => ({ text: name, node: /^IP Address:/.test(name) ? name : <HostLink host={name} lookUp={t.lookUp} /> }))} wide />
         </More>
       )}
     </>

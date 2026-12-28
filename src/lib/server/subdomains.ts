@@ -1,9 +1,10 @@
 // Names seen in Certificate Transparency logs: every public TLS certificate
 // is logged, so this lists the host names a domain has had certificates for.
-// crt.sh first (complete but slow), Cert Spotter if crt.sh does not answer.
+// From crt.sh (complete but slow) or Cert Spotter.
 
 const MAX_NAMES = 1000;
 const MAX_PAGES = 4;
+const PATIENCE_MS = 5_000;
 
 async function get(url: string, timeoutMs: number): Promise<Response> {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
@@ -38,20 +39,31 @@ async function fromCertSpotter(domain: string): Promise<{ names: string[]; compl
 /** Sort key that keeps the names of one subdomain together: "a.b.example.com" -> "com.example.b.a". */
 const byParent = (name: string) => name.split('.').reverse().join('.');
 
+type Found = { source: string; names: string[]; complete: boolean };
+
+/**
+ * crt.sh, joined by Cert Spotter when it is slow, fails or finds nothing (an
+ * overloaded crt.sh can also answer with an empty list). The first with names wins.
+ */
+function search(domain: string): Promise<Found> {
+  return new Promise((resolve, reject) => {
+    let second: Promise<Found> | null = null;
+    const askSecond = () => {
+      clearTimeout(timer);
+      second ??= fromCertSpotter(domain).then((found) => ({ source: 'Cert Spotter', ...found }));
+      return second;
+    };
+    const first = fromCrtSh(domain).then((names): Found => ({ source: 'crt.sh', names, complete: true }));
+    const timer = setTimeout(() => askSecond().then((found) => found.names.length && resolve(found)).catch(() => {}), PATIENCE_MS);
+    first
+      .then((found) => (found.names.length ? found : askSecond().then((other) => (other.names.length ? other : found)).catch(() => found)))
+      .catch(askSecond)
+      .then(resolve, reject);
+  });
+}
+
 export async function findSubdomains(domain: string) {
-  // When crt.sh is overloaded it can also answer with an empty list, so
-  // "nothing" is checked with Cert Spotter as well.
-  let source = 'crt.sh';
-  let complete = true;
-  let found = await fromCrtSh(domain).catch(() => null);
-  if (!found?.length) {
-    const other = await fromCertSpotter(domain).catch((error: unknown) => {
-      if (!found) throw error;
-      return { names: [], complete: true };
-    });
-    if (other.names.length) source = 'Cert Spotter';
-    ({ names: found, complete } = other);
-  }
+  const { source, names: found, complete } = await search(domain);
   // A certificate can also cover unrelated names (example.com next to
   // notexample.com), so only the domain itself and names under it count.
   const names = [...new Set(found.map((name) => name.trim().toLowerCase()))]

@@ -105,6 +105,7 @@ export const ja = {
     shownOf: '{total} 個中 {shown} 個',
     empty: '例：',
     otherTools: 'ほかのツール',
+    lookUp: '{name} を調べる',
     share: 'この結果のリンクをコピー',
     finder: {
       lead: '調べたいものを入れると、使えるツールが出ます。ツールの名前でも探せます。',

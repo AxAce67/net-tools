@@ -106,6 +106,7 @@ export const en: Dictionary = {
     shownOf: '{shown} of {total}',
     empty: 'For example:',
     otherTools: 'Other tools',
+    lookUp: 'Look up {name}',
     share: 'Copy link to this result',
     finder: {
       lead: 'Enter what you want to look up to see the tools for it. Tool names work too.',

@@ -3,7 +3,7 @@
 import { fill } from '@/i18n/text';
 import type { HttpData } from '@/lib/server/httpCheck';
 import { Badge, Checks, Footnote, Hero, More, Table, type Tone } from '../../ui';
-import type { ResultProps } from './shared';
+import { SiteLink, type ResultProps } from './shared';
 
 function statusTone(status: number): Tone {
   return status < 300 ? 'good' : status < 400 ? 'neutral' : status < 500 ? 'warn' : 'bad';
@@ -21,7 +21,7 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
         tone={data.challenged ? 'warn' : works ? 'good' : 'bad'}
         note={
           <>
-            {data.final.url}
+            <SiteLink href={data.final.url}>{data.final.url}</SiteLink>
             <span className="block text-sm text-muted-foreground">{[data.final.status, `${data.hops.reduce((sum, hop) => sum + hop.ms, 0)} ms`].join(common.sep)}</span>
           </>
         }
@@ -47,7 +47,7 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
               <Badge key="s" tone={statusTone(hop.status)}>
                 {hop.status}
               </Badge>,
-              hop.url,
+              <SiteLink key="u" href={hop.url}>{hop.url}</SiteLink>,
               `${hop.ms} ms`,
             ])}
             mono={[1, 2]}

@@ -87,7 +87,9 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   is what was asked for (subdomains, DNS records, an AS's prefixes, the
   blocklists), show it directly (`FilterList` adds a filter box past 20 items);
   only TXT strings that merely prove ownership are folded.
-- Hosts, IPs and AS numbers in results link to their tool with `ToolLink`. On
+- Names and addresses of web sites in results open the site itself in a new tab
+  (`SiteLink`; `HostLink` adds a button that looks the name up here). IPs, AS
+  numbers, name servers and mail servers link to their tool with `ToolLink`. On
   phones, `Table` with `stack` turns each row into label/value lines; use it for
   any table with more than two wide columns.
 - Text is 13px at the smallest and anything to press at least 34px high (links
