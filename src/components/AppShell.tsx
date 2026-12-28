@@ -49,13 +49,13 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
     { href: '/lookup', label: nav.tools, current: rest.startsWith('/lookup') || rest === '/subnet' || rest === '/mailheader' },
   ];
   return (
-    <nav className="flex gap-1 text-sm max-[379px]:order-last max-[379px]:-ml-3 max-[379px]:w-full">
+    <nav className="flex gap-1 text-sm max-[389px]:order-last max-[389px]:-ml-2.5 max-[389px]:w-full">
       {items.map((item) => (
         <Link
           key={item.href}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`rounded-full px-3 py-2 hover:no-underline sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`rounded-full px-2.5 py-2 hover:no-underline sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
           {item.label}
         </Link>
@@ -67,7 +67,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
 export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto min-h-dvh max-w-5xl px-4 sm:px-8">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap py-3 sm:gap-x-8">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap py-3 sm:gap-x-8">
         <Link href={`/${locale}`} className="py-2 text-lg font-semibold tracking-tight text-foreground hover:no-underline">
           net.aki.sh
         </Link>
