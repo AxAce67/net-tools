@@ -1,0 +1,112 @@
+'use client';
+
+import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { fill } from '@/i18n/text';
+import { AGENTS } from '@/lib/agents';
+import { average, routeMap } from '@/lib/routeMap';
+import type { PingData, RouteData } from '@/lib/server/measure';
+import { Button } from '../../shadcn/button';
+import { Card, Checks, ErrorBox, Footnote, Hero, Loading, Table } from '../../ui';
+import WorldMap from '../../WorldMap';
+import { fetchTool } from '../tools';
+import Choice from './Choice';
+import { ToolLink, type ResultProps } from './shared';
+
+type RouteState = { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: string } | { status: 'done'; results: RouteData['results'] };
+
+export function PingResult({ data, t, common }: ResultProps<PingData>) {
+  const m = t.measure;
+  const family = useSearchParams().get('family') ?? '';
+  const [route, setRoute] = useState<RouteState>({ status: 'idle' });
+
+  async function loadRoute() {
+    setRoute({ status: 'loading' });
+    const result = await fetchTool<RouteData>('/api/measure?kind=route', data.host, family ? { family } : {});
+    setRoute(result.ok ? { status: 'done', results: result.data.results } : { status: 'error', error: result.error });
+  }
+
+  const traced = route.status === 'done' ? route.results : null;
+  const map = routeMap(data.results, traced);
+  const address = data.results.find((r) => r.address)?.address;
+
+  const replies = data.results.flatMap((r) => {
+    const avg = average(r.times);
+    return avg === null ? [] : [{ avg, region: r.region }];
+  });
+  const fastest = replies.length ? replies.reduce((a, b) => (b.avg < a.avg ? b : a)) : null;
+
+  return (
+    <>
+      <Choice name="family" current={family} options={[{ value: '', label: m.auto }, { value: '4', label: 'IPv4' }, { value: '6', label: 'IPv6' }]} />
+      <Hero unit={fastest ? 'ms' : undefined} note={fastest ? fill(m.fastest, { region: common.regions[fastest.region] }) : undefined}>
+        {fastest ? fastest.avg.toFixed(1) : m.noReply}
+      </Hero>
+      <div className="mb-3">
+        <WorldMap
+          points={[
+            ...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: common.regions[a.region], kind: 'site' as const })),
+            ...(map.target ? [{ lat: map.target.lat, lon: map.target.lon, label: data.host }] : []),
+            ...map.hops.map((hop) => ({ ...hop, kind: 'hop' as const })),
+          ]}
+          lines={map.lines}
+        />
+        <p className="mt-2 mb-5 px-1 text-xs text-muted-foreground">
+          {traced ? m.mapRoute : m.mapStraight}
+          {map.dropped && ` ${m.mapDropped}`}
+        </p>
+      </div>
+      <Checks
+        items={data.results.map((r) => {
+          const avg = average(r.times);
+          return {
+            ok: r.error ? false : r.received === r.sent ? true : r.received ? null : false,
+            label: common.regions[r.region],
+            value: r.error ? (t.errors[r.error] ?? m.failed) : avg === null ? m.noReply : (
+              <>
+                <span className="font-mono">{avg.toFixed(1)} ms</span>
+                <span className="block text-sm text-muted-foreground">
+                  {[`${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].join(' / ')}
+                </span>
+              </>
+            ),
+          };
+        })}
+      />
+      {address && (
+        <Footnote>
+          {fill(m.target, { address: '' })}
+          <ToolLink tool="ipinfo" q={address} />
+        </Footnote>
+      )}
+
+      <div className="mt-6">
+        {(route.status === 'idle' || route.status === 'error') && (
+          <Button type="button" variant="outline" onClick={loadRoute} className="h-11 rounded-full bg-card px-6 shadow-none">
+            {m.showRoute}
+          </Button>
+        )}
+        {route.status === 'error' && (
+          <div className="mt-4">
+            <ErrorBox message={t.errors[route.error] ?? m.failed} />
+          </div>
+        )}
+        {route.status === 'loading' && <Loading label={m.routeRunning} />}
+        {traced?.map((r) => (
+          <Card key={r.region} title={`${m.routeFrom} ${common.regions[r.region]}`}>
+            {r.error || !r.hubs ? (
+              <p className="py-2 text-sm">{t.errors[r.error ?? ''] ?? m.failed}</p>
+            ) : (
+              <Table
+                columns={['#', m.hopHost, m.loss, 'ms']}
+                rows={r.hubs.map((h) => [String(h.hop), h.host ? <ToolLink key="h" tool="ipinfo" q={h.host} /> : '???', `${Math.round(h.loss)}%`, h.loss === 100 ? '—' : h.avg.toFixed(1)])}
+                mono={[1]}
+                nowrap={[0, 2, 3]}
+              />
+            )}
+          </Card>
+        ))}
+      </div>
+    </>
+  );
+}

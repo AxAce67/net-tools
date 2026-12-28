@@ -1,0 +1,99 @@
+# CLAUDE.md
+
+Next.js 16 (App Router) + React 19 + Tailwind 4 site for net.aki.sh. Deployed
+by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
+
+## Hosts and the visitor's address
+- `net.aki.sh` is proxied by Cloudflare. Traefik sets `X-Real-Ip` to the peer
+  (a Cloudflare address) and the visitor is taken from `CF-Connecting-IP`, but
+  only when the peer is in Cloudflare's ranges (`src/lib/server/clientIp.ts`).
+- `ipv4.net.aki.sh` (A only) and `ipv6.net.aki.sh` (AAAA only) are DNS-only
+  and answer `/api/ip` on any path; the page calls them to test each family.
+  On jp, IPv6 connections reach Traefik through Docker's proxy, so the IPv6 host
+  cannot see the visitor's address, only that IPv6 worked (`source: 'hidden'`).
+- `src/proxy.ts`: those two hosts, plain-text answers for command-line clients
+  on `/`, and the `/ja` / `/en` redirect.
+
+## Code
+- `src/lib/ip.ts`: IPv4/IPv6 parsing, formatting (RFC 5952), CIDR math,
+  special-purpose ranges. Shared by server and browser. BigInt values are
+  written as `BigInt(n)`, not `123n`: Next's build-time type check rejects
+  BigInt literals.
+- `src/lib/server/geoDatabases.ts` opens, downloads and refreshes the location
+  databases: MaxMind GeoLite2 City when `MAXMIND_ACCOUNT_ID` /
+  `MAXMIND_LICENSE_KEY` are set (downloaded at run time into `data/`, refreshed
+  every 3 days), else DB-IP Lite City; ASN from DB-IP Lite
+  (`scripts/fetch-dbip.sh` during the Docker build). `src/instrumentation.ts`
+  starts it. `lookup.ts` answers from them (place, provider, reverse DNS). Both
+  credits are in the footer (the GeoLite EULA requires it).
+- Lookup tools (`/[locale]/lookup/[tool]`, APIs under `src/app/api/<tool>`): DNS
+  (DoH JSON at Cloudflare/Google/NextDNS + the domain's authoritative servers),
+  WHOIS (RDAP via IANA bootstrap, port-43 WHOIS for TLDs without RDAP such as
+  .jp), SSL/TLS, HTTP, mail (MX/SPF/DKIM/DMARC/MTA-STS), BGP (RIPEstat),
+  blocklists (DNSBL through the server's own resolver). `src/lib/server/guard.ts`
+  has the input parser, a per-visitor rate limit (60/min), a short cache and
+  `lookupRoute()`, which makes a route's GET out of those. Routes stay a few
+  lines long; the work and the response type (`DnsData`, `SslData`, …) live in
+  the matching file in `src/lib/server/`, and the browser imports that type with
+  `import type`.
+- Each tool's result view is one file in `src/components/lookup/results/`; what
+  they share is in `shared.tsx` there. `src/components/ui.tsx` has the general
+  parts (`Checks`, `More`, `RunButton`, `ErrorBox`, `Footnote`, `pill`, …).
+- Anything that connects to a host a visitor typed (SSL, HTTP, MTA-STS policy)
+  must go through `src/lib/server/safeNet.ts`: `safeFetch()` for HTTP, or
+  `assertPublic()` before connecting (Node skips `lookup` for IP literals) and
+  `safeLookup` for the connection, so private, loopback, link-local and
+  metadata addresses can never be reached. Ports 80 and 443 only.
+- `src/lib/query.ts` tells what a visitor typed (domain, IP, AS, URL, CIDR);
+  `lookup/tools.ts` maps that to the tools that accept it. `ToolFinder` (the one
+  input on `/lookup`) and `ToolTabs` (same target, other tool) both use it.
+  `src/lib/whoisText.ts` reads fields out of port-43 WHOIS text.
+- Text lives in `src/i18n/ja.ts` and `en.ts`; pages get their slice as props.
+  Join pieces with the helpers in `src/i18n/text.ts` (`fill`, `withNote`,
+  `listText`) or `common.sep`, so English pages do not get （）、・.
+- `scripts/deploy-agent.sh` reads logins and addresses from `scripts/agents.env`
+  (not in Git; this repository is public). Addresses of the private network stay
+  in `src/lib/server/`, never in files the browser loads.
+- Two places, kept apart on purpose: "your connection" (`/`) and "tools"
+  (`/lookup`, a plain list; each tool at `/lookup/<tool>` with its own input,
+  plus `/subnet`). The header has just those two links.
+- A result opens with a `Hero` (the one answer, large, in the colour of its
+  verdict), then `Checks`. Hosts, IPs
+  and AS numbers in results link to their tool with `ToolLink`. On phones,
+  `Table` with `stack` turns each row into label/value lines; use it for any
+  table with more than two wide columns.
+- Every page answers first and hides the rest: a short `Checks` list (an icon
+  plus one plain sentence each, or no icon for neutral facts), then everything
+  else inside `More` (closed by default; its label names what is inside, e.g. "DNSSEC・DNS サーバーごとの答え", never a generic "details"). Keep the visible part
+  to a handful of lines; the owner found more than that hard to read. But
+  when the list itself is what was asked for (subdomains, a domain's DNS
+  records, an AS's prefixes, the blocklist table), show all of it directly
+  (`FilterList` adds a filter box past 20 items); `More` is only for
+  supporting detail.
+- Look (the owner changed this from black and white in December 2026): close to
+  Google's products. Pale ground, white cards with large round corners, pill
+  buttons and tabs, one blue for whatever can be pressed; green, amber and red
+  only for verdicts, each with its own icon. No shadows beyond the map buttons.
+  Do not copy Google's logo or exact colours. Tokens in `src/app/globals.css`
+  use shadcn/ui's names; dark mode follows the system.
+- Components: shadcn/ui parts as generated in `src/components/shadcn/` (add more
+  with `npx shadcn@latest add <name>`), wrapped by our own in
+  `src/components/ui.tsx`; pages use the wrappers. `Checks` and `Table` bring
+  their own card unless they are already in one (`Surface`). Icons are Lucide,
+  one per tool in `src/components/icons.ts`.
+
+- Anything that runs for more than a moment shows the elapsed seconds
+  (`Elapsed` / `Loading` in `ui.tsx` / `LookupTool.tsx`).
+- Code is not run through Prettier (the files are hand-formatted; a default
+  Prettier run rewrites everything).
+
+## Checks
+- `npm test` (Node's test runner on the `*.test.ts` files in `src/lib`, `src/components`, `src/components/me` and `src/i18n`; files they import need relative imports with `.ts`), `npm run lint`, `npm run typecheck`, `npm run build`.
+- Security headers (CSP etc.) are set in `next.config.ts`; a new browser-side
+  connection target must be added to its `connect-src` list.
+- DB-IP data refreshes itself monthly at run time (`geoDatabases.ts`), so `data/`
+  must stay writable by the app user (see Dockerfile).
+
+## Commits
+Author `Aki <155136461+AxAce67@users.noreply.github.com>`; no Claude co-author
+lines or "Generated with" footers.

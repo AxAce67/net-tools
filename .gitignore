@@ -1,0 +1,9 @@
+node_modules
+.next
+next-env.d.ts
+tsconfig.tsbuildinfo
+data/*.mmdb
+.env*
+!.env.example
+public/geo
+scripts/agents.env

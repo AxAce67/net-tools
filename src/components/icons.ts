@@ -1,0 +1,33 @@
+import { Activity, ArrowRightLeft, Ban, Calculator, Cable, DoorOpen, Droplets, EyeOff, Gauge, Globe, IdCard, Layers, ListTree, Lock, Mail, MailSearch, MapPin, Network, RefreshCw, ShieldCheck, Timer, Video, Waypoints, type LucideIcon } from 'lucide-react';
+import type { Tool } from './lookup/tools';
+import type { ME_TESTS } from './me/tests';
+
+/** One icon per tool and per test of the visitor's connection. */
+export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet', LucideIcon> = {
+  check: ShieldCheck,
+  stack: Layers,
+  ipinfo: MapPin,
+  ping: Activity,
+  dns: Globe,
+  propagation: RefreshCw,
+  whois: IdCard,
+  ssl: Lock,
+  http: ArrowRightLeft,
+  mail: Mail,
+  ipv6: Network,
+  subdomains: ListTree,
+  bgp: Waypoints,
+  blacklist: Ban,
+  mailheader: MailSearch,
+  subnet: Calculator,
+};
+
+export const TEST_ICONS: Record<(typeof ME_TESTS)[number], LucideIcon> = {
+  speed: Gauge,
+  latency: Timer,
+  conn: Cable,
+  vpn: EyeOff,
+  dnsleak: Droplets,
+  webrtc: Video,
+  port: DoorOpen,
+};

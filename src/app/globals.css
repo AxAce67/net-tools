@@ -1,0 +1,145 @@
+@import 'tailwindcss';
+
+/* White cards on a pale ground, large rounded corners, one blue for whatever
+   can be pressed. Green, amber and red are kept for verdicts, always together
+   with an icon of its own shape. The names are shadcn/ui's, so its components
+   (src/components/shadcn) work as they come; `good`, `warn`, `bad` and `map-*`
+   are ours. Dark mode follows the system. */
+
+:root {
+  --radius: 0.75rem;
+  --background: #f4f6fb;
+  --foreground: #1b1d22;
+  --card: #ffffff;
+  --card-foreground: #1b1d22;
+  --popover: #ffffff;
+  --popover-foreground: #1b1d22;
+  --primary: #2459d6;
+  --primary-foreground: #ffffff;
+  --secondary: #e3eafc;
+  --secondary-foreground: #163a94;
+  --muted: #eceff6;
+  --muted-foreground: #5a606c;
+  --accent: #eaeffb;
+  --accent-foreground: #1b1d22;
+  --destructive: #bf2b2b;
+  --border: #e3e6ee;
+  --input: #c3c9d6;
+  --ring: #2459d6;
+  --good: #18743c;
+  --good-soft: #e2f4e8;
+  --warn: #8d5700;
+  --warn-soft: #fdf0d5;
+  --bad: #bf2b2b;
+  --bad-soft: #fce7e6;
+  --map-water: #dfe9f8;
+  --map-land: #fbfcfe;
+  --map-line: #b9c4d8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #111318;
+    --foreground: #e6e8ee;
+    --card: #1c1f26;
+    --card-foreground: #e6e8ee;
+    --popover: #1c1f26;
+    --popover-foreground: #e6e8ee;
+    --primary: #a5c0ff;
+    --primary-foreground: #0d2766;
+    --secondary: #2a3757;
+    --secondary-foreground: #d5e0ff;
+    --muted: #272b34;
+    --muted-foreground: #a2a8b6;
+    --accent: #262b37;
+    --accent-foreground: #e6e8ee;
+    --destructive: #ff9d96;
+    --border: #2d313b;
+    --input: #4a5060;
+    --ring: #a5c0ff;
+    --good: #7fd69b;
+    --good-soft: #17321f;
+    --warn: #f3c46b;
+    --warn-soft: #382a0e;
+    --bad: #ff9d96;
+    --bad-soft: #421c1b;
+    --map-water: #18202e;
+    --map-land: #2a303c;
+    --map-line: #465065;
+  }
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html {
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  a {
+    color: var(--primary);
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .font-mono {
+    font-variant-ligatures: none;
+  }
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>DNSSettings</key>
+      <dict>
+        <key>DNSProtocol</key><string>HTTPS</string>
+        <key>ServerURL</key><string>https://dns.aki.sh/dns-query/ads</string>
+      </dict>
+      <key>PayloadDisplayName</key><string>aki.sh DNS（広告ブロック）</string>
+      <key>PayloadIdentifier</key><string>quest.aki.dns.ads.settings</string>
+      <key>PayloadType</key><string>com.apple.dnsSettings.managed</string>
+      <key>PayloadUUID</key><string>2D206DD8-24C3-458A-9201-24891BDFDBAE</string>
+      <key>PayloadVersion</key><integer>1</integer>
+    </dict>
+  </array>
+  <key>PayloadDisplayName</key><string>aki.sh DNS（広告ブロック）</string>
+  <key>PayloadDescription</key><string>dns.aki.sh (DNS over HTTPS)</string>
+  <key>PayloadIdentifier</key><string>quest.aki.dns.ads</string>
+  <key>PayloadRemovalDisallowed</key><false/>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadUUID</key><string>6BC96C09-4FD2-4BB9-8F2A-800D02995A6F</string>
+  <key>PayloadVersion</key><integer>1</integer>
+</dict>
+</plist>

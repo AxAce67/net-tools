@@ -1,0 +1,74 @@
+'use client';
+
+import { useState } from 'react';
+import type { Dictionary } from '@/i18n/dictionaries';
+import { fill } from '@/i18n/text';
+import SearchBox from '../SearchBox';
+import { Checks, Elapsed, ErrorBox, Footnote, pill } from '../ui';
+
+const COMMON = [22, 80, 443, 3389, 25565];
+
+type Result = { ip: string; port: number; result: 'open' | 'closed' | 'filtered'; ms: number } | { error: string };
+
+export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; errors: Record<string, string> }) {
+  const [port, setPort] = useState('');
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+
+  async function check(value: string) {
+    setPort(value);
+    setRunning(true);
+    setResult(null);
+    try {
+      const response = await fetch(`/api/portcheck?port=${encodeURIComponent(value)}`, { cache: 'no-store' });
+      const body = await response.json();
+      setResult(response.ok ? body : { error: body.error ?? 'lookup_failed' });
+    } catch {
+      setResult({ error: 'lookup_failed' });
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="max-w-md">
+        <SearchBox
+          id="port"
+          value={port}
+          onChange={(value) => setPort(value.replace(/[^0-9]/g, ''))}
+          onSubmit={() => port && void check(port)}
+          inputMode="numeric"
+          placeholder={t.placeholder}
+          submit={running ? <>…<Elapsed /></> : t.check}
+          busy={running}
+          icon={false}
+        />
+      </div>
+      <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        {t.common}
+        {COMMON.map((p) => (
+          <button key={p} type="button" disabled={running} onClick={() => void check(String(p))} className={pill(false)}>
+            {p}
+          </button>
+        ))}
+      </p>
+
+      {result && (
+        <div className="mt-8">
+          {'error' in result ? (
+            <ErrorBox message={t.errors[result.error] ?? errors[result.error] ?? errors.lookup_failed} />
+          ) : (
+            <Checks
+              items={[
+                { ok: result.result === 'open' ? true : null, label: fill(t.port, { port: result.port }), value: t.results[result.result] },
+                { label: t.address, value: <span className="font-mono">{result.ip}</span> },
+              ]}
+            />
+          )}
+          <Footnote>{t.note}</Footnote>
+        </div>
+      )}
+    </>
+  );
+}

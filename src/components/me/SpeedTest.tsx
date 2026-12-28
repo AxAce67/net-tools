@@ -1,0 +1,156 @@
+'use client';
+
+import { useState } from 'react';
+import type { Dictionary } from '@/i18n/dictionaries';
+import type { Locale } from '@/i18n/locales';
+import { fill, withNote } from '@/i18n/text';
+import { agentOf, AGENTS, type Region } from '@/lib/agents';
+import { Card, Checks, ErrorBox, Footnote, pill, RunButton } from '../ui';
+import { download, jitter, latency, median, packetLoss, sampleLatency, upload } from './net';
+import { rateUses, type Rating } from './quality';
+import WorldMap from '../WorldMap';
+import { useMyLocation } from './useMyLocation';
+
+type Phase = 'idle' | 'latency' | 'loss' | 'download' | 'upload' | 'done' | 'failed';
+
+export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me']['speed']; regions: Record<Region, string>; locale: Locale }) {
+  const [region, setRegion] = useState<Region>('jp');
+  const server = agentOf(region);
+  const me = useMyLocation();
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [ping, setPing] = useState<number | null>(null);
+  const [down, setDown] = useState<number | null>(null);
+  const [up, setUp] = useState<number | null>(null);
+  // Round trips while idle, during the download and during the upload.
+  const [delay, setDelay] = useState<{ idle: number[]; down: number[]; up: number[] }>({ idle: [], down: [], up: [] });
+  const [loss, setLoss] = useState<number | null>(null);
+  const busy = phase === 'latency' || phase === 'loss' || phase === 'download' || phase === 'upload';
+
+  async function run() {
+    const base = server.publicUrl;
+    setPing(null);
+    setDown(null);
+    setUp(null);
+    setDelay({ idle: [], down: [], up: [] });
+    setLoss(null);
+    setPhase('latency');
+    const ms = await latency(base);
+    if (ms === null) {
+      setPhase('failed');
+      return;
+    }
+    setPing(ms);
+    // Round trips on a separate connection (Cloudflare in front of this site;
+    // the agent itself when that is not there), idle and then under load.
+    const probe = (await fetch('/cdn-cgi/trace', { cache: 'no-store' }).then((r) => r.ok).catch(() => false)) ? '/cdn-cgi/trace' : `${base}/ping`;
+    const idleSampler = sampleLatency(probe);
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    const idle = await idleSampler.stop();
+    setDelay((d) => ({ ...d, idle }));
+    // Packet loss over UDP (only when the TURN relay is configured; skipped otherwise).
+    setPhase('loss');
+    setLoss(await packetLoss());
+    setPhase('download');
+    const downSampler = sampleLatency(probe);
+    const gotDown = await download(base, setDown);
+    setDown(gotDown);
+    const downDelay = await downSampler.stop();
+    setDelay((d) => ({ ...d, down: downDelay }));
+    setPhase('upload');
+    const upSampler = sampleLatency(probe);
+    const gotUp = await upload(base, setUp);
+    setUp(gotUp);
+    const upDelay = await upSampler.stop();
+    setDelay((d) => ({ ...d, up: upDelay }));
+    setPhase(gotDown === null && gotUp === null ? 'failed' : 'done');
+  }
+
+  const mbps = (value: number | null, active: boolean) => (value === null ? (active ? '…' : '—') : <span className="font-mono">{value >= 100 ? value.toFixed(0) : value.toFixed(1)} Mbps</span>);
+
+  // How much the round trip grows while the line is full.
+  const base = median(delay.idle);
+  const added = (samples: number[]) => {
+    const loaded = median(samples);
+    return loaded === null || base === null ? null : Math.max(0, loaded - base);
+  };
+  // Nothing got through: the line was not full, so there is nothing to compare.
+  const addedDown = down === null ? null : added(delay.down);
+  const addedUp = up === null ? null : added(delay.up);
+  const worst = Math.max(addedDown ?? 0, addedUp ?? 0);
+  const shake = jitter(delay.idle);
+  const ms = (value: number | null) => (value === null ? '—' : `${Math.round(value)}`);
+  const uses = phase === 'done' && down !== null && up !== null ? rateUses({ down, up, latency: ping, jitter: shake, bloat: worst, loss }) : null;
+  const usageRow = (label: string, rating: Rating | undefined) => ({
+    ok: rating ? (rating.grade === 'great' || rating.grade === 'good' ? true : rating.grade === 'fair' ? null : false) : undefined,
+    label,
+    value: rating ? withNote(locale, t.grades[rating.grade], rating.reason && t.reasons[rating.reason]) : '—',
+  });
+
+  return (
+    <>
+      <div className="mb-8">
+        <WorldMap
+          points={[{ lat: server.lat, lon: server.lon, label: regions[region], kind: 'site' }, ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
+          lines={me ? [{ points: [[me.lon, me.lat], [server.lon, server.lat]], dashed: !busy && phase !== 'done' }] : []}
+        />
+      </div>
+      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">{t.server}</span>
+        {AGENTS.map((agent) => (
+          <button
+            key={agent.region}
+            type="button"
+            disabled={busy}
+            onClick={() => setRegion(agent.region)}
+            aria-pressed={agent.region === region}
+            className={pill(agent.region === region)}
+          >
+            {regions[agent.region]}
+          </button>
+        ))}
+      </p>
+      <RunButton onClick={run} running={busy && t.phases[phase]} label={phase === 'idle' ? t.start : t.again} />
+
+      {phase !== 'idle' && (
+        <div className="mt-8">
+          {phase === 'failed' ? (
+            <ErrorBox message={t.failed} />
+          ) : (
+            <Checks
+              items={[
+                { label: t.download, value: mbps(down, phase === 'download') },
+                { label: t.upload, value: mbps(up, phase === 'upload') },
+                { label: t.ping, value: ping === null ? '…' : <span className="font-mono">{Math.round(ping)} ms</span> },
+                { label: t.jitter, value: shake === null ? (ping === null ? '—' : '…') : <span className="font-mono">{shake.toFixed(1)} ms</span> },
+                ...(loss !== null
+                  ? [{ ok: loss < 0.5 ? true : loss < 2 ? null : false, label: t.loss, value: <span className="font-mono">{loss.toFixed(1)} %</span> }]
+                  : []),
+                {
+                  ok: phase === 'done' ? (worst < 30 ? true : worst < 100 ? null : false) : undefined,
+                  label: t.loaded,
+                  value:
+                    phase !== 'done' ? (
+                      phase === 'download' || phase === 'upload' ? '…' : '—'
+                    ) : (
+                      <>
+                        {worst < 30 ? t.bloatGood : worst < 100 ? t.bloatWarn : t.bloatBad}
+                        <span className="block font-mono text-sm text-muted-foreground">{fill(t.loadedValue, { down: ms(addedDown), up: ms(addedUp) })}</span>
+                      </>
+                    ),
+                },
+              ]}
+            />
+          )}
+          {uses && (
+            <div className="mt-8">
+              <Card title={t.usesTitle}>
+                <Checks items={[usageRow(t.uses.streaming, uses.streaming), usageRow(t.uses.gaming, uses.gaming), usageRow(t.uses.calls, uses.calls)]} />
+              </Card>
+            </div>
+          )}
+          <Footnote>{t.note}</Footnote>
+        </div>
+      )}
+    </>
+  );
+}

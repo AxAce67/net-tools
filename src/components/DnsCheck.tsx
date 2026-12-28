@@ -1,0 +1,93 @@
+'use client';
+
+import { useState } from 'react';
+import type { Dictionary } from '@/i18n/dictionaries';
+import type { Locale } from '@/i18n/locales';
+import { fill, listText } from '@/i18n/text';
+import { AGENTS, type Region } from '@/lib/agents';
+import { akiDnsSite, leakResolvers } from '@/lib/akiDns';
+import { providerName } from '@/lib/place';
+import { useMyLocation } from './me/useMyLocation';
+import { useRegionLatency } from './me/useRegionLatency';
+import { Checks, Footnote, RunButton } from './ui';
+import WorldMap from './WorldMap';
+
+// One button: "is this device using dns.aki.sh?" (the DNS leak lookups,
+// then look for our servers among the resolvers that asked), then the
+// response time from this browser to each of the three sites. The net agents
+// run on the same three servers, so their latency is the resolver's.
+
+type Check = 'failed' | { sites: Region[]; others: string[] };
+
+export default function DnsCheck({ t, regions, locale }: { t: Dictionary['dns']['check']; regions: Record<Region, string>; locale: Locale }) {
+  const [running, setRunning] = useState(false);
+  const [check, setCheck] = useState<Check | null>(null);
+  const { results, measure, clear, msOf, nearest } = useRegionLatency();
+  const me = useMyLocation();
+
+  async function run() {
+    setRunning(true);
+    setCheck(null);
+    clear();
+    const resolvers = await leakResolvers();
+    setCheck(
+      resolvers && resolvers.length
+        ? {
+            sites: [...new Set(resolvers.map((r) => akiDnsSite(r.ip)).filter((s) => s !== null))],
+            others: [...new Set(resolvers.filter((r) => !akiDnsSite(r.ip)).map((r) => providerName(r.asn, locale) ?? r.ip))],
+          }
+        : 'failed',
+    );
+    await measure();
+    setRunning(false);
+  }
+
+  const connected = check && check !== 'failed' ? check.sites : [];
+  const label = (region: Region) => {
+    const ms = msOf(region);
+    return ms === null ? regions[region] : `${regions[region]} ${Math.round(ms)} ms`;
+  };
+
+  return (
+    <>
+      <div className="mb-6">
+        <WorldMap
+          points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: connected.includes(a.region) ? ('main' as const) : ('site' as const) })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
+          lines={me ? AGENTS.filter((a) => !connected.length || connected.includes(a.region)).map((a) => ({ points: [[me.lon, me.lat], [a.lon, a.lat]], dashed: !connected.includes(a.region) })) : []}
+        />
+      </div>
+
+      <RunButton onClick={run} running={running && t.running} label={check ? t.again : t.start} />
+
+      {check && (
+        <div className="mt-8">
+          <Checks
+            items={[
+              check === 'failed'
+                ? { ok: null, label: t.result, value: t.failed }
+                : check.sites.length
+                  ? { ok: true, label: t.result, value: fill(t.using, { site: listText(locale, check.sites.map((site) => regions[site])) }) }
+                  : { ok: false, label: t.result, value: fill(t.notUsing, { dns: listText(locale, check.others) }) },
+              ...(check !== 'failed' && check.sites.length && check.others.length ? [{ ok: null, label: t.also, value: listText(locale, check.others) }] : []),
+              ...AGENTS.map(({ region }) => {
+                const ms = msOf(region);
+                return {
+                  label: fill(t.latency, { site: regions[region] }),
+                  value:
+                    results[region] === undefined || results[region] === 'running' ? '…' : ms === null ? t.latencyFailed : (
+                      <>
+                        <span className="font-mono">{Math.round(ms)} ms</span>
+                        {connected.includes(region) && <span className="ml-3 text-muted-foreground">{t.connected}</span>}
+                      </>
+                    ),
+                };
+              }),
+            ]}
+          />
+          {nearest && !running && <p className="mt-3 text-sm">{fill(t.nearest, { site: regions[nearest] })}</p>}
+          <Footnote>{t.note}</Footnote>
+        </div>
+      )}
+    </>
+  );
+}

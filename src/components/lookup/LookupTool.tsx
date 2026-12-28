@@ -1,0 +1,135 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import type { Dictionary } from '@/i18n/dictionaries';
+import type { Locale } from '@/i18n/locales';
+import { LIST_SEPARATOR } from '@/i18n/text';
+import { CopyButton, ErrorBox, Loading, PageHeader } from '../ui';
+import { Skeleton } from '../shadcn/skeleton';
+import SearchBox from '../SearchBox';
+import ToolTabs from './ToolTabs';
+import { EXAMPLES, fetchTool, TOOL_API, type Tool } from './tools';
+import { BgpResult } from './results/bgp';
+import { BlacklistResult } from './results/blacklist';
+import { CheckResult } from './results/check';
+import { DnsResult } from './results/dns';
+import { HttpResult } from './results/http';
+import { IpInfoResult } from './results/ipinfo';
+import { Ipv6Result } from './results/ipv6';
+import { MailResult } from './results/mail';
+import { PingResult } from './results/ping';
+import { PropagationResult } from './results/propagation';
+import type { ResultProps } from './results/shared';
+import { SslResult } from './results/ssl';
+import { StackResult } from './results/stack';
+import { SubdomainsResult } from './results/subdomains';
+import { WhoisResult } from './results/whois';
+
+type State = { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: string } | { status: 'done'; data: unknown };
+
+// Each renderer knows the shape of its own tool's response.
+const RENDERERS: Record<Tool, (props: ResultProps<never>) => ReactNode> = {
+  check: CheckResult,
+  stack: StackResult,
+  ipinfo: IpInfoResult,
+  ping: PingResult,
+  propagation: PropagationResult,
+  ipv6: Ipv6Result,
+  subdomains: SubdomainsResult,
+  dns: DnsResult,
+  whois: WhoisResult,
+  ssl: SslResult,
+  http: HttpResult,
+  mail: MailResult,
+  bgp: BgpResult,
+  blacklist: BlacklistResult,
+};
+
+export default function LookupTool({ tool, locale, t, common }: { tool: Tool; locale: Locale; t: Dictionary['lookup']; common: Dictionary['common'] }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const query = params.get('q') ?? '';
+  // Extra parameters a tool reads from the URL (mail selector, DNS type, IP family).
+  // As one string, so the effect below only runs again when a value changes.
+  const extra = new URLSearchParams((TOOL_API[tool]?.params ?? []).flatMap((name) => (params.get(name) ? [[name, params.get(name)!]] : []))).toString();
+  const extras = Object.fromEntries(new URLSearchParams(extra));
+  const path = TOOL_API[tool]?.path ?? `/api/${tool}`;
+  const [input, setInput] = useState(query);
+  const [state, setState] = useState<State>({ status: 'idle' });
+
+  useEffect(() => setInput(query), [query]);
+
+  useEffect(() => {
+    if (!query) {
+      setState({ status: 'idle' });
+      return;
+    }
+    let live = true;
+    setState({ status: 'loading' });
+    void fetchTool(path, query, Object.fromEntries(new URLSearchParams(extra))).then((result) => {
+      if (live) setState(result.ok ? { status: 'done', data: result.data } : { status: 'error', error: result.error });
+    });
+    return () => {
+      live = false;
+    };
+  }, [path, query, extra]);
+
+  function submit() {
+    const value = input.trim();
+    if (value) router.push(`${pathname}?q=${encodeURIComponent(value)}`);
+  }
+
+  const Render = RENDERERS[tool];
+
+  return (
+    <>
+      <PageHeader title={t.tools[tool].name} lead={t.tools[tool].description} back={{ href: `/${locale}/lookup`, label: t.back }} />
+      <SearchBox id="tool-input" value={input} onChange={setInput} onSubmit={submit} placeholder={t.tools[tool].placeholder} submit={t.submit} clear={common.clear} autoFocus={!query} />
+      {query && (
+        <div className="mt-3">
+          <ToolTabs query={query} current={tool} t={t} locale={locale} />
+        </div>
+      )}
+      {!query && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {t.empty}{' '}
+          {EXAMPLES[tool].map((example, i) => (
+            <span key={example}>
+              {i > 0 && LIST_SEPARATOR[locale]}
+              <Link href={`${pathname}?q=${encodeURIComponent(example)}`} className="font-mono">
+                {example}
+              </Link>
+            </span>
+          ))}
+        </p>
+      )}
+
+      <div className="mt-6">
+        {state.status === 'loading' && (
+          <>
+            <Loading label={t.checking} />
+            <div aria-hidden className="mt-4 space-y-3">
+              <Skeleton className="h-32 rounded-3xl motion-reduce:animate-none" />
+              <Skeleton className="h-56 rounded-3xl motion-reduce:animate-none" />
+            </div>
+          </>
+        )}
+        {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
+        {state.status === 'done' && (
+          <>
+            <Render data={state.data as never} t={t} common={common} locale={locale} />
+            <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+              <CopyButton text={() => location.href} labels={{ copy: t.share, copied: common.copied }} />
+              <a href={`${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, ...extras })}`} className="text-muted-foreground">
+                JSON
+              </a>
+            </p>
+          </>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,44 @@
+# Deployed on jp, us and sg by scripts/deploy-agent.sh into /opt/net-agent
+# (plain docker compose, not a Dokploy app). REGION, TAILSCALE_IP and DOMAIN
+# come from /opt/net-agent/.env. The public part is routed by each server's
+# Dokploy Traefik through labels; the measuring part uses the host network.
+services:
+  public:
+    build: .
+    image: net-agent:latest
+    restart: unless-stopped
+    environment:
+      MODE: public
+      REGION: ${REGION}
+      PORT: "8080"
+    networks: [dokploy-network]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.net-agent-web.rule: Host(`${DOMAIN}`)
+      traefik.http.routers.net-agent-web.entrypoints: web
+      traefik.http.routers.net-agent-web.middlewares: redirect-to-https@file
+      traefik.http.routers.net-agent.rule: Host(`${DOMAIN}`)
+      traefik.http.routers.net-agent.entrypoints: websecure
+      traefik.http.routers.net-agent.tls.certresolver: letsencrypt
+      traefik.http.services.net-agent.loadbalancer.server.port: "8080"
+
+  measure:
+    image: net-agent:latest
+    depends_on: [public]
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      MODE: measure
+      REGION: ${REGION}
+      HOST: ${TAILSCALE_IP}
+      PORT: "8091"
+      # DNS leak test, us only (empty elsewhere): see server.mjs.
+      LEAK_ZONE: ${LEAK_ZONE:-}
+      LEAK_BIND: ${LEAK_BIND:-}
+      LEAK_ANSWER: ${LEAK_ANSWER:-}
+      LEAK_NS: ${LEAK_NS:-}
+
+networks:
+  dokploy-network:
+    external: true

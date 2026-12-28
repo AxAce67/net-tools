@@ -1,0 +1,30 @@
+import { withNote } from '../i18n/text.ts';
+import type { Locale } from '../i18n/locales.ts';
+import type { IpInfo } from './server/lookup.ts';
+
+// Names of places and providers, as the pages show them.
+
+type Location = IpInfo['location'] | undefined;
+
+/** The city in the page's language when the database has it. */
+export function cityName(location: Location, locale: Locale): string | null {
+  return (locale === 'ja' ? location?.cityJa : null) ?? location?.city ?? null;
+}
+
+/** "日本" / "Japan" */
+export function countryName(country: IpInfo['country'] | undefined, locale: Locale): string | null {
+  return country ? (country.name[locale] ?? country.code) : null;
+}
+
+/** "横浜市, 神奈川県（日本）" / "Yokohama, Kanagawa (Japan)" — city-level at best. */
+export function placeName(location: Location, country: IpInfo['country'] | undefined, locale: Locale): string | null {
+  const region = (locale === 'ja' ? location?.regionJa : null) ?? location?.region;
+  const local = [cityName(location, locale), region].filter(Boolean).join(', ');
+  const nation = countryName(country, locale);
+  return local ? withNote(locale, local, nation) : nation;
+}
+
+/** "KDDI CORPORATION（AS2516）" / "KDDI CORPORATION (AS2516)" */
+export function providerName(asn: IpInfo['asn'] | undefined, locale: Locale): string | null {
+  return asn ? withNote(locale, asn.org, `AS${asn.number}`) : null;
+}
