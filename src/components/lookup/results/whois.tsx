@@ -4,7 +4,8 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import type { WhoisData } from '@/lib/server/rdap';
-import { Card, Checks, Hero, More, Note, Row, Table, type Tone } from '../../ui';
+import { expiryTone } from '@/lib/verdicts';
+import { Card, Checks, Hero, More, Note, Row, Table } from '../../ui';
 import { date, daysUntil, Lines, Mono, ToolLink, type ResultProps } from './shared';
 
 type Contact = Extract<WhoisData['result'], { source: 'rdap' }>['contacts'][number];
@@ -55,7 +56,7 @@ function DomainSummary({ name, registrar, registrant, registered, expires, updat
 }) {
   const w = t.whois;
   const days = expires ? daysUntil(expires) : null;
-  const tone: Tone = days === null ? 'neutral' : days > 30 ? 'good' : days >= 0 ? 'warn' : 'bad';
+  const tone = expiryTone(days);
   const years = registered ? Math.floor((Date.now() - new Date(registered).getTime()) / (365.25 * DAY)) : null;
   return (
     <>

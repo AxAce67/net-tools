@@ -3,16 +3,11 @@
 import type { Locale } from '@/i18n/locales';
 import type { DnsData } from '@/lib/server/dnsCheck';
 import { fill, listText } from '@/i18n/text';
+import { dnsConsistent } from '@/lib/verdicts';
 import { Card, Checks, Hero, More, Muted, Note, Table } from '../../ui';
 import { Lines, Mono, ToolLink, ttlText, type ResultProps } from './shared';
 
 const RESOLVER_NAMES: Record<string, string> = { cloudflare: 'Cloudflare', google: 'Google', nextdns: 'NextDNS' };
-
-function dnsConsistent(data: Extract<DnsData, { kind: 'domain' }>) {
-  const rows = [...data.compare, ...data.authoritative].filter((r) => !r.error);
-  const answers = rows.map((r) => `${r.a.join(',')}|${r.aaaa.join(',')}`);
-  return answers.every((a) => a === answers[0]);
-}
 
 const withoutDot = (name: string) => name.replace(/\.$/, '');
 

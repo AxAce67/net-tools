@@ -15,7 +15,10 @@ From a terminal:
 
 ```sh
 curl net.aki.sh          # your IP address (-4 / -6 pick the family)
-curl net.aki.sh/api/ip   # details as JSON
+curl net.aki.sh/github.com            # looks it up with the tool that fits
+curl net.aki.sh/dns/github.com        # any tool: ssl, whois, mail, ping, …
+curl net.aki.sh/help                  # all of them
+curl net.aki.sh/api/ip                # JSON instead of text
 ```
 
 ## Development

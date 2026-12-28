@@ -2,7 +2,8 @@
 
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
-import { fill, listText, withNote } from '@/i18n/text';
+import { fill, listText } from '@/i18n/text';
+import { probePlace } from '@/lib/place';
 import type { WorldDns, WorldPing } from '@/lib/server/world';
 import { Card, Checks, ErrorBox, Footnote, Loading, Table } from '../../ui';
 import { Button } from '../../shadcn/button';
@@ -34,13 +35,7 @@ export default function World({ kind, host, extra, t, locale }: { kind: 'ping' |
     );
   }
 
-  const names = new Intl.DisplayNames([locale], { type: 'region' });
-  const english = new Intl.DisplayNames(['en'], { type: 'region' });
-  const place = (r: { country: string; city: string }) => {
-    // Singapore and Hong Kong are place and city at once.
-    const isCity = (english.of(r.country) ?? '').startsWith(r.city);
-    return withNote(locale, names.of(r.country) ?? r.country, isCity ? null : r.city);
-  };
+  const place = (r: { country: string; city: string }) => probePlace(r, locale);
   return (
     <div className="mt-6">
       {state.data.kind === 'ping' ? <Pings data={state.data} place={place} w={w} /> : <Answers data={state.data} place={place} w={w} none={t.measure.none} note={t.measure.differsNote} locale={locale} />}

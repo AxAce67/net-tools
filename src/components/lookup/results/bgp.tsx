@@ -2,13 +2,10 @@
 
 import Link from 'next/link';
 import type { BgpData } from '@/lib/server/bgp';
-import { Badge, Checks, type Check, Footnote, Hero, More, Muted, Note, Surface, Table, type Tone } from '../../ui';
+import { rpkiTone } from '@/lib/verdicts';
+import { Badge, Checks, type Check, Footnote, Hero, More, Muted, Note, Surface, Table } from '../../ui';
 import FilterList from './FilterList';
 import { ToolLink, type ResultProps } from './shared';
-
-function rpkiTone(status: string | null): Tone {
-  return status === 'valid' ? 'good' : status === 'unknown' || status === null ? 'warn' : 'bad';
-}
 
 export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
   const b = t.bgp;

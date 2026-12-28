@@ -53,6 +53,12 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
 - Problem guides (`/guide/<id>`, steps in `src/components/lookup/guides.ts`): the
   steps open the ordinary tools with `&guide=<id>`, and the tool offers the next
   step below its answer. They never run several tools at once.
+- Terminal: `curl net.aki.sh/<tool>/<target>` → `src/proxy.ts` → `/api/cli`, which
+  calls the tool's own JSON route and words it with `src/lib/cli/views.ts`
+  (`print.ts` lays it out and strips control characters from foreign text;
+  `commands.ts` says which paths are commands). A new tool needs a view there and
+  an entry in `ROUTES`. `curl net.aki.sh` alone must stay the bare address.
+  Verdicts and words shared with the pages are in `src/lib/verdicts.ts`.
 - What two tools judge is judged in one place: SPF, DMARC and DKIM in
   `src/lib/mailPolicy.ts`, the kind of network in `src/lib/networkKind.ts`.
   Certificate revocation reads the authority's CRL (`src/lib/der.ts`).
@@ -137,7 +143,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   Prettier run rewrites everything).
 
 ## Checks
-- `npm test` (Node's test runner on the `*.test.ts` files in `src/lib`, `src/components`, `src/components/me` and `src/i18n`; files they import need relative imports with `.ts`), `npm run lint`, `npm run typecheck`, `npm run build`.
+- `npm test` (Node's test runner on the `*.test.ts` files in `src/lib`, `src/lib/cli`, `src/components`, `src/components/me` and `src/i18n`; files they import need relative imports with `.ts`), `npm run lint`, `npm run typecheck`, `npm run build`.
 - Security headers (CSP etc.) are set in `next.config.ts`; a new browser-side
   connection target must be added to its `connect-src` list.
 - DB-IP data refreshes itself monthly at run time (`geoDatabases.ts`), so `data/`

@@ -28,3 +28,9 @@ export function placeName(location: Location, country: IpInfo['country'] | undef
 export function providerName(asn: IpInfo['asn'] | undefined, locale: Locale): string | null {
   return asn ? withNote(locale, asn.org, `AS${asn.number}`) : null;
 }
+
+/** "日本（Tokyo）" / "Japan (Tokyo)": where a measuring point is. Singapore and Hong Kong are country and city at once. */
+export function probePlace({ country, city }: { country: string; city: string }, locale: Locale): string {
+  const name = (language: string) => new Intl.DisplayNames([language], { type: 'region' }).of(country) ?? country;
+  return withNote(locale, name(locale), name('en').startsWith(city) ? null : city);
+}

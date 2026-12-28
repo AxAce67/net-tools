@@ -10,7 +10,7 @@
     "start": "next start -H 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/lib/*.test.ts src/components/*.test.ts src/components/me/*.test.ts src/components/lookup/*.test.ts src/i18n/*.test.ts",
+    "test": "node --experimental-strip-types --test src/lib/*.test.ts src/lib/cli/*.test.ts src/components/*.test.ts src/components/me/*.test.ts src/components/lookup/*.test.ts src/i18n/*.test.ts",
     "map": "sh scripts/prepare-map.sh",
     "prebuild": "npm run map",
     "predev": "npm run map"

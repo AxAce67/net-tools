@@ -108,7 +108,7 @@ export function maskOf(family: Family, prefix: number): bigint {
   return prefix === 0 ? BigInt(0) : (all << (bits - BigInt(prefix))) & all;
 }
 
-type Cidr = { address: Address; prefix: number };
+export type Cidr = { address: Address; prefix: number };
 
 export function parseCidr(text: string): Cidr | null {
   const [addressText, prefixText, ...rest] = text.trim().split('/');

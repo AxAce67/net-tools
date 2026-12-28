@@ -6,6 +6,7 @@ import { ArrowRight } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
+import { curlFor } from '@/lib/cli/commands';
 import { ToolFrame, type ToolNames } from '../Frame';
 import { CopyButton, ErrorBox, Loading, pill } from '../ui';
 import { Skeleton } from '../shadcn/skeleton';
@@ -151,6 +152,7 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
               <a href={`${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, ...extras })}`} className="inline-flex h-9 items-center px-3 text-muted-foreground">
                 JSON
               </a>
+              <CopyButton text={curlFor(tool, query, locale, extras)} labels={{ copy: t.cli.copy, copied: common.copied }} />
             </p>
           </>
         )}

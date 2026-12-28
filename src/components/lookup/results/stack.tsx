@@ -2,21 +2,13 @@
 
 import { fill, listText, withNote } from '@/i18n/text';
 import type { StackData } from '@/lib/server/stack';
+import { companyName } from '@/lib/verdicts';
 import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, Mono, ToolLink, type ResultProps } from './shared';
 
-// Japanese companies, as they call themselves in English.
-const ENGLISH_NAMES: Record<string, string> = {
-  'お名前.com': 'Onamae.com',
-  'エックスサーバー': 'Xserver',
-  'さくらインターネット': 'SAKURA internet',
-  'さくらのメール': 'SAKURA internet mail',
-  'バリュードメイン': 'Value Domain',
-};
-
 export function StackResult({ data, t, common, locale }: ResultProps<StackData>) {
   const s = t.stack;
-  const named = (name: string) => (locale === 'en' ? (ENGLISH_NAMES[name] ?? name) : name);
+  const named = (name: string) => companyName(name, locale);
   const names = (...categories: string[]) => data.findings.filter((f) => categories.includes(f.category)).map((f) => named(f.name));
   const list = (items: string[]) => (items.length ? items.join(common.sep) : s.unknown);
   const orgs = [...new Set(data.networks.map((n) => (n.org ? withNote(locale, n.org, n.asn ? `AS${n.asn}` : null) : n.ip)))];

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
-import { bitsOf, classify, expandAddress, formatAddress, maskOf, parseCidr, type Address, type Family } from '@/lib/ip';
+import { classify, expandAddress, formatAddress, parseCidr, type Address, type Family } from '@/lib/ip';
+import { subnetOf } from '@/lib/subnet';
 import { Card, Checks, ClearButton, CopyButton, Row, type Check } from './ui';
 import { useKept } from './useKept';
 
@@ -64,25 +65,7 @@ export default function SubnetCalculator({
   }, [setInput]);
   const cidr = useMemo(() => parseCidr(input), [input]);
 
-  const result = useMemo(() => {
-    if (!cidr) return null;
-    const { family } = cidr.address;
-    const bits = bitsOf(family);
-    const mask = maskOf(family, cidr.prefix);
-    const all = (BigInt(1) << BigInt(bits)) - BigInt(1);
-    const network = cidr.address.value & mask;
-    const last = network | (~mask & all);
-    const total = BigInt(1) << BigInt(bits - cidr.prefix);
-    let first = network;
-    let lastHost = last;
-    let hosts = total;
-    if (family === 4 && cidr.prefix <= 30) {
-      first = network + BigInt(1);
-      lastHost = last - BigInt(1);
-      hosts = total - BigInt(2);
-    }
-    return { family, bits, mask, network, last, total, first, lastHost, hosts };
-  }, [cidr]);
+  const result = useMemo(() => cidr && subnetOf(cidr), [cidr]);
 
   const copied = (label: string, text: string): Check => ({
     label,
