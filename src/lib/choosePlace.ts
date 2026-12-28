@@ -12,7 +12,7 @@ import type { Spot } from './placeHints.ts';
 
 /** What one database says. `radius` is the database's own estimate (GeoLite2 only). */
 export type Candidate = Omit<Spot, 'radius' | 'country'> & { country: string | null; radius: number | null; timeZone: string | null };
-export type Chosen = Omit<Spot, 'country'> & { country: string | null; timeZone: string | null; /** Good enough to name the place, not just the country. */ sure: boolean };
+export type Chosen = Omit<Spot, 'country'> & { country: string | null; timeZone: string | null; /** Good enough to name the place, not just the country. */ sure: boolean; /** The other database's country, when the two contradict each other: either is wrong in a third to half of the cases. */ otherCountry: string | null };
 
 /** Up to this many km off, naming the city is still fair. */
 const CITY_KM = 60;
@@ -45,12 +45,14 @@ export function choosePlace(geolite: Candidate | null, dbip: Candidate | null, h
   const candidates = [geolite, dbip].filter((c): c is Candidate => c !== null);
   if (hint) {
     const fitting = candidates.find((c) => c.city && inside(c, hint));
-    if (!fitting) return { ...hint, timeZone: hint.country === 'JP' ? 'Asia/Tokyo' : null, sure: true };
+    if (!fitting) return { ...hint, timeZone: hint.country === 'JP' ? 'Asia/Tokyo' : null, sure: true, otherCountry: null };
     const radius = Math.min(hint.radius, radiusOf(fitting, candidates.find((c) => c !== fitting) ?? null));
-    return { ...fitting, radius, sure: true };
+    return { ...fitting, radius, sure: true, otherCountry: null };
   }
   const place = candidates.find((c) => c.city) ?? candidates[0];
   if (!place) return null;
-  const radius = radiusOf(place, candidates.find((c) => c !== place) ?? null);
-  return { ...place, radius, sure: radius <= CITY_KM };
+  const other = candidates.find((c) => c !== place) ?? null;
+  const otherCountry = other?.country && place.country && other.country !== place.country ? other.country : null;
+  const radius = otherCountry ? COUNTRY_KM : radiusOf(place, other);
+  return { ...place, radius, sure: radius <= CITY_KM, otherCountry };
 }

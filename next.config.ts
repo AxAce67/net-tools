@@ -6,6 +6,8 @@ const CONNECT = [
   "'self'",
   'https://ipv4.net.aki.sh',
   'https://ipv6.net.aki.sh',
+  // Cloudflare's; tells the browser its IPv6 address (src/lib/myIp.ts).
+  'https://ipv6.icanhazip.com',
   'https://jp.net.aki.sh',
   'https://us.net.aki.sh',
   'https://sg.net.aki.sh',

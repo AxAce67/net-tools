@@ -5,7 +5,8 @@ import { cidrContains, parseAddress, parseCidr, type Address } from '@/lib/ip';
 // CF-Connecting-IP; that header is trusted only when the peer really is a
 // Cloudflare address, so nobody can claim another IP by sending it directly.
 // The ipv4./ipv6. test hosts skip Cloudflare: over IPv4 the peer is the visitor,
-// over IPv6 Docker's proxy hides the visitor behind a private IPv4 address.
+// over IPv6 Docker's proxy hides the visitor behind a private IPv4 address
+// (the page then asks Cloudflare for it, see src/lib/myIp.ts).
 
 // https://www.cloudflare.com/ips/
 const CLOUDFLARE = [

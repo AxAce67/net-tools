@@ -29,10 +29,11 @@ export function placeName(location: Location, country: IpInfo['country'] | undef
   return local && (location?.sure || !nation) ? withNote(locale, local, nation) : nation;
 }
 
-/** For addresses whose city is often wrong: the databases' guess, worded with `template` (common.guess). Null when the place is sure. */
-export function guessedPlace(location: Location, locale: Locale, template: string): string | null {
+/** What to add for an address whose city, or even country, is often wrong. Null when the place is sure. */
+export function guessedPlace(location: Location, locale: Locale, words: { guess: string; guessCountry: string }): string | null {
+  if (location?.otherCountry) return fill(words.guessCountry, { country: countryName(location.otherCountry, locale)! });
   const place = localName(location, locale);
-  return place && location && !location.sure ? fill(template, { place, km: String(location.radius) }) : null;
+  return place && location && !location.sure ? fill(words.guess, { place, km: String(location.radius) }) : null;
 }
 
 /** "KDDI CORPORATION（AS2516）" / "KDDI CORPORATION (AS2516)" */

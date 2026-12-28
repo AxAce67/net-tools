@@ -13,7 +13,11 @@ export async function register() {
     const net = await import('node:net');
     net.setDefaultAutoSelectFamilyAttemptTimeout(Math.max(2_000, net.getDefaultAutoSelectFamilyAttemptTimeout()));
     const { startRefreshing } = await import('./lib/server/geoDatabases');
-    if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') startRefreshing();
+    const { startSelfChecks } = await import('./lib/server/selfCheck');
+    if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') {
+      startRefreshing();
+      startSelfChecks();
+    }
   }
 }
 

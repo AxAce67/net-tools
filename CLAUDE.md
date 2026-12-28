@@ -10,7 +10,8 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
 - `ipv4.net.aki.sh` (A only) and `ipv6.net.aki.sh` (AAAA only) are DNS-only
   and answer `/api/ip` on any path; the page calls them to test each family.
   On jp, IPv6 connections reach Traefik through Docker's proxy, so the IPv6 host
-  cannot see the visitor's address, only that IPv6 worked (`source: 'hidden'`).
+  cannot see the visitor's address, only that IPv6 worked (`source: 'hidden'`);
+  the browser then asks Cloudflare's `ipv6.icanhazip.com` (`src/lib/myIp.ts`).
 - `src/proxy.ts`: those two hosts, plain-text answers for command-line clients
   on `/`, and the `/ja` / `/en` redirect.
 
@@ -139,6 +140,9 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   any table with more than two wide columns.
 - Text is 13px at the smallest and anything to press at least 34px high (links
   inside a line of text aside).
+- `/api/selfcheck`: once a day (and 2 minutes after a start) the server runs the
+  lookups with known answers in `src/lib/selfCheckCases.ts`; 503 lists what still
+  fails after three tries. A new outside source needs a case there.
 - API errors must not be 502 or 504: Cloudflare replaces their body, and the page
   could not tell the visitor why it failed.
 - Look (the owner changed this from black and white in December 2026): close to

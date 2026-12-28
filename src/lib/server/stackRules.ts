@@ -346,7 +346,8 @@ export function serviceOfTxt(text: string): string | null {
   const known = PROOFS.find(([pattern]) => pattern.test(text.toLowerCase()))?.[1];
   if (known) return known;
   const named = /^([a-z0-9]+(?:-[a-z0-9]+)?)-(?:domain|site)-verification(?:-[a-z0-9]+)?=/i.exec(text)?.[1];
-  return named ? named.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') : null;
+  // Three letters ("Dtm") tell nobody anything.
+  return named && named.length > 3 ? named.split('-').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') : null;
 }
 
 /** The first host that a known company runs, and that company. */

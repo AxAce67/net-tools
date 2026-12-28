@@ -36,6 +36,8 @@ export type IpInfo = {
     radius: number;
     /** False when the city is only a guess: name the country, and the city as a possibility. */
     sure: boolean;
+    /** Set when the databases name different countries, so that even the country is a guess. */
+    otherCountry: { code: string; name: Record<string, string> } | null;
     /** IANA time zone of the place, when the database has it (GeoLite2 does). */
     timeZone: string | null;
   } | null;
@@ -54,13 +56,18 @@ function candidate(record: CityResponse | null | undefined): Candidate | null {
 export function locate(ip: string, hostname: string | null = null): Pick<IpInfo, 'location' | 'country'> {
   const records = [dbs.geolite?.get(ip), dbs.city?.get(ip)];
   const chosen = choosePlace(candidate(records[0]), candidate(records[1]), placeFromName(hostname) ?? cloudPlace(ip));
-  const code = chosen?.country ?? records.find((r) => r?.country)?.country?.iso_code;
-  const names = records.find((r) => r?.country?.iso_code === code)?.country?.names;
-  const name = (language: 'en' | 'ja') => names?.[language] ?? new Intl.DisplayNames([language], { type: 'region' }).of(code!) ?? code!;
-  const country = code ? { code, name: { en: name('en'), ja: name('ja') } } : null;
+  const nation = (code: string | null | undefined): IpInfo['country'] => {
+    if (!code) return null;
+    // The databases' Japanese names are formal and partly outdated (グルジア共和国, ネパール王国).
+    const ja = new Intl.DisplayNames(['ja'], { type: 'region', style: 'short' }).of(code) ?? code;
+    const en = records.find((r) => r?.country?.iso_code === code)?.country?.names?.en ?? new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+    return { code, name: { en, ja } };
+  };
+  const country = nation(chosen?.country ?? records.find((r) => r?.country)?.country?.iso_code);
   if (!chosen) return { location: null, country };
   const { city, cityJa, region, regionJa, lat, lon, radius, timeZone, sure } = chosen;
-  return { location: { city, cityJa, region, regionJa, lat, lon, radius, timeZone, sure }, country };
+  const otherCountry = nation(chosen.otherCountry);
+  return { location: { city, cityJa, region, regionJa, lat, lon, radius, timeZone, sure, otherCountry }, country };
 }
 
 const within = <T>(ms: number, promise: Promise<T>): Promise<T | null> => Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);

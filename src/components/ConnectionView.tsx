@@ -105,7 +105,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                     value: info ? (
                       <>
                         {placeName(info.location, info.country, locale) ?? common.unknown}
-                        <span className="block text-[13px] text-muted-foreground">{guessedPlace(info.location, locale, common.guess)}</span>
+                        <span className="block text-[13px] text-muted-foreground">{guessedPlace(info.location, locale, common)}</span>
                       </>
                     ) : common.loading,
                   },

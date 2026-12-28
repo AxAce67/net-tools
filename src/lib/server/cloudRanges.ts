@@ -64,6 +64,9 @@ export function cloudPlace(ip: string): Spot | null {
   return null;
 }
 
+/** The lists that could not be had since the server started. */
+export const cloudsMissing = () => (Object.keys(LISTS) as Cloud[]).filter((cloud) => !tables[cloud]);
+
 /** Fetch the lists; one that cannot be had now keeps its last version. */
 export async function refreshClouds() {
   await Promise.all(

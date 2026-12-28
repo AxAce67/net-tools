@@ -95,7 +95,7 @@ export const ipinfo: View<IpInfoData & { pings?: PingData['results'] }> = (data,
       return {
         title: only ? undefined : info.ip,
         lines: [
-          { label: x.place, value: anycast ? x.anycast : (placeName(info.location, info.country, locale) ?? t.common.unknown), hint: anycast ? null : guessedPlace(info.location, locale, t.common.guess) },
+          { label: x.place, value: anycast ? x.anycast : (placeName(info.location, info.country, locale) ?? t.common.unknown), hint: anycast ? null : guessedPlace(info.location, locale, t.common) },
           ...(only ? [] : [{ label: x.provider, value: providerName(info.asn, locale) ?? t.common.unknown }]),
           ...(info.kind ? [{ label: x.kind, value: x.kinds[info.kind] }] : []),
           { label: x.network, value: info.network ?? t.common.unknown },

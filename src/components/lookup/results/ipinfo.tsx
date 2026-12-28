@@ -57,7 +57,7 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
   const time = (zone: string) => new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
 
   const facts = (info: IpDetails) => {
-    const doubt = judged?.[info.ip] === 'doubtful' ? x.doubtful : guessedPlace(info.location, locale, common.guess);
+    const doubt = judged?.[info.ip] === 'doubtful' ? x.doubtful : guessedPlace(info.location, locale, common);
     return [
       {
         label: x.place,

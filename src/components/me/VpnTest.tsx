@@ -5,6 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { isDataCentre } from '@/lib/networkKind';
+import { sameTimeZone } from '@/lib/timeZones';
 import { Checks, Footnote, Hero, RunButton, type Check } from '../ui';
 import { useKept } from '../useKept';
 import { fetchTrace, usesWarp, type Trace } from './trace';
@@ -14,16 +15,6 @@ import { siteAddresses, webrtcAddresses } from './webrtc';
 // each shown on its own: the device's time zone against the IP's place, a
 // data-centre network, WebRTC showing another address, Cloudflare WARP.
 
-/** "+09:00" style offset of a time zone right now. */
-function offset(timeZone: string): string | null {
-  try {
-    const part = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'longOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName');
-    return part?.value.replace('GMT', '') || '+00:00';
-  } catch {
-    return null;
-  }
-}
-
 type Facts = { ip: MyIp | null; trace: Trace | null; site: string[]; rtc: Awaited<ReturnType<typeof webrtcAddresses>> };
 
 function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], locale: Locale): Check[] {
@@ -31,8 +22,8 @@ function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], 
 
   const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const place = ip?.location?.timeZone;
-  if (device && place) {
-    const same = offset(device) === offset(place);
+  const same = device && ip?.location ? sameTimeZone(device, ip.location, ip.country?.code) : null;
+  if (place && same !== null) {
     clues.push({ ok: same ? true : null, label: t.timeZone, value: fill(same ? t.tzSame : t.tzDiffer, { device, place }) });
   } else {
     clues.push({ label: t.timeZone, value: fill(t.tzUnknown, { device: device || '?' }) });
