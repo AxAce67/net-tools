@@ -22,7 +22,18 @@ export function dmarcStrength(policy: string | null): Strength {
   return policy === null ? 'missing' : policy === 'reject' || policy === 'quarantine' ? 'good' : 'weak';
 }
 
-/** A DKIM record with an empty p= says that the key was withdrawn. */
+/** An empty p= says that the key was withdrawn. Domains that answer every name alike send their DMARC record here, which has a p= too. */
 export function isDkimKey(record: string): boolean {
-  return /(^|;)\s*p=\s*[^;\s]/i.test(record);
+  const version = /(?:^|;)\s*v=\s*([^;\s]*)/i.exec(record)?.[1];
+  return (version === undefined || version.toUpperCase() === 'DKIM1') && /(^|;)\s*p=\s*[^;\s]/i.test(record);
+}
+
+/** "v=DKIM1; p=": this key is no longer valid. */
+export const isWithdrawnKey = (record: string) => /^\s*v=DKIM1\b/i.test(record) && !isDkimKey(record);
+
+/** `hidden`: there are keys, but under a name that only the mails themselves tell; `off`: every name answers that its key is withdrawn, as domains without mail do; `unknown`: it could not be seen whether there are any. */
+export type DkimState = 'found' | 'hidden' | 'off' | 'none' | 'unknown';
+
+export function dkimState(found: boolean, keysExist: boolean | null, withdrawn = false): DkimState {
+  return found ? 'found' : withdrawn ? 'off' : keysExist === null ? 'unknown' : keysExist ? 'hidden' : 'none';
 }

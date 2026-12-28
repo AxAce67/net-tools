@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dmarcPolicy, dmarcStrength, isDkimKey, spfStrength } from './mailPolicy.ts';
+import { dkimState, dmarcPolicy, dmarcStrength, isDkimKey, isWithdrawnKey, spfStrength } from './mailPolicy.ts';
 import { isDataCentre, networkKind } from './networkKind.ts';
 
 const spf = (all: string | null, lookups = 3, count = 1) => ({ all, lookups, count, limit: 10 });
@@ -29,6 +29,19 @@ test('a withdrawn DKIM key does not count', () => {
   assert.ok(isDkimKey('p=MIGf'));
   assert.ok(!isDkimKey('v=DKIM1; p='));
   assert.ok(!isDkimKey('v=DKIM1; p=; t=s'));
+});
+
+test('a DMARC record under a DKIM name is no key', () => {
+  assert.ok(!isDkimKey('v=DMARC1;p=reject;rua=mailto:a@example.org'));
+});
+
+test('DKIM: no more is said than was seen', () => {
+  assert.equal(dkimState(true, null), 'found');
+  assert.equal(dkimState(false, true), 'hidden');
+  assert.equal(dkimState(false, true, true), 'off');
+  assert.ok(isWithdrawnKey('v=DKIM1; p=') && !isWithdrawnKey('v=DKIM1; p=MIGf') && !isWithdrawnKey('v=DMARC1; p=reject'));
+  assert.equal(dkimState(false, false), 'none');
+  assert.equal(dkimState(false, null), 'unknown');
 });
 
 test('kinds of networks', () => {

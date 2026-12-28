@@ -31,6 +31,6 @@ export function providerName(asn: IpInfo['asn'] | undefined, locale: Locale): st
 
 /** "日本（Tokyo）" / "Japan (Tokyo)": where a measuring point is. Singapore and Hong Kong are country and city at once. */
 export function probePlace({ country, city }: { country: string; city: string }, locale: Locale): string {
-  const name = (language: string) => new Intl.DisplayNames([language], { type: 'region' }).of(country) ?? country;
+  const name = (language: string) => new Intl.DisplayNames([language], { type: 'region', style: 'short' }).of(country) ?? country;
   return withNote(locale, name(locale), name('en').startsWith(city) ? null : city);
 }

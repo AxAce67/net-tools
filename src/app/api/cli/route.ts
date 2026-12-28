@@ -5,6 +5,8 @@ import { parseCall, type Command } from '@/lib/cli/commands';
 import { print, type Page } from '@/lib/cli/print';
 import * as views from '@/lib/cli/views';
 import type { IpInfoData } from '@/lib/server/lookup';
+import { formatAddress } from '@/lib/ip';
+import { clientIp } from '@/lib/server/clientIp';
 import { pingFromAll } from '@/lib/server/measure';
 import { TOOLS } from '@/components/lookup/tools';
 import { GET as bgp } from '../bgp/route';
@@ -51,13 +53,15 @@ export async function GET(request: NextRequest) {
 
   const answer = (page: Page, status = 200) => {
     const about = command === 'world' && params.has('type') ? 'propagation' : (PAGES[command] ?? command);
-    const query = target && `?q=${encodeURIComponent(target)}`;
+    // With what the visitor chose, so the page shows this same answer.
+    const kept = ['type', 'family', 'selector'].flatMap((name) => (params.get(name) ? [[name, params.get(name)!]] : []));
+    const query = target && `?${new URLSearchParams([['q', target], ...kept])}`;
     const path = command === 'help' ? '/lookup' : command === 'port' ? '/me/port' : command === 'subnet' ? `/subnet${query}` : `/lookup/${about}${query}`;
     const name = command === 'help' ? '' : (t.lookup.tools as Record<string, { name: string }>)[about]?.name ?? (command === 'port' ? t.me.port.name : t.subnet.title);
     const text = print(page, { colour: !params.has('plain'), title: ['net.aki.sh', name, target].filter(Boolean).join(' › '), link: `https://net.aki.sh/${locale}${path}` });
     return new NextResponse(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   };
-  const failed = (error: string, status: number) => answer({ tone: 'bad', headline: t.lookup.errors[error] ?? t.me.port.errors[error] ?? t.lookup.errors.lookup_failed, blocks: [] }, status);
+  const failed = (error: string, status: number) => answer({ tone: error === 'smtp_unavailable' || error === 'world_busy' ? 'neutral' : 'bad', headline: t.lookup.errors[error] ?? t.me.port.errors[error] ?? t.lookup.errors.lookup_failed, blocks: [] }, status);
 
   if (command === 'help') return answer(views.help(context, TOOLS));
   if (!target) return answer({ tone: 'warn', headline: t.lookup.cli.missing, note: `curl net.aki.sh/${call.locale ? `${call.locale}/` : ''}${command}/${command === 'port' ? '443' : command === 'subnet' ? '10.0.0.0/22' : 'github.com'}`, blocks: [] }, 400);
@@ -74,13 +78,14 @@ export async function GET(request: NextRequest) {
   const response = await ROUTES[command](new NextRequest(url, { headers: request.headers }));
   const data = await response.json();
   if (!response.ok) return failed(data.error, response.status);
-  if (command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0]);
+  if (command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0], request);
   return answer((views[command] as (data: unknown, c: typeof context) => Page)(data, context));
 }
 
 /** Pings that tell whether an address is served from many places; without them the database's place stands. */
-async function answeredBy(info: IpInfoData['addresses'][number] | undefined) {
+async function answeredBy(info: IpInfoData['addresses'][number] | undefined, request: NextRequest) {
   if (!info?.location) return undefined;
   const late = new Promise<undefined>((resolve) => setTimeout(resolve, JUDGE_MS));
-  return Promise.race([pingFromAll(info.ip, null).then((data) => data.results, () => undefined), late]);
+  const visitor = clientIp(request.headers, request.headers.get('host') ?? '').address;
+  return Promise.race([pingFromAll(info.ip, null, info.ip !== (visitor && formatAddress(visitor))).then((data) => data.results, () => undefined), late]);
 }

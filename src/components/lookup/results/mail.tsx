@@ -15,10 +15,10 @@ const TONES: Record<Strength, Tone> = { good: 'good', weak: 'warn', broken: 'bad
 
 function mailTones(data: MailData): Record<'mx' | 'spf' | 'dkim' | 'dmarc', Tone> {
   return {
-    mx: data.mx.records.length || data.mx.nullMx ? 'good' : 'warn',
+    // No MX is normal for a domain without mail.
+    mx: data.mx.records.length || data.mx.nullMx ? 'good' : 'neutral',
     spf: TONES[spfStrength(data.spf)],
-    // Not finding a key proves nothing: only the common selector names were tried.
-    dkim: data.dkim.found.length ? 'good' : 'neutral',
+    dkim: data.dkim.state === 'found' ? 'good' : data.dkim.state === 'none' && data.mx.records.length ? 'warn' : 'neutral',
     dmarc: TONES[dmarcStrength(data.dmarc?.policy ?? null)],
   };
 }
@@ -64,7 +64,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
             value: data.mx.nullMx ? m.nullMx : data.mx.records.length ? <span className="font-mono text-sm">{data.mx.records[0].host}{data.mx.records.length > 1 ? ` ${fill(m.short.more, { count: data.mx.records.length - 1 })}` : ''}</span> : m.noMx,
           },
           { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : tones.spf === 'bad' ? m.short.broken : m.short.weak, hint: data.spf ? undefined : t.check.advice.spf },
-          { ok: okOf(tones.dkim), label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.short.notFound },
+          { ok: okOf(tones.dkim), label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.dkimStates[data.dkim.state], hint: data.dkim.state === 'none' ? t.check.advice.dkim : data.dkim.state === 'found' || data.dkim.state === 'off' ? undefined : m.dkimHint },
           { ok: okOf(tones.dmarc), label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[policy ?? ''] ?? policy ?? '—'), hint: tones.dmarc === 'good' ? undefined : t.check.advice.dmarc },
           ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
         ]}
@@ -140,7 +140,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
             stack
           />
         ) : (
-          <Row label={m.dkimFound}>{fill(m.dkimNone, { count: data.dkim.checked })}</Row>
+          <Row label={m.dkimFound}>{data.dkim.state === 'none' || data.dkim.state === 'off' ? m.dkimStates[data.dkim.state] : fill(m.dkimNone, { count: data.dkim.checked })}</Row>
         )}
         <SelectorForm label={m.selector} />
       </More>

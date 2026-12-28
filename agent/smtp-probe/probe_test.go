@@ -159,13 +159,17 @@ func TestOnlyPublicAddresses(t *testing.T) {
 }
 
 func TestRequests(t *testing.T) {
-	h := handler(0)
+	up := true
+	tests := 0
+	mail := &health{test: func() bool { tests++; return up }}
+	h := handler(0, mail)
 	for path, want := range map[string]int{
 		"/check?address=127.0.0.1&host=mx.test":        400,
 		"/check?address=142.250.1.26&host=a%0d%0aRCPT": 400,
 		"/check?address=nonsense&host=mx.test":         400,
 		"/check?address=142.250.1.26&host=mx.test":     429, // the hour's allowance (0 here) is used up
-		"/other": 404,
+		"/health": 200,
+		"/other":  404,
 	} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
@@ -173,8 +177,16 @@ func TestRequests(t *testing.T) {
 			t.Errorf("%s: %d, want %d", path, w.Code, want)
 		}
 	}
-	b := &budget{limit: 2}
 	now := time.Now()
+	up = false
+	if !mail.check(now) || mail.check(now.Add(6*time.Minute)) || mail.check(now.Add(6*time.Minute+30*time.Second)) || tests != 2 {
+		t.Error("health: yes for five minutes, no for one", tests)
+	}
+	up = true
+	if !mail.check(now.Add(8 * time.Minute)) {
+		t.Error("health must recover")
+	}
+	b := &budget{limit: 2}
 	if !b.take(now) || !b.take(now) || b.take(now) || !b.take(now.Add(time.Hour)) {
 		t.Error("budget")
 	}

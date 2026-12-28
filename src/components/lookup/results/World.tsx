@@ -30,7 +30,7 @@ export default function World({ kind, host, extra, t, locale }: { kind: 'ping' |
         <Button type="button" variant="outline" onClick={run} className="h-11 rounded-full bg-card px-6 shadow-none">
           {w.run}
         </Button>
-        {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
+        {state.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} ours={state.error === 'world_busy'} />}
       </div>
     );
   }

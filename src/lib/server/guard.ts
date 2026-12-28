@@ -2,6 +2,7 @@ import { domainToASCII } from 'node:url';
 import { NextResponse, type NextRequest } from 'next/server';
 import { formatAddress, parseAddress, type Address } from '@/lib/ip';
 import { clientIp } from './clientIp';
+import { nameState } from './dns';
 import { isBlocked } from './safeNet';
 
 // Shared plumbing for the lookup APIs: what the visitor typed, a per-visitor
@@ -106,14 +107,19 @@ function reasonOf(error: unknown): string | null {
 
 /**
  * Answer with what `load` returns (or the response it made itself); its errors become `failure`, or a more exact reason.
+ * `domain` is the name that was connected to, if any.
  * Never 502 or 504: Cloudflare puts its own page in place of those, and the reason would be lost.
  */
-export async function respond(load: () => Promise<unknown>, failure = 'lookup_failed'): Promise<NextResponse> {
+export async function respond(load: () => Promise<unknown>, failure = 'lookup_failed', domain?: string): Promise<NextResponse> {
   try {
     const data = await load();
     return data instanceof NextResponse ? data : ok(data);
   } catch (error) {
-    return isBlocked(error) ? fail('blocked_address') : fail(reasonOf(error) ?? failure, 422);
+    if (isBlocked(error)) return fail('blocked_address');
+    const reason = reasonOf(error);
+    // Connecting fails alike for a name that does not exist and for one that only has no address (toyota.co.jp has just www).
+    if (reason === 'unknown_name' && domain && (await nameState(domain).catch(() => null)) === 'ok') return fail('no_address', 422);
+    return fail(reason ?? failure, 422);
   }
 }
 
@@ -124,7 +130,7 @@ export function lookupRoute<K extends Query['kind']>(allowed: K[], load: (query:
     const query = parseQuery(request.nextUrl.searchParams.get('q'));
     if (!query) return fail('invalid');
     if (!(allowed as string[]).includes(query.kind)) return fail('unsupported');
-    return respond(() => load(query as Extract<Query, { kind: K }>, request), failure);
+    return respond(() => load(query as Extract<Query, { kind: K }>, request), failure, query.kind === 'domain' ? query.domain : undefined);
   };
 }
 

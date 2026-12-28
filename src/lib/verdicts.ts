@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/locales.ts';
 import { fill } from '../i18n/text.ts';
 import type { DnsData } from './server/dnsCheck.ts';
 import type { CheckData } from './server/siteCheck.ts';
+import type { SmtpData } from './server/smtp.ts';
 
 // How answers are judged and worded, for the pages and the command line alike.
 
@@ -60,3 +61,13 @@ const ENGLISH_NAMES: Record<string, string> = {
   'バリュードメイン': 'Value Domain',
 };
 export const companyName = (name: string, locale: Locale) => (locale === 'en' ? (ENGLISH_NAMES[name] ?? name) : name);
+
+/** Is mail encrypted on its way to these servers? Says so only as far as it was seen. */
+export function smtpVerdict(servers: SmtpData['servers'], s: Dictionary['lookup']['smtp']): { tone: Tone; headline: string } {
+  const known = servers.filter((server) => server.state !== 'unknown');
+  const good = known.filter((server) => server.state === 'encrypted');
+  if (!known.length) return { tone: 'neutral', headline: s.nobody };
+  if (good.length < known.length) return { tone: 'warn', headline: fill(s.someGood, { n: good.length, total: known.length }) };
+  if (good.some((server) => !server.certificate?.trusted)) return { tone: 'neutral', headline: s.goodButCertificate };
+  return known.length < servers.length ? { tone: 'neutral', headline: fill(s.knownGood, { n: good.length, total: servers.length }) } : { tone: 'good', headline: s.allGood };
+}

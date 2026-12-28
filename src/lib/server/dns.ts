@@ -1,3 +1,4 @@
+import { exists } from '@/lib/dnsProof';
 import { withTimeout } from './guard';
 import { queryTcp } from './dnsTcp';
 import { resolvePublic } from './safeNet';
@@ -20,7 +21,7 @@ export const RECORD_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'CA
 const TYPE_NUMBERS: Record<number, string> = { 1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 33: 'SRV', 35: 'NAPTR', 43: 'DS', 44: 'SSHFP', 48: 'DNSKEY', 52: 'TLSA', 64: 'SVCB', 65: 'HTTPS', 257: 'CAA' };
 
 type Answer = { name: string; type: string; ttl: number; data: string };
-type DohResult = { status: number; ad: boolean; answers: Answer[] };
+type DohResult = { status: number; ad: boolean; answers: Answer[]; /** Types in the NSEC record of exactly this name (signed zones). */ nsec: string[] | null };
 
 const RCODES: Record<number, string> = { 0: 'NOERROR', 1: 'FORMERR', 2: 'SERVFAIL', 3: 'NXDOMAIN', 4: 'NOTIMP', 5: 'REFUSED' };
 export function rcodeName(status: number): string {
@@ -34,10 +35,12 @@ export async function doh(name: string, type: string, resolver: ResolverName = '
   const url = `${RESOLVERS[resolver]}?name=${encodeURIComponent(name)}&type=${type}&do=1${unchecked ? '&cd=1' : ''}`;
   const response = await fetch(url, { headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
   if (!response.ok) throw new Error(`doh_${response.status}`);
-  const body = (await response.json()) as { Status: number; AD?: boolean; Answer?: { name: string; type: number; TTL: number; data: string }[] };
+  const body = (await response.json()) as { Status: number; AD?: boolean } & Partial<Record<'Answer' | 'Authority', { name: string; type: number; TTL: number; data: string }[]>>;
+  const nsec = body.Authority?.find((a) => a.type === 47 && withoutDot(a.name).toLowerCase() === name.toLowerCase());
   return {
     status: body.Status,
     ad: Boolean(body.AD),
+    nsec: nsec ? nsec.data.split(/\s+/).slice(1) : null,
     answers: (body.Answer ?? []).map((a) => ({ name: withoutDot(a.name), type: TYPE_NUMBERS[a.type] ?? String(a.type), ttl: a.TTL, data: a.data })),
   };
 }
@@ -63,6 +66,13 @@ export async function nameState(name: string): Promise<NameState> {
   if (status === 3) return 'missing';
   // Resolvers refuse answers whose signature is wrong; asked not to check, they give them.
   return (await doh(name, 'A', 'cloudflare', true)).status === 0 ? 'dnssec_broken' : 'dns_failed';
+}
+
+/** Is there anything at or below `name`? Null when the domain's servers do not let that be seen (see dnsProof.ts). */
+export async function nameExists(name: string): Promise<boolean | null> {
+  const beside = `_${crypto.randomUUID().slice(0, 8)}${name.slice(name.indexOf('.'))}`;
+  const [reply, random] = await Promise.all([doh(name, 'TXT'), doh(beside, 'TXT').catch(() => null)]);
+  return exists(reply, random);
 }
 
 /** For tools that have nothing to say about a name that does not work. */

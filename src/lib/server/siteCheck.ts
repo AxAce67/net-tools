@@ -103,7 +103,7 @@ export async function checkDomain(domain: string) {
         { id: 'mtaSts', verdict: mail.mtaSts.enforced ? 'pass' : 'warn' },
         { id: 'tlsRpt', verdict: mail.tlsRpt ? 'pass' : 'warn' },
         { id: 'mxIpv6', verdict: (await anyIpv6(mail.mx.records.slice(0, 4).map((r) => r.host))) ? 'pass' : 'warn' },
-        { id: 'dkim', verdict: mail.dkim.found.length ? 'pass' : 'info', value: mail.dkim.found.length ? mail.dkim.found.map((d) => d.selector).join(', ') : null },
+        { id: mail.dkim.state === 'hidden' ? 'dkimHidden' : 'dkim', verdict: mail.dkim.state === 'found' ? 'pass' : mail.dkim.state === 'none' ? 'warn' : 'info', value: mail.dkim.found.length ? mail.dkim.found.map((d) => d.selector).join(', ') : null },
       );
     }
   }

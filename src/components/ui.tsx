@@ -272,7 +272,10 @@ export function Checks({ items }: { items: Check[] }) {
             // Beside its label on a phone, under it on a wide screen with two facts per line.
             <div key={i} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-1.5 sm:block">
               <dt className="text-sm text-muted-foreground max-sm:pt-px">{item.label}</dt>
-              <dd className="min-w-0 break-words text-[15px]">{item.value}</dd>
+              <dd className="min-w-0 break-words text-[15px]">
+                {item.value}
+                {item.hint && <div className="mt-0.5 text-sm text-muted-foreground">{item.hint}</div>}
+              </dd>
             </div>
           ))}
         </dl>
@@ -337,10 +340,12 @@ export function Loading({ label }: { label: string }) {
   );
 }
 
-export function ErrorBox({ message }: { message: string }) {
+/** `ours`: the test cannot run right now for a reason on our side, so nothing here may look like a fault of what was checked. */
+export function ErrorBox({ message, ours = false }: { message: string; ours?: boolean }) {
+  const Icon = ours ? Info : CircleX;
   return (
-    <p className="flex gap-3 rounded-3xl bg-bad-soft px-5 py-4 text-sm font-medium text-bad">
-      <CircleX aria-hidden className="size-5 shrink-0" />
+    <p className={`flex gap-3 rounded-3xl px-5 py-4 text-sm font-medium ${ours ? 'bg-card text-foreground' : 'bg-bad-soft text-bad'}`}>
+      <Icon aria-hidden className={`size-5 shrink-0 ${ours ? 'text-muted-foreground' : ''}`} />
       {message}
     </p>
   );

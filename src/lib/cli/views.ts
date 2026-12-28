@@ -23,7 +23,7 @@ import type { SubdomainsData } from '../server/subdomains.ts';
 import type { SslData } from '../server/tls.ts';
 import type { WorldDns, WorldPing } from '../server/world.ts';
 import { subnetOf } from '../subnet.ts';
-import { checkLists, checkMark, checkText, companyName, dnsConsistent, expiryTone, gradeOf, rpkiTone, scoreTone, type CheckItem, type Ok } from '../verdicts.ts';
+import { checkLists, checkMark, checkText, companyName, dnsConsistent, expiryTone, gradeOf, rpkiTone, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
 import type { Block, Line, Page } from './print.ts';
 
 // Each tool's answer for a terminal: the same verdict and words as its view in
@@ -124,7 +124,7 @@ export const ping: View<PingData> = (data, { t }) => {
             ok: r.error ? 'info' : r.received === r.sent ? true : r.received ? null : false,
             label: t.common.regions[r.region],
             value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : avg === null ? m.noReply : ms(avg),
-            hint: avg === null ? r.address : [r.address, `${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].filter(Boolean).join(' / '),
+            hint: avg === null ? r.address : [r.via && fill(m.standIn, { network: r.via }), r.address, `${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].filter(Boolean).join(' / '),
           };
         }),
       },
@@ -132,12 +132,12 @@ export const ping: View<PingData> = (data, { t }) => {
   };
 };
 
-export const route: View<RouteData> = (data, { t }) => {
+export const route: View<RouteData> = (data, { t, locale }) => {
   const m = t.lookup.measure;
   return {
     headline: data.host,
     blocks: data.results.map((r) => ({
-      title: `${m.routeFrom} ${t.common.regions[r.region]}`,
+      title: withNote(locale, `${m.routeFrom} ${t.common.regions[r.region]}`, r.via && fill(m.standIn, { network: r.via })),
       ...(r.error || !r.hubs ? { lines: [{ value: t.lookup.errors[r.error ?? ''] ?? m.failed }] } : { rows: [['#', m.hopHost, m.loss, 'ms'], ...r.hubs.map((h) => [`${h.hop}`, h.host ?? '???', `${Math.round(h.loss)}%`, h.loss === 100 ? '—' : h.avg.toFixed(1)])] }),
     })),
   };
@@ -151,7 +151,7 @@ export const propagation: View<PropagationData> = (data, { t }) => {
     tone: answered.length && same ? 'good' : 'warn',
     headline: !answered.length ? m.failed : same ? m.same : m.differs,
     note: !answered.length ? null : same ? m.sameNote : m.differsNote,
-    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : m.none })) }],
+    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : m.none, hint: r.via && fill(m.standIn, { network: r.via }) })) }],
   };
 };
 
@@ -350,9 +350,9 @@ export const mail: View<MailData> = (data, { t, locale }) => {
     blocks: [
       {
         lines: [
-          { ok: data.mx.records.length || data.mx.nullMx ? true : null, label: m.short.mx, value: data.mx.nullMx ? m.nullMx : data.mx.records.length ? data.mx.records.map((r) => `${r.priority} ${r.host}`) : m.noMx },
+          { ok: data.mx.records.length || data.mx.nullMx ? true : 'info', label: m.short.mx, value: data.mx.nullMx ? m.nullMx : data.mx.records.length ? data.mx.records.map((r) => `${r.priority} ${r.host}`) : m.noMx },
           { ok: spf, label: m.short.spf, value: !data.spf ? m.short.missing : spf === true ? m.short.present : spf === false ? m.short.broken : m.short.weak, hint: data.spf ? data.spf.record : t.lookup.check.advice.spf },
-          { ok: data.dkim.found.length ? true : 'info', label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.short.notFound },
+          { ok: data.dkim.state === 'found' ? true : data.dkim.state === 'none' && data.mx.records.length ? null : 'info', label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.dkimStates[data.dkim.state], hint: data.dkim.state === 'none' ? t.lookup.check.advice.dkim : data.dkim.state === 'found' || data.dkim.state === 'off' ? null : `?selector=…  ${t.lookup.cli.selector}` },
           { ok: dmarc, label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[data.dmarc.policy] ?? data.dmarc.policy), hint: data.dmarc?.record ?? t.lookup.check.advice.dmarc },
           ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
           { label: m.mtaSts, value: data.mtaSts.record ? (data.mtaSts.enforced ? data.mtaSts.record : m.mtaStsOff) : m.notSet },
@@ -366,12 +366,9 @@ export const mail: View<MailData> = (data, { t, locale }) => {
 
 export const smtp: View<SmtpData & { enforced?: boolean }> = ({ servers, total }, { t, locale }) => {
   const s = t.lookup.smtp;
-  const known = servers.filter((server) => server.state !== 'unknown');
-  const good = known.filter((server) => server.state === 'encrypted').length;
   const words = { unknown: ['info', s.unknown, s.unknownHint], plain: [null, s.plain, s.plainHint], broken_tls: [false, s.broken, s.brokenHint] } as const;
   return {
-    tone: !known.length ? 'neutral' : good === known.length ? 'good' : 'warn',
-    headline: !known.length ? s.nobody : good === known.length ? s.allGood : fill(s.someGood, { n: good, total: known.length }),
+    ...smtpVerdict(servers, s),
     blocks: [
       {
         lines: servers.map((server): Line => {

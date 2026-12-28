@@ -1,12 +1,17 @@
-import { dmarcPolicy, isDkimKey } from '@/lib/mailPolicy';
-import { doh, mustWork, mxOf, only, txtValue } from './dns';
+import { dkimState, dmarcPolicy, isDkimKey, isWithdrawnKey } from '@/lib/mailPolicy';
+import { doh, mustWork, mxOf, nameExists, only, txtValue } from './dns';
 import { discard, readLimited, safeFetch } from './safeNet';
 import { MAIL_PROVIDERS, SPF_SERVICES } from './stackRules';
 
 // Email-related DNS of a domain: where mail goes (MX) and the records that
 // tell other servers how to trust it (SPF, DKIM, DMARC, MTA-STS, TLS-RPT, BIMI).
 
-const DKIM_SELECTORS = ['default', 'google', 'selector1', 'selector2', 'k1', 'k2', 'mail', 'dkim', 's1', 's2', 'smtp', 'mx', 'resend', 'sendgrid', 'mandrill', 'amazonses', 'protonmail', 'fm1', 'zoho'];
+// Names that the large mail services and common server software give their keys.
+const DKIM_SELECTORS = [
+  'default', 'google', 'selector1', 'selector2', 'k1', 'k2', 'k3', 'mail', 'dkim', 'dkim1', 's1', 's2', 'key1', 'key2', 'smtp', 'mx', 'email', 'x',
+  'resend', 'sendgrid', 'mandrill', 'mailjet', 'mg', 'krs', 'pic', 'pm', 'amazonses', 'protonmail', 'protonmail2', 'protonmail3', 'fm1', 'fm2', 'fm3', 'sig1',
+  'zoho', 'zmail', 'zohomail', 'zendesk1', 'zendesk2', 'mxvault', 'brevo1', 'brevo2', 'cf2024-1', '20230601', 'mta', 'dk', 's1024', 's2048',
+];
 const SPF_LOOKUP_LIMIT = 10;
 
 const POLICY_LIMIT = 2000; // of an mta-sts.txt; real ones are a few lines
@@ -104,10 +109,15 @@ export async function checkMail(domain: string, extraSelector: string | null) {
     : null;
 
   const selectors = [...new Set([...(extraSelector ? [extraSelector] : []), ...DKIM_SELECTORS])];
-  const dkim = (
+  // Proof that nothing is at or below `_domainkey` leaves nothing to guess.
+  const keysExist = await nameExists(`_domainkey.${domain}`).catch(() => null);
+  const under = (selector: string) => txt(`${selector}._domainkey.${domain}`).catch(() => []);
+  // What a name nobody uses gets as an answer is no finding under any other name.
+  const forAnyName = keysExist === false ? [] : await under(`x${crypto.randomUUID().slice(0, 8)}`);
+  const dkim = keysExist === false ? [] : (
     await Promise.all(
       selectors.map(async (selector) => {
-        const record = (await txt(`${selector}._domainkey.${domain}`).catch(() => [])).find(isDkimKey);
+        const record = (await under(selector)).find((text) => isDkimKey(text) && !forAnyName.includes(text));
         return record ? { selector, record } : null;
       }),
     )
@@ -129,7 +139,7 @@ export async function checkMail(domain: string, extraSelector: string | null) {
     mx: { records: nullMx ? [] : mxRecords, nullMx },
     spf,
     dmarc,
-    dkim: { found: dkim, checked: selectors.length },
+    dkim: { found: dkim, checked: selectors.length, state: dkimState(dkim.length > 0, keysExist, forAnyName.some(isWithdrawnKey)) },
     // Only "enforce" makes senders insist on encryption; without the policy file the record does nothing.
     mtaSts: { record: mtaSts.find((t) => /^v=STSv1/i.test(t)) ?? null, policy: mtaStsPolicy, enforced: /^mode:\s*enforce\s*$/im.test(mtaStsPolicy ?? '') },
     tlsRpt: tlsRpt.find((t) => /^v=TLSRPTv1/i.test(t)) ?? null,

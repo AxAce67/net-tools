@@ -6,6 +6,7 @@
 // machine lets only jp through (LISTEN is therefore never a public address).
 //
 //	GET /check?address=192.0.2.1&host=mx.example.org&wait=20
+//	GET /health   200 while mail servers can be reached from here, else 503
 //
 // It can greet, ask for encryption and leave. There is no code here that names a
 // sender or a recipient, so it cannot be used to send mail, and only port 25 of
@@ -13,9 +14,11 @@
 package main
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"log"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -53,10 +56,60 @@ func (b *budget) take(now time.Time) bool {
 	return true
 }
 
-func handler(limit int) http.Handler {
+// Large mail servers that always answer at once: if none does, port 25 is closed on our side.
+var knownGood = []string{"gmail-smtp-in.l.google.com", "mx1.mail.yahoo.co.jp"}
+
+// health remembers whether mail servers can be reached: five minutes for yes, one for no.
+type health struct {
+	mu    sync.Mutex
+	ok    bool
+	until time.Time
+	test  func() bool
+}
+
+func (h *health) check(now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if now.Before(h.until) {
+		return h.ok
+	}
+	h.ok = h.test()
+	h.until = now.Add(time.Minute)
+	if h.ok {
+		h.until = now.Add(5 * time.Minute)
+	}
+	return h.ok
+}
+
+func reachesMail() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	found := make(chan bool, len(knownGood))
+	for _, host := range knownGood {
+		go func() {
+			addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
+			found <- err == nil && len(addresses) > 0 && probe(ctx, netip.AddrPortFrom(addresses[0].Unmap(), 25).String(), host, 5*time.Second, nil).State != "unknown"
+		}()
+	}
+	for range knownGood {
+		if <-found {
+			return true
+		}
+	}
+	return false
+}
+
+func handler(limit int, mail *health) http.Handler {
 	hour := &budget{limit: limit}
 	slots := make(chan struct{}, atOnce)
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		if mail.check(time.Now()) {
+			answer(w, http.StatusOK, map[string]bool{"ok": true})
+		} else {
+			answer(w, http.StatusServiceUnavailable, map[string]bool{"ok": false})
+		}
+	})
 	mux.HandleFunc("GET /check", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		address, err := netip.ParseAddr(q.Get("address"))
@@ -100,7 +153,7 @@ func main() {
 	if roots, err := x509.SystemCertPool(); err != nil || roots.Equal(x509.NewCertPool()) {
 		log.Fatal("no certificate authorities found (SSL_CERT_FILE)")
 	}
-	server := &http.Server{Addr: listen, Handler: handler(hourlyLimit), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: longestWait + 10*time.Second}
+	server := &http.Server{Addr: listen, Handler: handler(hourlyLimit, &health{test: reachesMail}), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: longestWait + 10*time.Second}
 	log.Printf("listening on %s", listen)
 	log.Fatal(server.ListenAndServe())
 }

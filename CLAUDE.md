@@ -41,7 +41,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   a tool early for names that do not exist or have broken DNSSEC, TLS versions are
   `null` when the server stayed silent, and each blocklist must list its own test
   entry before "not listed" is believed (`works()` in `dnsbl.ts`).
-- `world.ts` measures ping and DNS from about 20 countries through Globalping
+- `world.ts` (over `globalping.ts`) measures ping and DNS from about 20 countries through Globalping
   (public, no account: 250 tests an hour for this server, one per country), so it
   runs only on a button press, is cached and has its own limit per visitor.
 - `smtp.ts` checks a domain's mail servers up to STARTTLS. Oracle closes outgoing
@@ -50,7 +50,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   sender or recipient, opens only port 25 of public IPv4 addresses, and has an
   hourly limit; never move it to jp-server-2, whose address sends our own mail.
   A mail server that does not answer is "could not check", not "down". A probe
-  counts as working only if it reaches a known mail server (`works()`); with none
+  counts as working only if it reaches a known mail server (its `/health`); with none
   left the tool says it is unavailable (`smtp_unavailable`).
 - `src/lib/recordMaker.ts` writes SPF and DMARC records from what is published
   now. An `include:` belongs in `SENDERS` only if the name really has an SPF
@@ -64,6 +64,12 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   `commands.ts` says which paths are commands). A new tool needs a view there and
   an entry in `ROUTES`. `curl net.aki.sh` alone must stay the bare address.
   Verdicts and words shared with the pages are in `src/lib/verdicts.ts`.
+- "No such name" from DNS does not prove that nothing is below that name:
+  twitter.com's servers say it of `_domainkey` although keys exist. Only a signed
+  NXNAME does (`src/lib/dnsProof.ts`), so DKIM is `none` only then.
+- Our three measuring servers may be down: `askAll()` asks `/health` first and then
+  lets a Globalping probe in the same city stand in (`via` in the answer, shown to
+  the visitor), at most 90 an hour and never for the visitor's own address.
 - What two tools judge is judged in one place: SPF, DMARC and DKIM in
   `src/lib/mailPolicy.ts`, the kind of network in `src/lib/networkKind.ts`.
   Certificate revocation reads the authority's CRL (`src/lib/der.ts`).

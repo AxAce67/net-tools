@@ -14,9 +14,6 @@ const SERVERS_MAX = 4;
 const PROBES = process.env.SMTP_PROBES?.split(',') ?? ['http://100.76.90.6:8091', 'http://100.119.203.92:8091'];
 // Some servers let strangers wait for the greeting, to put off spam programs.
 const ANSWER_S = 20;
-// Large mail servers that always answer at once. If neither does, the fault is on our side.
-const KNOWN_GOOD = ['gmail-smtp-in.l.google.com', 'mx1.mail.yahoo.co.jp'];
-const KNOWN_GOOD_S = 5;
 
 type Talk = {
   /** `unknown`: it did not answer us, which does not prove that it is down. */
@@ -33,31 +30,15 @@ const NO_ANSWER: Talk = { state: 'unknown', protocol: null, certificate: null };
 const ipv4Of = (host: string) => resolvePublic(host).then((all) => all.find((a) => a.family === 4)?.address ?? null, () => null);
 
 /** One probe's answer about one server; throws when the probe itself does not answer or has done enough for this hour. */
-async function ask(probe: string, host: string, address: string, seconds: number): Promise<Talk> {
-  const response = await fetch(`${probe}/check?${new URLSearchParams({ host, address, wait: String(seconds) })}`, { signal: AbortSignal.timeout((seconds + 3) * 1000), cache: 'no-store' });
+async function ask(probe: string, host: string, address: string): Promise<Talk> {
+  const response = await fetch(`${probe}/check?${new URLSearchParams({ host, address, wait: String(ANSWER_S) })}`, { signal: AbortSignal.timeout((ANSWER_S + 3) * 1000), cache: 'no-store' });
   if (!response.ok) throw new Error('probe_failed');
   return response.json();
 }
 
-/** Is the probe running, and can it still reach mail servers? Otherwise every domain would look unreachable. */
-async function works(probe: string): Promise<boolean> {
-  const test = async (host: string) => {
-    const address = await ipv4Of(host);
-    if (!address || (await ask(probe, host, address, KNOWN_GOOD_S)).state === 'unknown') throw new Error('no_answer');
-    return true;
-  };
-  return Promise.any(KNOWN_GOOD.map(test)).catch(() => false);
-}
-
-/** A probe that works is believed for five minutes; one that does not is tried again after one. */
+/** Is the probe running, and can it still reach mail servers (it tries some that always answer)? Otherwise every domain would look unreachable. */
 const usable = (probe: string) =>
-  cached(`smtp-probe:${probe}`, 60_000, () =>
-    cached(`smtp-probe-ok:${probe}`, 5 * 60_000, async () => {
-      // Failures are not cached here, only for the minute above.
-      if (!(await works(probe))) throw new Error('down');
-      return true;
-    }).catch(() => false),
-  );
+  cached(`smtp-probe:${probe}`, 60_000, () => fetch(`${probe}/health`, { signal: AbortSignal.timeout(8_000), cache: 'no-store' }).then((response) => response.ok, () => false));
 
 async function talk(host: string): Promise<Talk> {
   const address = await ipv4Of(host);
@@ -65,7 +46,7 @@ async function talk(host: string): Promise<Talk> {
   for (const probe of PROBES) {
     if (!(await usable(probe))) continue;
     try {
-      return await ask(probe, host, address, ANSWER_S);
+      return await ask(probe, host, address);
     } catch {
       // The other one may still answer.
     }
