@@ -897,6 +897,11 @@ export const en: Dictionary = {
   },
   footer: {
     geo: 'Location and provider data: ',
-    by: 'Run by ',
+    lead: 'Tools for checking your connection and looking up domains and IPs. Free, and no account needed.',
+    terminal: 'Also from a terminal:',
+    use: 'Use',
+    about: 'About this site',
+    code: 'Source code (GitHub)',
+    by: 'Run by aki.sh',
   },
 };

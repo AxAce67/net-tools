@@ -67,7 +67,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
 
 export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
   return (
-    <>
+    <div className="flex min-h-dvh flex-col">
       {/* Stays in reach while scrolling, except where it needs two rows. */}
       <header className="z-30 border-b border-border bg-background min-[390px]:sticky min-[390px]:top-0">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-4 py-2 sm:gap-x-8 sm:px-8">
@@ -84,11 +84,9 @@ export default function AppShell({ locale, nav, footer, children }: { locale: Lo
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-4 sm:px-8">
-        <main className="pt-5 pb-14 sm:pt-8 sm:pb-20">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-14 sm:px-8 sm:pt-8 sm:pb-20">{children}</main>
 
-        <footer className="border-t border-border px-1 py-6 text-xs text-muted-foreground">{footer}</footer>
-      </div>
-    </>
+      {footer}
+    </div>
   );
 }

@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import Script from 'next/script';
 import { LOCALES } from '@/i18n/locales';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageLocale } from '@/i18n/pageLocale';
 import AppShell from '@/components/AppShell';
+import Footer from '@/components/Footer';
 import { THEME_SCRIPT } from '@/components/themeScript';
 import '../globals.css';
 
@@ -39,27 +39,7 @@ export default async function LocaleLayout({ children, params }: Props) {
         <AppShell
           locale={locale}
           nav={t.nav}
-          footer={
-            <>
-              <p>
-                {t.footer.geo}
-                <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> (CC BY 4.0)
-                {' · '}
-                This product includes GeoLite Data created by MaxMind, available from{' '}
-                <a href="https://www.maxmind.com" rel="noopener">
-                  maxmind.com
-                </a>
-              </p>
-              <p className="mt-1">
-                {t.footer.by}
-                <a href="https://aki.sh">aki.sh</a>
-                {' · '}
-                <Link href={`/${locale}/dns`}>{t.dns.link}</Link>
-                {' · '}
-                <Link href={`/${locale}/privacy`}>{t.privacy.link}</Link>
-              </p>
-            </>
-          }
+          footer={<Footer t={t} locale={locale} />}
         >
           {children}
         </AppShell>
