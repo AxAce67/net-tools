@@ -20,7 +20,8 @@ export const RULES: Rule[] = [
   { name: 'Bunny CDN', category: 'cdn', header: (h) => headerMatch('server', /bunnycdn/i)(h) ?? has('cdn-requestid')(h) },
   { name: 'Vercel', category: 'hosting', header: (h) => has('x-vercel-id')(h) ?? headerMatch('server', /^vercel/i)(h) },
   { name: 'Netlify', category: 'hosting', header: (h) => has('x-nf-request-id')(h) ?? headerMatch('server', /netlify/i)(h) },
-  { name: 'GitHub Pages', category: 'hosting', header: (h) => headerMatch('server', /^github\.com$/i)(h) },
+  // Pages writes "GitHub.com"; github.com itself writes "github.com".
+  { name: 'GitHub Pages', category: 'hosting', header: (h) => headerMatch('server', /^GitHub\.com$/)(h) },
   { name: 'Cloudflare Pages', category: 'hosting', header: (h) => (h.has('cf-ray') && /pages\.dev/.test(h.get('access-control-allow-origin') ?? '') ? 'cf-ray + pages' : null) },
   { name: 'Firebase Hosting', category: 'hosting', header: (h) => headerMatch('x-served-by', /firebase/i)(h) },
   { name: 'Google', category: 'hosting', header: (h) => headerMatch('server', /^(gws|gfe|esf|Google Frontend)/i)(h) },
@@ -38,7 +39,8 @@ export const RULES: Rule[] = [
   { name: 'Caddy', category: 'server', header: headerMatch('server', /caddy/i) },
   { name: 'Microsoft IIS', category: 'server', header: headerMatch('server', /iis/i) },
   { name: 'Envoy', category: 'server', header: (h) => headerMatch('server', /envoy/i)(h) ?? has('x-envoy-upstream-service-time')(h) },
-  { name: 'Varnish', category: 'server', header: (h) => headerMatch('via', /varnish/i)(h) ?? has('x-varnish')(h) },
+  // Fastly's own machines call themselves varnish too.
+  { name: 'Varnish', category: 'server', header: (h) => (h.has('x-fastly-request-id') || /cache-/i.test(h.get('x-served-by') ?? '') ? null : (headerMatch('via', /varnish/i)(h) ?? has('x-varnish')(h))) },
   // Frameworks and languages
   { name: 'Next.js', category: 'framework', header: (h) => has('x-nextjs-cache')(h) ?? headerMatch('x-powered-by', /next\.js/i)(h), html: /\/_next\/static\// },
   { name: 'Nuxt', category: 'framework', html: /\/_nuxt\/|window\.__NUXT__/ },
@@ -87,7 +89,7 @@ export const RULES: Rule[] = [
 
 // DNS hosting and mail, from the names of the name servers and mail servers.
 export const DNS_PROVIDERS: [RegExp, string][] = [
-  [/\.ns\.cloudflare\.com$/, 'Cloudflare DNS'], [/awsdns/, 'Amazon Route 53'], [/googledomains\.com$|\.google\.com$/, 'Google Cloud DNS'],
+  [/\.cloudflare\.com$/, 'Cloudflare DNS'], [/awsdns/, 'Amazon Route 53'], [/googledomains\.com$|\.google\.com$/, 'Google Cloud DNS'],
   [/azure-dns/, 'Azure DNS'], [/vercel-dns\.com$/, 'Vercel DNS'], [/nsone\.net$/, 'NS1'], [/netlify/, 'Netlify DNS'], [/dnsimple/, 'DNSimple'],
   [/domaincontrol\.com$/, 'GoDaddy'], [/registrar-servers\.com$/, 'Namecheap'], [/dnsv\.jp$|onamae\.com$/, 'お名前.com'], [/xserver\.jp$/, 'エックスサーバー'],
   [/sakura\.ad\.jp$/, 'さくらインターネット'], [/value-domain\.com$/, 'バリュードメイン'], [/conoha\.io$/, 'ConoHa'], [/digitalocean\.com$/, 'DigitalOcean'],

@@ -92,7 +92,8 @@ export async function checkUrl(start: URL) {
     start: start.toString(),
     hops,
     final: { url: final.url, status: final.status, server: finalHeaders.get('server') ?? null },
-    httpsRedirect: start.protocol === 'http:' ? final.url.startsWith('https:') : null,
+    // The last address counts even when it is not opened here (another port, or too many redirects).
+    httpsRedirect: start.protocol === 'http:' ? final.url.startsWith('https:') || /^https:/i.test(final.location ?? '') : null,
     security,
     http3,
     // A page meant to stop programs, not what a person in a browser gets.

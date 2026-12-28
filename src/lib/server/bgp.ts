@@ -59,6 +59,12 @@ export async function routeOfAsn(asn: number) {
   };
 }
 
+/** The network that announces an address. RIPEstat puts the registry's short name first: "CLOUDFLARENET - Cloudflare, Inc.". */
+export async function announcedBy(ip: string): Promise<{ asn: { number: number; org: string }; network: string } | null> {
+  const { announced, asns, resource } = await stat<PrefixOverview>('prefix-overview', { resource: ip });
+  return announced && asns.length ? { asn: { number: asns[0].asn, org: asns[0].holder.replace(/^\S+ - /, '') }, network: resource } : null;
+}
+
 /** Who to tell about abuse from an address, as the registries publish it. */
 export async function abuseContacts(ip: string): Promise<string[]> {
   const { abuse_contacts: contacts } = await stat<{ abuse_contacts: string[] }>('abuse-contact-finder', { resource: ip });

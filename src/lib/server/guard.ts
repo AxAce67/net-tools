@@ -97,6 +97,7 @@ export function ok(data: unknown) {
 /** What went wrong, when it is something the page has its own words for. (fetch() wraps the reason in `cause`.) */
 function reasonOf(error: unknown): string | null {
   for (let e = error; e instanceof Error; e = e.cause) {
+    if (/^registry_(none|silent)$/.test(e.message)) return e.message;
     const text = `${(e as NodeJS.ErrnoException).code ?? ''} ${e.message}`;
     if (/ENOTFOUND|ENODATA|no_address|unknown_name/.test(text)) return 'unknown_name';
     if (/^(dnssec_broken|dns_failed|world_busy|no_mail|smtp_unavailable)$/.test(e.message)) return e.message;

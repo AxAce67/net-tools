@@ -2,7 +2,7 @@ import { lookup as lookupHost, reverse } from 'node:dns/promises';
 import type { CityResponse } from 'mmdb-lib';
 import { classify, formatAddress, maskOf, parseAddress, type Address } from '@/lib/ip';
 import { networkKind, type NetworkKind } from '@/lib/networkKind';
-import { abuseContacts } from './bgp';
+import { abuseContacts, announcedBy } from './bgp';
 import { dbs, geoReady } from './geoDatabases';
 import { cached } from './guard';
 
@@ -117,11 +117,18 @@ export async function describe(address: Address): Promise<IpInfo> {
   };
 }
 
+/** describe(), and for the blocks missing from the AS database (some of Cloudflare's IPv6) the network that announces the address now. */
+export async function describeLookedUp(address: Address): Promise<IpInfo> {
+  const info = await describe(address);
+  if (info.asn || info.scope !== 'global') return info;
+  return { ...info, ...(await announcedBy(info.ip).catch(() => null)) };
+}
+
 /** What the IP tool adds: these ask outside services, so they are never done for a visitor's own address on the first page. */
 export type IpDetails = IpInfo & { kind: NetworkKind | null; abuse: string[] };
 
 export async function describeMore(address: Address): Promise<IpDetails> {
-  const info = await describe(address);
+  const info = await describeLookedUp(address);
   const { asn } = info;
   const [type, abuse] = await Promise.all([asn ? peeringDbType(asn.number).catch(() => null) : null, info.scope === 'global' ? abuseContacts(info.ip).catch(() => []) : []]);
   return { ...info, kind: asn ? networkKind(asn.org, type) : null, abuse };

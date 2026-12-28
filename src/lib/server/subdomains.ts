@@ -43,7 +43,8 @@ type Found = { source: string; names: string[]; complete: boolean };
 
 /**
  * crt.sh, joined by Cert Spotter when it is slow, fails or finds nothing (an
- * overloaded crt.sh can also answer with an empty list). The first with names wins.
+ * overloaded crt.sh can also answer with an empty list, so "none" needs the
+ * word of both). The first with names wins.
  */
 function search(domain: string): Promise<Found> {
   return new Promise((resolve, reject) => {
@@ -56,7 +57,7 @@ function search(domain: string): Promise<Found> {
     const first = fromCrtSh(domain).then((names): Found => ({ source: 'crt.sh', names, complete: true }));
     const timer = setTimeout(() => askSecond().then((found) => found.names.length && resolve(found)).catch(() => {}), PATIENCE_MS);
     first
-      .then((found) => (found.names.length ? found : askSecond().then((other) => (other.names.length ? other : found)).catch(() => found)))
+      .then((found) => (found.names.length ? found : askSecond()))
       .catch(askSecond)
       .then(resolve, reject);
   });

@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import { cidrContains, parseCidr, type Address } from '@/lib/ip';
-import { isRegistered, parseWhois, type WhoisFields } from '@/lib/whoisText';
+import { parseWhois, whoisVerdict, type WhoisFields } from '@/lib/whoisText';
 import { cached } from './guard';
 import { safeLookup } from './safeNet';
 
@@ -18,6 +18,9 @@ async function bootstrap(kind: 'dns' | 'ipv4' | 'ipv6' | 'asn'): Promise<Bootstr
     return response.json() as Promise<Bootstrap>;
   });
 }
+
+/** RDAP servers that answer although IANA's list lacks them. The WHOIS of .ch and .li turns this server away. */
+const UNLISTED: Record<string, string[]> = { ch: ['https://rdap.nic.ch/'], li: ['https://rdap.nic.li/'] };
 
 function base(urls: string[]): string {
   const url = urls.find((u) => u.startsWith('https://')) ?? urls[0];
@@ -74,13 +77,13 @@ type Registration =
 export async function domainRegistration(domain: string): Promise<Registration | null> {
   const labels = domain.split('.');
   const tld = labels[labels.length - 1];
-  const service = (await bootstrap('dns')).services.find(([tlds]) => tlds.includes(tld));
-  if (!service) return whoisDomain(domain);
+  const servers = (await bootstrap('dns')).services.find(([tlds]) => tlds.includes(tld))?.[1] ?? UNLISTED[tld];
+  if (!servers) return whoisDomain(domain);
 
   // Try the name as typed, then its parents (www.example.com -> example.com).
   for (let i = 0; i < Math.min(labels.length - 1, 3); i++) {
     const name = labels.slice(i).join('.');
-    const url = `${base(service[1])}domain/${name}`;
+    const url = `${base(servers)}domain/${name}`;
     // A registry whose RDAP is down may still answer classic WHOIS.
     const data = await rdapGet(url).catch((error: unknown) => (i === 0 ? undefined : Promise.reject(error)));
     if (data === undefined) return whoisDomain(domain);
@@ -94,7 +97,7 @@ export async function domainRegistration(domain: string): Promise<Registration |
       name: String(data.ldhName ?? name).toLowerCase(),
       status: (data.status as string[]) ?? [],
       events: events(data.events as Event[]),
-      registrar: registrar ? vcardValue(registrar, 'fn') : null,
+      registrar: registrar ? (vcardValue(registrar, 'fn') ?? vcardValue(registrar, 'org')) : null,
       nameServers: nameservers.map((n) => (n.ldhName ?? '').toLowerCase().replace(/\.$/, '')).filter(Boolean),
       dnssec: (data.secureDNS as { delegationSigned?: boolean } | undefined)?.delegationSigned ?? null,
       contacts: people(data.entities as Entity[]).filter((p) => !p.roles.includes('registrar')),
@@ -175,16 +178,23 @@ function whoisQuery(server: string, query: string): Promise<string> {
 async function whoisDomain(domain: string): Promise<Registration | null> {
   const tld = domain.split('.').pop()!;
   const iana = await cached(`whois-iana:${tld}`, 24 * 3600_000, () => whoisQuery('whois.iana.org', tld));
-  // IANA names a TLD's WHOIS server on a "whois:" line ("refer:" for some other queries).
-  const server = /^(?:whois|refer):\s*(\S+)/im.exec(iana)?.[1];
-  if (!server) return null;
+  // IANA names a TLD's WHOIS server on a "whois:" line ("refer:" for some other queries); the line is empty when there is none (.gr, .vn).
+  const server = /^(?:whois|refer):[ \t]*(\S+)/im.exec(iana)?.[1];
+  if (!server) throw new Error('registry_none');
+  let unclear = false;
   // Try the name as typed, then its parents (www.example.co.jp -> example.co.jp).
   for (let name = domain; name.includes('.'); name = name.slice(name.indexOf('.') + 1)) {
     // JPRS answers in Japanese unless asked for English with "/e"; DENIC shows name servers only with "-T dn".
-    const raw = await whoisQuery(server, server === 'whois.jprs.jp' ? `${name}/e` : server === 'whois.denic.de' ? `-T dn ${name}` : name);
+    const raw = await whoisQuery(server, server === 'whois.jprs.jp' ? `${name}/e` : server === 'whois.denic.de' ? `-T dn ${name}` : name).catch((error: unknown) => {
+      throw new Error('registry_silent', { cause: error });
+    });
     const fields = parseWhois(raw);
-    if (isRegistered(fields)) return { source: 'whois', server, kind: 'domain', name, raw: raw.trim(), fields };
+    const verdict = whoisVerdict(raw, fields);
+    unclear ||= verdict === 'unclear';
+    if (verdict === 'registered') return { source: 'whois', server, kind: 'domain', name, raw: raw.trim(), fields };
   }
+  // Turned away, or answered with something this site cannot read: that does not mean "not registered".
+  if (unclear) throw new Error('registry_silent');
   return null;
 }
 

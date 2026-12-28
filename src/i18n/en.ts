@@ -210,6 +210,8 @@ export const en: Dictionary = {
       rate_limited: 'Too many lookups in a short time. Wait a minute and try again.',
       blocked_address: 'Internal addresses cannot be checked.',
       not_found: 'No registration data was found.',
+      registry_none: 'The registry of this kind of domain (such as .gr or .vn) does not publish registration data, so it cannot be looked up.',
+      registry_silent: 'The registry did not answer this question. That does not mean the name is unregistered.',
       unknown_name: 'This name does not exist. Check the spelling.',
       no_address: 'This domain exists but has no address to connect to (A / AAAA). The site is often at the name with “www.” in front.',
       dnssec_broken: 'This domain’s DNSSEC signature is broken, so it cannot be looked up. Many networks cannot open it either.',

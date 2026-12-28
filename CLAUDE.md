@@ -41,6 +41,10 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   a tool early for names that do not exist or have broken DNSSEC, TLS versions are
   `null` when the server stayed silent, and each blocklist must list its own test
   entry before "not listed" is believed (`works()` in `dnsbl.ts`).
+- WHOIS: `whoisVerdict()` tells `free` from `unclear`. A registry that turns this
+  server away, stays silent (.es) or has no WHOIS (.gr, .vn) must never read as "not
+  registered". `whoisText.ts` was checked against the real answers of about 50
+  registries in December 2026.
 - `world.ts` measures ping and DNS from about 20 countries through Globalping
   (public, no account: 250 tests an hour for this server, one per country), so it
   runs only on a button press, is cached and has its own limit per visitor.

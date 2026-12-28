@@ -1,7 +1,7 @@
 import { parseAddress } from '@/lib/ip';
 import { checkUrl } from './httpCheck';
 import { addressesOf, hostsOf, mustWork, mxOf, zoneOf } from './dns';
-import { describe } from './lookup';
+import { describeLookedUp } from './lookup';
 import { fetchPage } from './page';
 import { inspectTls } from './tls';
 import { CNAME_HOSTS, DNS_PROVIDERS, MAIL_PROVIDERS, RULES, type Category } from './stackRules';
@@ -14,8 +14,9 @@ import { CNAME_HOSTS, DNS_PROVIDERS, MAIL_PROVIDERS, RULES, type Category } from
 
 type Finding = { name: string; category: Category; evidence: string };
 
-function provider(hosts: string[], table: [RegExp, string][]): string | null {
-  for (const host of hosts) for (const [pattern, name] of table) if (pattern.test(host)) return name;
+/** The first host that a known company runs, and that company. */
+function provider(hosts: string[], table: [RegExp, string][]): { name: string; host: string } | null {
+  for (const host of hosts) for (const [pattern, name] of table) if (pattern.test(host)) return { name, host };
   return null;
 }
 
@@ -35,7 +36,7 @@ export async function inspectStack(domain: string) {
     [...a.slice(0, 2), ...aaaa.slice(0, 1)].map(async (ip) => {
       const address = parseAddress(ip);
       if (!address) return null;
-      const info = await describe(address);
+      const info = await describeLookedUp(address);
       return { ip, org: info.asn?.org ?? null, asn: info.asn?.number ?? null, country: info.country?.code ?? null };
     }),
   );
@@ -84,11 +85,10 @@ export async function inspectStack(domain: string) {
     for (const { pattern, name, category } of CNAME_HOSTS) if (pattern.test(cname)) add({ name, category, evidence: `CNAME ${cname}` });
   }
   const dnsProvider = provider(ns, DNS_PROVIDERS);
-  if (dnsProvider) add({ name: dnsProvider, category: 'dns', evidence: `NS ${ns[0]}` });
+  if (dnsProvider) add({ name: dnsProvider.name, category: 'dns', evidence: `NS ${dnsProvider.host}` });
   const mailProvider = provider(mx, MAIL_PROVIDERS);
-  if (mailProvider) add({ name: mailProvider, category: 'mail', evidence: `MX ${mx[0]}` });
+  if (mailProvider) add({ name: mailProvider.name, category: 'mail', evidence: `MX ${mailProvider.host}` });
 
-  const altSvc = page?.headers.get('alt-svc') ?? '';
   return {
     domain,
     finalUrl,
@@ -99,7 +99,7 @@ export async function inspectStack(domain: string) {
     mailServers: mx,
     findings,
     protocols: {
-      http3: /h3/.test(altSvc),
+      http3: http?.http3 ?? false,
       http2: tls?.alpn === 'h2',
       tls: tls?.protocol ?? null,
       hsts: http?.security.find((h) => h.name === 'strict-transport-security')?.present ?? false,

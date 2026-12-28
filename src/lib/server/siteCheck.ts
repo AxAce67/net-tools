@@ -21,10 +21,10 @@ async function attempt<T>(load: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** Does any of these hosts have an IPv6 address? */
-async function anyIpv6(hosts: string[]): Promise<boolean> {
-  const found = await Promise.all(hosts.map((host) => addressesOf(host, 'AAAA').catch(() => [])));
-  return found.some((addresses) => addresses.length > 0);
+/** Does any of these hosts have an IPv6 address? An error when none was seen but one could not be asked about. */
+async function anyIpv6(hosts: string[]): Promise<Verdict> {
+  const found = await Promise.all(hosts.map((host) => attempt(() => addressesOf(host, 'AAAA'))));
+  return found.some((addresses) => addresses?.length) ? 'pass' : found.includes(null) ? 'error' : 'warn';
 }
 
 export async function checkDomain(domain: string) {
@@ -57,10 +57,11 @@ export async function checkDomain(domain: string) {
   } else {
     const leaf = tls?.chain[0];
     web.push(
-      !tls ? { id: 'https', verdict: 'fail' } : { id: 'https', verdict: tls.authorized && !tls.revoked ? 'pass' : 'fail', value: tls.revoked ? 'CERT_REVOKED' : tls.authorized ? leaf?.issuer : tls.authorizationError },
+      // A page that came over HTTPS shows that it works, whatever went wrong with the closer look.
+      !tls ? { id: 'https', verdict: http?.final.url.startsWith('https:') ? 'error' : 'fail' } : { id: 'https', verdict: tls.authorized && !tls.revoked ? 'pass' : 'fail', value: tls.revoked ? 'CERT_REVOKED' : tls.authorized ? leaf?.issuer : tls.authorizationError },
       leaf ? { id: 'certDays', verdict: leaf.daysLeft < 0 ? 'fail' : leaf.endsSoon ? 'warn' : 'pass', value: leaf.daysLeft } : { id: 'certDays', verdict: 'error' },
       { id: 'tls13', verdict: !tls || tls.versions['TLSv1.3'] === null ? 'error' : tls.versions['TLSv1.3'] ? 'pass' : 'warn' },
-      { id: 'oldTls', verdict: !tls ? 'error' : tls.versions['TLSv1.1'] || tls.versions.TLSv1 ? 'fail' : 'pass' },
+      { id: 'oldTls', verdict: !tls ? 'error' : tls.versions['TLSv1.1'] || tls.versions.TLSv1 ? 'fail' : tls.versions['TLSv1.1'] === null || tls.versions.TLSv1 === null ? 'error' : 'pass' },
     );
     if (http) {
       const header = (name: string) => http.security.find((h) => h.name === name)?.present ?? false;
@@ -81,7 +82,7 @@ export async function checkDomain(domain: string) {
   const dns: Item[] = [
     state === 'dnssec_broken' ? { id: 'dnssecBroken', verdict: 'fail' } : ds === null ? { id: 'dnssec', verdict: 'error' } : { id: 'dnssec', verdict: ds ? 'pass' : 'warn' },
     ns === null ? { id: 'nsCount', verdict: 'error' } : { id: 'nsCount', verdict: ns.length >= 2 ? 'pass' : 'warn', value: ns.length },
-    ns === null ? { id: 'nsIpv6', verdict: 'error' } : { id: 'nsIpv6', verdict: (await anyIpv6(ns.slice(0, 6))) ? 'pass' : 'warn' },
+    ns === null ? { id: 'nsIpv6', verdict: 'error' } : { id: 'nsIpv6', verdict: await anyIpv6(ns.slice(0, 6)) },
     caa === null ? { id: 'caa', verdict: 'error' } : { id: 'caa', verdict: caa.length ? 'pass' : 'warn', value: caa.map((r) => /issue(?:wild)?\s+"?([^";\s]+)/.exec(r)?.[1]).filter((x, i, all) => x && all.indexOf(x) === i).join(', ') || null },
   ];
 
@@ -102,7 +103,7 @@ export async function checkDomain(domain: string) {
       mailItems.push(
         { id: 'mtaSts', verdict: mail.mtaSts.enforced ? 'pass' : 'warn' },
         { id: 'tlsRpt', verdict: mail.tlsRpt ? 'pass' : 'warn' },
-        { id: 'mxIpv6', verdict: (await anyIpv6(mail.mx.records.slice(0, 4).map((r) => r.host))) ? 'pass' : 'warn' },
+        { id: 'mxIpv6', verdict: await anyIpv6(mail.mx.records.slice(0, 4).map((r) => r.host)) },
         { id: mail.dkim.state === 'hidden' ? 'dkimHidden' : 'dkim', verdict: mail.dkim.state === 'found' ? 'pass' : mail.dkim.state === 'none' ? 'warn' : 'info', value: mail.dkim.found.length ? mail.dkim.found.map((d) => d.selector).join(', ') : null },
       );
     }

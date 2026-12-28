@@ -31,6 +31,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
   const s = t.ssl;
   const leaf = data.chain.at(0);
   const weak = data.versions.TLSv1 || data.versions['TLSv1.1'];
+  const unsure = !weak && (data.versions.TLSv1 === null || data.versions['TLSv1.1'] === null); // the server stayed silent
   const over = !!leaf && leaf.daysLeft < 0;
   const bad = !leaf || !data.authorized || over || data.revoked === true;
   const tone: Tone = bad ? 'bad' : leaf.endsSoon ? 'warn' : 'good';
@@ -43,7 +44,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
       </Hero>
       <Checks
         items={[
-          { ok: weak ? null : true, label: s.versions, value: weak ? s.weak : s.modernOnly, hint: weak ? t.check.advice.oldTls : undefined },
+          { ok: weak ? null : unsure ? 'info' : true, label: s.versions, value: weak ? s.weak : unsure ? common.unknown : s.modernOnly, hint: weak ? t.check.advice.oldTls : undefined },
           ...(data.authorized ? [{ ok: data.revoked === null ? ('info' as const) : !data.revoked, label: s.revocation, value: data.revoked === null ? s.revokedUnknown : data.revoked ? s.revoked : s.notRevoked }] : []),
           { ok: data.postQuantum ? true : ('info' as const), label: s.quantum, value: data.postQuantum === null ? common.unknown : data.postQuantum ? s.quantumYes : s.quantumNo, hint: data.postQuantum === false ? s.quantumHint : undefined },
           { label: s.issuer, value: leaf?.issuer ?? '—' },

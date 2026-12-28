@@ -274,6 +274,7 @@ export const ssl: View<SslData> = (data, { t, locale }) => {
   const s = t.lookup.ssl;
   const leaf = data.chain.at(0);
   const weak = data.versions.TLSv1 || data.versions['TLSv1.1'];
+  const unsure = !weak && (data.versions.TLSv1 === null || data.versions['TLSv1.1'] === null); // the server stayed silent
   const over = !!leaf && leaf.daysLeft < 0;
   const bad = !leaf || !data.authorized || over || data.revoked === true;
   const reason = data.revoked ? s.errors.CERT_REVOKED : (s.errors[data.authorizationError ?? ''] ?? data.authorizationError);
@@ -284,7 +285,7 @@ export const ssl: View<SslData> = (data, { t, locale }) => {
     blocks: [
       {
         lines: [
-          { ok: weak ? null : true, label: s.versions, value: weak ? s.weak : s.modernOnly, hint: weak ? t.lookup.check.advice.oldTls : null },
+          { ok: weak ? null : unsure ? 'info' : true, label: s.versions, value: weak ? s.weak : unsure ? t.common.unknown : s.modernOnly, hint: weak ? t.lookup.check.advice.oldTls : null },
           ...(data.authorized ? [{ ok: data.revoked === null ? ('info' as const) : !data.revoked, label: s.revocation, value: data.revoked === null ? s.revokedUnknown : data.revoked ? s.revoked : s.notRevoked }] : []),
           { ok: data.postQuantum ? true : 'info', label: s.quantum, value: data.postQuantum === null ? t.common.unknown : data.postQuantum ? s.quantumYes : s.quantumNo },
         ],
