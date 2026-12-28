@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
@@ -80,22 +81,35 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
         {shown.length ? (
           <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-3')}</Surface>
         ) : (
-          <div className="gap-3 lg:columns-2">
-            <section className="mb-3 break-inside-avoid">
-              <Surface className="px-2 sm:px-3">
-                <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
-                <LinkList items={GUIDE_IDS.map((id) => ({ href: `/${locale}/guide/${id}`, name: t.guides[id].name, description: t.guides[id].short, icon: GUIDE_ICONS[id] }))} />
-              </Surface>
+          <>
+            {/* Small and apart from the tools: as rows among them, they pushed half of the list out of sight. */}
+            <section className="mb-6 px-1">
+              <h2 className="mb-2 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
+              <ul className="flex flex-wrap gap-2">
+                {GUIDE_IDS.map((id) => {
+                  const Icon = GUIDE_ICONS[id];
+                  return (
+                    <li key={id}>
+                      <Link href={`/${locale}/guide/${id}`} className={`${pill(false)} gap-2`}>
+                        <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+                        {t.guides[id].name}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
-            {TOOL_GROUPS.map((group) => (
-              <section key={group.id} className="mb-3 break-inside-avoid">
-                <Surface className="px-2 sm:px-3">
-                  <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.finder.groups[group.id]}</h2>
-                  {list(group.tools.map((id) => entries[id]))}
-                </Surface>
-              </section>
-            ))}
-          </div>
+            <div className="gap-3 lg:columns-2">
+              {TOOL_GROUPS.map((group) => (
+                <section key={group.id} className="mb-3 break-inside-avoid">
+                  <Surface className="px-2 sm:px-3">
+                    <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.finder.groups[group.id]}</h2>
+                    {list(group.tools.map((id) => entries[id]))}
+                  </Surface>
+                </section>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </>
