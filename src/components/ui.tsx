@@ -272,10 +272,7 @@ export function Checks({ items }: { items: Check[] }) {
             // Beside its label on a phone, under it on a wide screen with two facts per line.
             <div key={i} className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-1.5 sm:block">
               <dt className="text-sm text-muted-foreground max-sm:pt-px">{item.label}</dt>
-              <dd className="min-w-0 break-words text-[15px]">
-                {item.value}
-                {item.hint && <div className="mt-0.5 text-sm text-muted-foreground">{item.hint}</div>}
-              </dd>
+              <dd className="min-w-0 break-words text-[15px]">{item.value}</dd>
             </div>
           ))}
         </dl>

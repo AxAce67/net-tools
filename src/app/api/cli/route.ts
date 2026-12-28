@@ -5,8 +5,6 @@ import { parseCall, type Command } from '@/lib/cli/commands';
 import { print, type Page } from '@/lib/cli/print';
 import * as views from '@/lib/cli/views';
 import type { IpInfoData } from '@/lib/server/lookup';
-import { formatAddress } from '@/lib/ip';
-import { clientIp } from '@/lib/server/clientIp';
 import { pingFromAll } from '@/lib/server/measure';
 import { TOOLS } from '@/components/lookup/tools';
 import { GET as bgp } from '../bgp/route';
@@ -78,14 +76,13 @@ export async function GET(request: NextRequest) {
   const response = await ROUTES[command](new NextRequest(url, { headers: request.headers }));
   const data = await response.json();
   if (!response.ok) return failed(data.error, response.status);
-  if (command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0], request);
+  if (command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0]);
   return answer((views[command] as (data: unknown, c: typeof context) => Page)(data, context));
 }
 
 /** Pings that tell whether an address is served from many places; without them the database's place stands. */
-async function answeredBy(info: IpInfoData['addresses'][number] | undefined, request: NextRequest) {
+async function answeredBy(info: IpInfoData['addresses'][number] | undefined) {
   if (!info?.location) return undefined;
   const late = new Promise<undefined>((resolve) => setTimeout(resolve, JUDGE_MS));
-  const visitor = clientIp(request.headers, request.headers.get('host') ?? '').address;
-  return Promise.race([pingFromAll(info.ip, null, info.ip !== (visitor && formatAddress(visitor))).then((data) => data.results, () => undefined), late]);
+  return Promise.race([pingFromAll(info.ip, null).then((data) => data.results, () => undefined), late]);
 }

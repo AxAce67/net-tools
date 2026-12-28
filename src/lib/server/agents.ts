@@ -17,25 +17,17 @@ export function askAgent(region: Region, path: string, timeoutMs: number) {
 const answers = (region: Region) =>
   cached(`agent:${region}`, 30_000, () => askAgent(region, '/health', 3_000).then((response) => response.ok, () => false));
 
-/** Refusals that would be the same anywhere. Any other one is our server's own trouble. */
-const ABOUT_THE_TARGET = new Set(['invalid', 'no_address', 'blocked_address']);
-
-/** What one place answers; with `error` set, the rest is missing. `via`: the network of the Globalping probe that stood in for our own server. */
-export type Answer<T> = { region: Region; error?: string; via?: string } & Partial<T>;
-
-/** The same question to every agent at once. `standIn` measures from the same city when our own server there is down. */
-export async function askAll<T extends object>(path: string, timeoutMs: number, standIn?: (region: Region) => Promise<T & { via: string }>): Promise<Answer<T>[]> {
+/** The same question to every agent at once. `T` is what one answers; with `error` set, the rest is missing. */
+export async function askAll<T extends object>(path: string, timeoutMs: number): Promise<({ region: Region; error?: string } & Partial<T>)[]> {
   return Promise.all(
-    AGENTS.map(async ({ region }): Promise<Answer<T>> => {
+    AGENTS.map(async ({ region }) => {
+      if (!(await answers(region))) return { region, error: 'server_down' };
       try {
-        if (!(await answers(region))) throw new Error('down');
         const response = await askAgent(region, path, timeoutMs);
         const body = await response.json();
-        if (!response.ok && !ABOUT_THE_TARGET.has(body.error)) throw new Error('measure_failed');
-        return { region, ...body };
+        return response.ok ? { region, ...body } : { region, error: body.error ?? 'measure_failed' };
       } catch {
-        const failed = { region, error: 'measure_failed' } as Answer<T>;
-        return standIn ? standIn(region).then((answer) => ({ region, ...answer }), (error) => (error.code === 'ENOTFOUND' ? { ...failed, error: 'no_address' } : failed)) : failed;
+        return { region, error: 'measure_failed' };
       }
     }),
   );

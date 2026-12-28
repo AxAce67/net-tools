@@ -41,7 +41,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   a tool early for names that do not exist or have broken DNSSEC, TLS versions are
   `null` when the server stayed silent, and each blocklist must list its own test
   entry before "not listed" is believed (`works()` in `dnsbl.ts`).
-- `world.ts` (over `globalping.ts`) measures ping and DNS from about 20 countries through Globalping
+- `world.ts` measures ping and DNS from about 20 countries through Globalping
   (public, no account: 250 tests an hour for this server, one per country), so it
   runs only on a button press, is cached and has its own limit per visitor.
 - `smtp.ts` checks a domain's mail servers up to STARTTLS. Oracle closes outgoing
@@ -67,9 +67,8 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
 - "No such name" from DNS does not prove that nothing is below that name:
   twitter.com's servers say it of `_domainkey` although keys exist. Only a signed
   NXNAME does (`src/lib/dnsProof.ts`), so DKIM is `none` only then.
-- Our three measuring servers may be down: `askAll()` asks `/health` first and then
-  lets a Globalping probe in the same city stand in (`via` in the answer, shown to
-  the visitor), at most 90 an hour and never for the visitor's own address.
+- When jp, us or sg does not answer, `askAll()` says `server_down` and the page "this
+  server is unavailable right now"; the owner wants no stand-in measurements.
 - What two tools judge is judged in one place: SPF, DMARC and DKIM in
   `src/lib/mailPolicy.ts`, the kind of network in `src/lib/networkKind.ts`.
   Certificate revocation reads the authority's CRL (`src/lib/der.ts`).

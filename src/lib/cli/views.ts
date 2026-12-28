@@ -124,7 +124,7 @@ export const ping: View<PingData> = (data, { t }) => {
             ok: r.error ? 'info' : r.received === r.sent ? true : r.received ? null : false,
             label: t.common.regions[r.region],
             value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : avg === null ? m.noReply : ms(avg),
-            hint: avg === null ? r.address : [r.via && fill(m.standIn, { network: r.via }), r.address, `${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].filter(Boolean).join(' / '),
+            hint: avg === null ? r.address : [r.address, `${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].filter(Boolean).join(' / '),
           };
         }),
       },
@@ -132,12 +132,12 @@ export const ping: View<PingData> = (data, { t }) => {
   };
 };
 
-export const route: View<RouteData> = (data, { t, locale }) => {
+export const route: View<RouteData> = (data, { t }) => {
   const m = t.lookup.measure;
   return {
     headline: data.host,
     blocks: data.results.map((r) => ({
-      title: withNote(locale, `${m.routeFrom} ${t.common.regions[r.region]}`, r.via && fill(m.standIn, { network: r.via })),
+      title: `${m.routeFrom} ${t.common.regions[r.region]}`,
       ...(r.error || !r.hubs ? { lines: [{ value: t.lookup.errors[r.error ?? ''] ?? m.failed }] } : { rows: [['#', m.hopHost, m.loss, 'ms'], ...r.hubs.map((h) => [`${h.hop}`, h.host ?? '???', `${Math.round(h.loss)}%`, h.loss === 100 ? '—' : h.avg.toFixed(1)])] }),
     })),
   };
@@ -149,9 +149,9 @@ export const propagation: View<PropagationData> = (data, { t }) => {
   const same = answered.every((r) => (r.values ?? []).join('|') === (answered[0]?.values ?? []).join('|'));
   return {
     tone: answered.length && same ? 'good' : 'warn',
-    headline: !answered.length ? m.failed : same ? m.same : m.differs,
-    note: !answered.length ? null : same ? m.sameNote : m.differsNote,
-    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : m.none, hint: r.via && fill(m.standIn, { network: r.via }) })) }],
+    headline: !answered.length ? m.failed : !same ? m.differs : answered.length < data.results.length ? m.sameMeasured : m.same,
+    note: !answered.length ? null : !same ? m.differsNote : answered.length < data.results.length ? null : m.sameNote,
+    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : m.none })) }],
   };
 };
 

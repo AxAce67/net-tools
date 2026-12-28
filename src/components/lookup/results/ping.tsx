@@ -57,7 +57,6 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
           return {
             ok: r.error ? ('info' as const) : r.received === r.sent ? true : r.received ? null : false,
             label: common.regions[r.region],
-            hint: r.via && fill(m.standIn, { network: r.via }),
             value: r.error ? (t.errors[r.error] ?? m.failed) : avg === null ? m.noReply : (
               <>
                 <span className="font-mono">{avg.toFixed(1)} ms</span>
@@ -123,7 +122,6 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
                 nowrap={[0, 2, 3]}
               />
             )}
-            {r.via && <Footnote>{fill(m.standIn, { network: r.via })}</Footnote>}
           </Card>
         ))}
       </div>
