@@ -49,3 +49,9 @@ export function parseWhois(raw: string): WhoisFields {
     nameServers: [...new Set(all('nameServers').map((s) => s.split(/\s/)[0].toLowerCase().replace(/\.$/, '')))],
   };
 }
+
+/** Does the answer describe a registered domain? ("No match", "Status: free" and the like do not.) */
+export function isRegistered(fields: WhoisFields): boolean {
+  const { status, nameServers, ...texts } = fields;
+  return Object.values(texts).some(Boolean) || nameServers.length > 0 || status.some((s) => !/^(free|available|not registered|no object)/i.test(s));
+}

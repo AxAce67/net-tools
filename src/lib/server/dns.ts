@@ -29,8 +29,9 @@ export function rcodeName(status: number): string {
 
 const withoutDot = (name: string) => name.replace(/\.$/, '');
 
-export async function doh(name: string, type: string, resolver: ResolverName = 'cloudflare'): Promise<DohResult> {
-  const url = `${RESOLVERS[resolver]}?name=${encodeURIComponent(name)}&type=${type}&do=1`;
+/** `unchecked` asks for the answer even when its DNSSEC signature is wrong. */
+export async function doh(name: string, type: string, resolver: ResolverName = 'cloudflare', unchecked = false): Promise<DohResult> {
+  const url = `${RESOLVERS[resolver]}?name=${encodeURIComponent(name)}&type=${type}&do=1${unchecked ? '&cd=1' : ''}`;
   const response = await fetch(url, { headers: { Accept: 'application/dns-json' }, signal: AbortSignal.timeout(5_000), cache: 'no-store' });
   if (!response.ok) throw new Error(`doh_${response.status}`);
   const body = (await response.json()) as { Status: number; AD?: boolean; Answer?: { name: string; type: number; TTL: number; data: string }[] };
@@ -46,9 +47,33 @@ export function only(result: DohResult, type: string): Answer[] {
   return result.answers.filter((a) => a.type === type);
 }
 
+/** Like doh(), but a resolver that could not answer (SERVFAIL …) is an error: it must not look like "no such record". */
+export async function answer(name: string, type: string, resolver?: ResolverName): Promise<DohResult> {
+  const result = await doh(name, type, resolver);
+  if (result.status !== 0 && result.status !== 3) throw new Error('dns_failed');
+  return result;
+}
+
+export type NameState = 'ok' | 'missing' | 'dnssec_broken' | 'dns_failed';
+
+/** Does the name exist, and can it be looked up at all? */
+export async function nameState(name: string): Promise<NameState> {
+  const { status } = await doh(name, 'A');
+  if (status === 0) return 'ok';
+  if (status === 3) return 'missing';
+  // Resolvers refuse answers whose signature is wrong; asked not to check, they give them.
+  return (await doh(name, 'A', 'cloudflare', true)).status === 0 ? 'dnssec_broken' : 'dns_failed';
+}
+
+/** For tools that have nothing to say about a name that does not work. */
+export async function mustWork(name: string): Promise<void> {
+  const state = await nameState(name);
+  if (state !== 'ok') throw new Error(state === 'missing' ? 'unknown_name' : state);
+}
+
 /** The A or AAAA addresses of a name. */
 export async function addressesOf(name: string, type: 'A' | 'AAAA', resolver?: ResolverName): Promise<string[]> {
-  return only(await doh(name, type, resolver), type).map((a) => a.data);
+  return only(await answer(name, type, resolver), type).map((a) => a.data);
 }
 
 /** Every address of a name, IPv4 first. */
@@ -58,12 +83,12 @@ export async function allAddresses(name: string): Promise<string[]> {
 
 /** Host names from NS or CNAME records. */
 export async function hostsOf(name: string, type: 'NS' | 'CNAME'): Promise<string[]> {
-  return only(await doh(name, type), type).map((a) => withoutDot(a.data).toLowerCase());
+  return only(await answer(name, type), type).map((a) => withoutDot(a.data).toLowerCase());
 }
 
 /** MX records, the preferred server first. A null MX (RFC 7505: "0 .") has an empty host. */
 export async function mxOf(name: string): Promise<{ priority: number; host: string }[]> {
-  return only(await doh(name, 'MX'), 'MX')
+  return only(await answer(name, 'MX'), 'MX')
     .map((a) => {
       const [priority, host = ''] = a.data.split(/\s+/);
       return { priority: Number(priority), host: withoutDot(host).toLowerCase() };
@@ -84,7 +109,7 @@ export async function authoritative(domain: string, nameServers: string[]): Prom
       try {
         const [ip] = await resolvePublic(server);
         const [a, aaaa] = await withTimeout(
-          Promise.all([queryTcp(ip.address, domain, 'A').catch(() => []), queryTcp(ip.address, domain, 'AAAA').catch(() => [])]),
+          Promise.all([queryTcp(ip.address, domain, 'A'), queryTcp(ip.address, domain, 'AAAA')]),
           6_000,
         );
         return { server, a: a.sort(), aaaa: aaaa.sort() };

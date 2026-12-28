@@ -93,10 +93,15 @@ export function ok(data: unknown) {
   return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** Did it fail because the name does not exist? (fetch() wraps the reason in `cause`.) */
-function isUnknownName(error: unknown): boolean {
-  for (let e = error; e instanceof Error; e = e.cause) if (/ENOTFOUND|ENODATA|no_address/.test(e.message)) return true;
-  return false;
+/** What went wrong, when it is something the page has its own words for. (fetch() wraps the reason in `cause`.) */
+function reasonOf(error: unknown): string | null {
+  for (let e = error; e instanceof Error; e = e.cause) {
+    const text = `${(e as NodeJS.ErrnoException).code ?? ''} ${e.message}`;
+    if (/ENOTFOUND|ENODATA|no_address|unknown_name/.test(text)) return 'unknown_name';
+    if (/dnssec_broken|dns_failed/.test(e.message)) return e.message;
+    if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET_ISSUER)/.test(text)) return 'certificate_invalid';
+  }
+  return null;
 }
 
 /**
@@ -108,7 +113,7 @@ export async function respond(load: () => Promise<unknown>, failure = 'lookup_fa
     const data = await load();
     return data instanceof NextResponse ? data : ok(data);
   } catch (error) {
-    return isBlocked(error) ? fail('blocked_address') : fail(isUnknownName(error) ? 'unknown_name' : failure, 422);
+    return isBlocked(error) ? fail('blocked_address') : fail(reasonOf(error) ?? failure, 422);
   }
 }
 

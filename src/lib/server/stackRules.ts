@@ -102,6 +102,14 @@ export const MAIL_PROVIDERS: [RegExp, string][] = [
   [/sakura\.ne\.jp$/, 'さくらのメール'], [/kagoya\.net$/, 'KAGOYA'], [/secureserver\.net$/, 'GoDaddy'], [/migadu\.com$/, 'Migadu'],
 ];
 
+// Services that send mail for a domain, from the include: names in its SPF.
+export const SPF_SERVICES: [RegExp, string][] = [
+  [/salesforce\.com$/, 'Salesforce'], [/mcsv\.net$|mandrillapp\.com$/, 'Mailchimp'], [/zendesk\.com$/, 'Zendesk'], [/mktomail\.com$/, 'Marketo'],
+  [/hubspotemail\.net$/, 'HubSpot'], [/sparkpostmail\.com$/, 'SparkPost'], [/mtasv\.net$|postmarkapp\.com$/, 'Postmark'], [/freshdesk\.com$|freshemail\.io$/, 'Freshdesk'],
+  [/atlassian\.net$/, 'Atlassian'], [/shopify\.com$/, 'Shopify'], [/sendinblue\.com$|brevo\.com$/, 'Brevo'], [/mailjet\.com$/, 'Mailjet'], [/helpscoutemail\.com$/, 'Help Scout'],
+  [/createsend\.com$/, 'Campaign Monitor'], [/firebasemail\.com$/, 'Firebase'], [/stripe\.com$/, 'Stripe'], [/spf\.mandrill/, 'Mailchimp'],
+];
+
 // Hosting that shows in the site's CNAME.
 export const CNAME_HOSTS: { pattern: RegExp; name: string; category: Category }[] = [
   { pattern: /cloudfront\.net$/, name: 'Amazon CloudFront', category: 'cdn' },

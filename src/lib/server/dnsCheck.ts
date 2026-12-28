@@ -1,5 +1,5 @@
 import { reverseLabels, type Address } from '@/lib/ip';
-import { addressesOf, authoritative, doh, hostsOf, only, rcodeName, RECORD_TYPES, RESOLVERS, txtValue, zoneOf, type ResolverName } from './dns';
+import { addressesOf, authoritative, doh, hostsOf, nameState, only, rcodeName, RECORD_TYPES, RESOLVERS, txtValue, zoneOf, type ResolverName } from './dns';
 
 // The DNS tool: every common record of a domain, whether it is signed, and
 // whether resolvers and the domain's own servers agree on its addresses.
@@ -27,7 +27,8 @@ export async function checkDns(domain: string) {
   );
 
   const zone = await zoneOf(domain);
-  const [ds, nameServers] = await Promise.all([doh(zone, 'DS'), hostsOf(zone, 'NS')]);
+  const [ds, nameServers] = await Promise.all([doh(zone, 'DS'), hostsOf(zone, 'NS').catch(() => [])]);
+  const status = rcodeName(results.find(Boolean)?.status ?? -1);
   const [compare, own] = await Promise.all([
     Promise.all((Object.keys(RESOLVERS) as ResolverName[]).map((resolver) => compareResolver(domain, resolver))),
     authoritative(domain, nameServers),
@@ -36,9 +37,9 @@ export async function checkDns(domain: string) {
   return {
     kind: 'domain' as const,
     domain,
-    status: rcodeName(results.find(Boolean)?.status ?? -1),
+    status,
     records,
-    dnssec: { validated: Boolean(results[0]?.ad), signed: only(ds, 'DS').length > 0, zone },
+    dnssec: { validated: Boolean(results[0]?.ad), signed: only(ds, 'DS').length > 0, broken: status === 'SERVFAIL' && (await nameState(domain)) === 'dnssec_broken', zone },
     compare,
     authoritative: own,
   };

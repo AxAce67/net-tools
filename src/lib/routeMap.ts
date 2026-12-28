@@ -29,23 +29,49 @@ export function average(times: number[] = []) {
   return times.length ? times.reduce((a, b) => a + b, 0) / times.length : null;
 }
 
+/** Did two regions get replies too fast for one machine to have sent both? Then many places answer for this address (anycast). */
+export function isAnycast(ping: PingData['results']): boolean {
+  const timed = AGENTS.flatMap((agent) => {
+    const ms = average(ping.find((r) => r.region === agent.region)?.times);
+    return ms === null ? [] : [{ agent, ms }];
+  });
+  // agent A - machine - agent B is at least as long as A - B; light sets the limit, so no slack here.
+  return timed.some((a, i) => timed.slice(i + 1).some((b) => distanceKm(a.agent, b.agent) > (a.ms + b.ms) * 100));
+}
+
+/** Could the replies have come from this place? */
+export function placeFits(place: Place, ping: PingData['results']): boolean {
+  return ping.every((r) => {
+    const ms = average(r.times);
+    return ms === null || plausible(distanceKm(AGENTS.find((a) => a.region === r.region)!, place), ms);
+  });
+}
+
 /**
- * The target's place (null when unknown or implausible), the routers to mark,
- * the lines to draw (straight and dashed until the route is traced) and
- * whether anything was left off.
+ * Where the measured machines are (none when unknown or implausible), the
+ * routers to mark, the lines to draw (straight and dashed until the route is
+ * traced) and whether anything was left off. Large sites give each region
+ * another address, so each region has its own target.
  */
 export function routeMap(ping: PingData['results'], route: RouteData['results'] | null) {
-  const place = ping.find((r) => r.location)?.location ?? null;
   const timeFrom = (region: string) => average(ping.find((r) => r.region === region)?.times);
-  // Some region got a reply too fast for the database's place: the address
-  // answers from several places (anycast) or the place is simply wrong.
-  const fits = !!place && AGENTS.every((agent) => timeFrom(agent.region) === null || plausible(distanceKm(agent, place), timeFrom(agent.region)));
-  const target = fits ? place : null;
-  let dropped = !!place && !fits;
+  let dropped = false;
+  const targetOf = new Map<string, Place>();
+  for (const address of new Set(ping.map((r) => r.address))) {
+    const same = ping.filter((r) => r.address === address);
+    const place = same.find((r) => r.location)?.location;
+    if (!place) continue;
+    if (placeFits(place, same)) for (const r of same) targetOf.set(r.region, place);
+    else dropped = true;
+  }
+  const targets = [...new Set(targetOf.values())];
 
   if (!route) {
-    const lines = target ? AGENTS.map((agent) => ({ points: [[agent.lon, agent.lat], [target.lon, target.lat]] as LonLat[], dashed: true })) : [];
-    return { target, hops: [] as Place[], lines, dropped };
+    const lines = AGENTS.flatMap((agent) => {
+      const target = targetOf.get(agent.region);
+      return target ? [{ points: [[agent.lon, agent.lat], [target.lon, target.lat]] as LonLat[], dashed: true }] : [];
+    });
+    return { targets, hops: [] as Place[], lines, dropped };
   }
 
   const hops: Place[] = [];
@@ -54,6 +80,7 @@ export function routeMap(ping: PingData['results'], route: RouteData['results'] 
     // The reply from the target came back in `total` ms, so a router on the
     // way can't be further off than that time allows (agent → router → target).
     const total = timeFrom(agent.region);
+    const target = targetOf.get(agent.region);
     for (const { location, loss, avg } of route.find((r) => r.region === agent.region)?.hubs ?? []) {
       if (!location || loss === 100) continue;
       const out = distanceKm(agent, location);
@@ -68,5 +95,5 @@ export function routeMap(ping: PingData['results'], route: RouteData['results'] 
     }
     return path.length > 1 ? [{ points: path, dashed: false }] : [];
   });
-  return { target, hops, lines, dropped };
+  return { targets, hops, lines, dropped };
 }

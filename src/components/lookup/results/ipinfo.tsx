@@ -1,21 +1,73 @@
 'use client';
 
+import { useEffect } from 'react';
+import { listText } from '@/i18n/text';
 import { bitsOf, expandAddress, parseAddress, reverseLabels } from '@/lib/ip';
 import { cityName, placeName, providerName } from '@/lib/place';
-import type { IpInfo, IpInfoData } from '@/lib/server/lookup';
-import { Card, Checks, Footnote, Hero, More, Row } from '../../ui';
+import { isAnycast, placeFits } from '@/lib/routeMap';
+import type { IpDetails, IpInfoData } from '@/lib/server/lookup';
+import type { PingData } from '@/lib/server/measure';
+import { Card, Checks, Footnote, Hero, Loading, More, Row } from '../../ui';
+import { useKept } from '../../useKept';
 import WorldMap from '../../WorldMap';
+import { fetchTool } from '../tools';
 import { ToolLink, type ResultProps } from './shared';
+
+type Judged = 'anycast' | 'doubtful' | 'plausible';
+
+const MAX_MEASURED = 4;
+
+/**
+ * The databases give one place per address, also when machines all over the
+ * world answer for it. Pings from the three regions show that, and places
+ * that are too far away for how fast the replies came. Null while measuring.
+ */
+function useJudged(addresses: IpDetails[]): Record<string, Judged> | null {
+  const key = addresses.map((info) => info.ip).join(',');
+  const [judged, setJudged] = useKept<Record<string, Judged> | null>(`judged:${key}`, null);
+  const done = judged !== null;
+  useEffect(() => {
+    if (done) return;
+    let current = true;
+    const measured = addresses.filter((info) => info.location).slice(0, MAX_MEASURED);
+    void Promise.all(
+      measured.map(async (info): Promise<[string, Judged]> => {
+        const ping = await fetchTool<PingData>('/api/measure', info.ip);
+        if (!ping.ok) return [info.ip, 'plausible'];
+        return [info.ip, isAnycast(ping.data.results) ? 'anycast' : placeFits(info.location!, ping.data.results) ? 'plausible' : 'doubtful'];
+      }),
+    ).then((entries) => {
+      if (current) setJudged(Object.fromEntries(entries));
+    });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the addresses
+  }, [key, done]);
+  return judged;
+}
 
 export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData>) {
   const x = t.ipinfo;
-  const located = data.addresses.filter((info) => info.location);
+  const judged = useJudged(data.addresses);
+  const located = data.addresses.filter((info) => info.location && judged?.[info.ip] !== 'anycast' && judged?.[info.ip] !== 'doubtful');
+  // Addresses in the same place share one mark.
+  const places = located.filter((info, i) => located.findIndex((o) => o.location!.lat === info.location!.lat && o.location!.lon === info.location!.lon) === i);
   const single = data.addresses.length === 1;
   const time = (zone: string) => new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
 
-  const facts = (info: IpInfo) => [
-    { label: x.place, value: placeName(info.location, info.country, locale) ?? common.unknown },
+  const facts = (info: IpDetails) => [
+    {
+      label: x.place,
+      value: judged?.[info.ip] === 'anycast' ? x.anycast : (
+        <>
+          {placeName(info.location, info.country, locale) ?? common.unknown}
+          {judged?.[info.ip] === 'doubtful' && <span className="block text-[13px] text-muted-foreground">{x.doubtful}</span>}
+        </>
+      ),
+    },
     ...(single && info.asn ? [] : [{ label: x.provider, value: info.asn ? <ToolLink tool="bgp" q={`AS${info.asn.number}`}>{providerName(info.asn, locale)}</ToolLink> : common.unknown }]),
+    ...(info.kind ? [{ label: x.kind, value: x.kinds[info.kind] }] : []),
     { label: x.network, value: info.network ? <span className="font-mono">{info.network}</span> : common.unknown },
     {
       label: x.hostname,
@@ -24,13 +76,14 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
           <span className="break-all font-mono text-sm">{info.hostname}</span>
           {info.hostnameConfirmed !== null && <span className="block text-[13px] text-muted-foreground">{info.hostnameConfirmed ? x.confirmedYes : x.confirmedNo}</span>}
         </>
-      ) : x.none,
+      ) : info.hostnameFailed ? x.hostnameFailed : x.none,
     },
-    ...(info.location?.timeZone ? [{ label: x.localTime, value: `${time(info.location.timeZone)} ${info.location.timeZone}` }] : []),
+    ...(info.abuse.length ? [{ label: x.abuse, value: <span className="break-all">{listText(locale, info.abuse)}</span> }] : []),
+    ...(info.location?.timeZone && judged?.[info.ip] !== 'anycast' ? [{ label: x.localTime, value: `${time(info.location.timeZone)} ${info.location.timeZone}` }] : []),
   ];
 
   // The same address the way other programs may write it.
-  const forms = (info: IpInfo) => {
+  const forms = (info: IpDetails) => {
     const address = parseAddress(info.ip);
     if (!address) return null;
     return (
@@ -52,14 +105,20 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
           {data.addresses[0].asn ? <ToolLink tool="bgp" q={`AS${data.addresses[0].asn.number}`}>{providerName(data.addresses[0].asn, locale)}</ToolLink> : data.addresses[0].ip}
         </Hero>
       )}
-      {data.addresses.map((info) => (
-        <div key={info.ip} className="mb-3">
-          {!single && <div className="mb-2 break-all font-mono text-lg font-semibold">{info.ip}</div>}
-          <Checks items={facts(info)} />
-        </div>
-      ))}
-      {located.length > 0 && <WorldMap points={located.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: single ? (cityName(info.location, locale) ?? undefined) : info.ip, radius: info.location!.radius }))} />}
-      <Footnote>{x.approx}</Footnote>
+      {data.addresses.map((info, i) =>
+        single ? (
+          <Checks key={info.ip} items={facts(info)} />
+        ) : (
+          // A large site has many, nearly alike: the first in full, the others one tap away.
+          <More key={info.ip} open={i === 0} label={<span className="break-all font-mono">{info.ip}</span>}>
+            <Checks items={facts(info)} />
+          </More>
+        ),
+      )}
+      <div className="mt-3" />
+      {!judged && data.addresses.some((info) => info.location) && <Loading label={x.measuring} />}
+      {judged && located.length > 0 && <WorldMap points={places.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location!.radius }))} />}
+      {(!judged || located.length > 0) && <Footnote>{x.approx}</Footnote>}
       <More label={x.forms}>{data.addresses.map(forms)}</More>
     </>
   );

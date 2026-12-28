@@ -1,6 +1,6 @@
 import { connect } from 'node:net';
 import { cidrContains, parseCidr, type Address } from '@/lib/ip';
-import { parseWhois, type WhoisFields } from '@/lib/whoisText';
+import { isRegistered, parseWhois, type WhoisFields } from '@/lib/whoisText';
 import { cached } from './guard';
 import { safeLookup } from './safeNet';
 
@@ -81,7 +81,9 @@ export async function domainRegistration(domain: string): Promise<Registration |
   for (let i = 0; i < Math.min(labels.length - 1, 3); i++) {
     const name = labels.slice(i).join('.');
     const url = `${base(service[1])}domain/${name}`;
-    const data = await rdapGet(url);
+    // A registry whose RDAP is down may still answer classic WHOIS.
+    const data = await rdapGet(url).catch((error: unknown) => (i === 0 ? undefined : Promise.reject(error)));
+    if (data === undefined) return whoisDomain(domain);
     if (!data) continue;
     const nameservers = (data.nameservers as { ldhName?: string }[] | undefined) ?? [];
     const registrar = flattenEntities(data.entities as Entity[]).find((e) => e.roles?.includes('registrar'));
@@ -93,7 +95,7 @@ export async function domainRegistration(domain: string): Promise<Registration |
       status: (data.status as string[]) ?? [],
       events: events(data.events as Event[]),
       registrar: registrar ? vcardValue(registrar, 'fn') : null,
-      nameServers: nameservers.map((n) => (n.ldhName ?? '').toLowerCase()).filter(Boolean),
+      nameServers: nameservers.map((n) => (n.ldhName ?? '').toLowerCase().replace(/\.$/, '')).filter(Boolean),
       dnssec: (data.secureDNS as { delegationSigned?: boolean } | undefined)?.delegationSigned ?? null,
       contacts: people(data.entities as Entity[]).filter((p) => !p.roles.includes('registrar')),
       abuse: abuseContact(data.entities as Entity[]),
@@ -176,9 +178,14 @@ async function whoisDomain(domain: string): Promise<Registration | null> {
   // IANA names a TLD's WHOIS server on a "whois:" line ("refer:" for some other queries).
   const server = /^(?:whois|refer):\s*(\S+)/im.exec(iana)?.[1];
   if (!server) return null;
-  // JPRS answers in Japanese unless asked for English with "/e".
-  const raw = await whoisQuery(server, server === 'whois.jprs.jp' ? `${domain}/e` : domain);
-  return { source: 'whois', server, kind: 'domain', name: domain, raw: raw.trim(), fields: parseWhois(raw) };
+  // Try the name as typed, then its parents (www.example.co.jp -> example.co.jp).
+  for (let name = domain; name.includes('.'); name = name.slice(name.indexOf('.') + 1)) {
+    // JPRS answers in Japanese unless asked for English with "/e"; DENIC shows name servers only with "-T dn".
+    const raw = await whoisQuery(server, server === 'whois.jprs.jp' ? `${name}/e` : server === 'whois.denic.de' ? `-T dn ${name}` : name);
+    const fields = parseWhois(raw);
+    if (isRegistered(fields)) return { source: 'whois', server, kind: 'domain', name, raw: raw.trim(), fields };
+  }
+  return null;
 }
 
 export type WhoisData = { query: string; result: Registration };

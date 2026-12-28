@@ -282,9 +282,9 @@ export function Checks({ items }: { items: Check[] }) {
 }
 
 /** One topic of supporting detail, closed by default. One `More` per topic, so that its label says exactly what opens. */
-export function More({ label, aside, children }: { label: ReactNode; aside?: ReactNode; children: ReactNode }) {
+export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
-    <details className="group mt-2 rounded-3xl bg-card">
+    <details open={open} className="group mt-2 rounded-3xl bg-card">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl px-5 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">{label}</span>
         {aside !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{aside}</span>}

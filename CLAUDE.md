@@ -36,6 +36,19 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   lines long; the work and the response type (`DnsData`, `SslData`, …) live in
   the matching file in `src/lib/server/`, and the browser imports that type with
   `import type`.
+- A check that could not be made must say so, never look like "no" or "not set":
+  `answer()` in `dns.ts` throws on SERVFAIL (`doh()` does not), `mustWork()` stops
+  a tool early for names that do not exist or have broken DNSSEC, TLS versions are
+  `null` when the server stayed silent, and each blocklist must list its own test
+  entry before "not listed" is believed (`works()` in `dnsbl.ts`).
+- What two tools judge is judged in one place: SPF, DMARC and DKIM in
+  `src/lib/mailPolicy.ts`, the kind of network in `src/lib/networkKind.ts`.
+  Certificate revocation reads the authority's CRL (`src/lib/der.ts`).
+- The IP tool pings the address from the three regions and drops the database's
+  place when the replies came too fast for it, or when it is anycast
+  (`isAnycast`, `placeFits` in `src/lib/routeMap.ts`). `describe()` serves the
+  visitor's own address and asks no outside service about it; `describeMore()`
+  (PeeringDB, RIPEstat) is for looked-up addresses only.
 - Each tool's result view is one file in `src/components/lookup/results/`; what
   they share is in `shared.tsx` there. `src/components/ui.tsx` has the general
   parts (`Checks`, `More`, `RunButton`, `ErrorBox`, `Footnote`, `pill`, …).

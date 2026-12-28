@@ -22,7 +22,7 @@ export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData
         </Surface>
       )}
       <Footnote>
-        {x.note} {x.source}: {data.source}
+        {x.note} {!data.complete && `${x.incomplete} `}{x.source}: {data.source}
       </Footnote>
     </>
   );

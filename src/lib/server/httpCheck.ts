@@ -1,4 +1,5 @@
 import { parseAddress } from '@/lib/ip';
+import { doh, only } from './dns';
 import { normalizeDomain } from './guard';
 import { assertPublic, discard, isAllowedUrl, safeFetch } from './safeNet';
 
@@ -74,6 +75,10 @@ export async function checkUrl(start: URL) {
 
   const final = hops[hops.length - 1];
   const finalHeaders = new Map(final.headers);
+  // HTTP/3 is announced in a header or in DNS; this server speaks no QUIC to try it.
+  const http3 =
+    /\bh3(-\d+)?=/.test(finalHeaders.get('alt-svc') ?? '') ||
+    (await doh(new URL(final.url).hostname, 'HTTPS').then((r) => only(r, 'HTTPS').some((a) => /alpn="?[^" ]*\bh3\b/.test(a.data))).catch(() => false));
   const csp = finalHeaders.get('content-security-policy') ?? '';
   const security = SECURITY_HEADERS.map((name) => {
     let present = finalHeaders.has(name);
@@ -89,6 +94,9 @@ export async function checkUrl(start: URL) {
     final: { url: final.url, status: final.status, server: finalHeaders.get('server') ?? null },
     httpsRedirect: start.protocol === 'http:' ? final.url.startsWith('https:') : null,
     security,
+    http3,
+    // A page meant to stop programs, not what a person in a browser gets.
+    challenged: finalHeaders.has('cf-mitigated') || finalHeaders.has('x-amzn-waf-action') || [403, 429].includes(final.status),
     cookies, // set by the final response
   };
 }

@@ -4,6 +4,7 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
+import { isDataCentre } from '@/lib/networkKind';
 import { Checks, Footnote, Hero, RunButton, type Check } from '../ui';
 import { useKept } from '../useKept';
 import { fetchTrace, usesWarp, type Trace } from './trace';
@@ -12,14 +13,6 @@ import { siteAddresses, webrtcAddresses } from './webrtc';
 // Does this connection look like it goes through a VPN or proxy? Only clues,
 // each shown on its own: the device's time zone against the IP's place, a
 // data-centre network, WebRTC showing another address, Cloudflare WARP.
-
-// Networks that are mostly servers, clouds and VPN exits rather than homes.
-const DATA_CENTRES = [
-  'amazon', 'aws', 'google cloud', 'microsoft', 'azure', 'digitalocean', 'linode', 'akamai', 'ovh', 'hetzner', 'contabo', 'vultr', 'choopa',
-  'm247', 'datacamp', 'cdn77', 'leaseweb', 'oracle', 'alibaba', 'tencent', 'cloudflare', 'g-core', 'gcore', 'packethub', 'hostinger', 'ionos',
-  'scaleway', 'psychz', 'quadranet', 'colocrossing', 'zenlayer', 'hostroyale', 'tzulo', 'clouvider', 'xtom', 'buyvm', 'frantech', 'servers.com',
-  'sakura internet', 'idc frontier', 'kagoya', 'proton', 'mullvad', 'nordvpn', 'expressvpn', 'surfshark', 'private internet access', 'ipxo',
-];
 
 /** "+09:00" style offset of a time zone right now. */
 function offset(timeZone: string): string | null {
@@ -47,7 +40,7 @@ function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], 
 
   const asn = ip?.asn;
   if (asn?.org) {
-    const dc = DATA_CENTRES.some((word) => asn.org.toLowerCase().includes(word));
+    const dc = isDataCentre(asn.org);
     clues.push({ ok: dc ? null : true, label: t.network, value: fill(dc ? t.dataCentre : t.isp, { org: `${asn.org} AS${asn.number}` }) });
   }
 

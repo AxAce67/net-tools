@@ -32,16 +32,19 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
   const leaf = data.chain.at(0);
   const weak = data.versions.TLSv1 || data.versions['TLSv1.1'];
   const over = !!leaf && leaf.daysLeft < 0;
-  const tone: Tone = !leaf || !data.authorized || over ? 'bad' : leaf.daysLeft > 14 ? 'good' : 'warn';
+  const bad = !leaf || !data.authorized || over || data.revoked === true;
+  const tone: Tone = bad ? 'bad' : leaf.endsSoon ? 'warn' : 'good';
+  const reason = data.revoked ? s.errors.CERT_REVOKED : (s.errors[data.authorizationError ?? ''] ?? data.authorizationError);
   const until = leaf && fill(over ? s.sinceDate : s.untilDate, { date: date(leaf.validTo, locale) ?? '', days: Math.abs(leaf.daysLeft) });
   return (
     <>
-      <Hero tone={tone} note={over || data.authorized ? until : data.authorizationError} extra={leaf && <Lifetime from={leaf.validFrom} to={leaf.validTo} tone={tone} label={s.validity} locale={locale} />}>
-        {over ? s.over : !data.authorized || !leaf ? s.invalid : tone === 'warn' ? s.soon : s.valid}
+      <Hero tone={tone} note={over || !bad ? until : <span className="inline-block first-letter:uppercase">{reason}</span>} extra={leaf && <Lifetime from={leaf.validFrom} to={leaf.validTo} tone={tone} label={s.validity} locale={locale} />}>
+        {over ? s.over : bad ? s.invalid : tone === 'warn' ? s.soon : s.valid}
       </Hero>
       <Checks
         items={[
           { ok: weak ? null : true, label: s.versions, value: weak ? s.weak : s.modernOnly, hint: weak ? t.check.advice.oldTls : undefined },
+          ...(data.authorized ? [{ ok: data.revoked === null ? ('info' as const) : !data.revoked, label: s.revocation, value: data.revoked === null ? s.revokedUnknown : data.revoked ? s.revoked : s.notRevoked }] : []),
           { label: s.issuer, value: leaf?.issuer ?? '—' },
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}
@@ -68,7 +71,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
             items={Object.entries(data.versions).map(([version, ok]) => {
               const legacy = version === 'TLSv1' || version === 'TLSv1.1';
               // Not offering an old version is right; not offering a new one is only a pity.
-              return { ok: ok ? (legacy ? null : true) : legacy ? true : null, label: VERSION_LABEL[version] ?? version, value: ok ? <Mono>{data.ciphers[version as keyof typeof data.ciphers]}</Mono> : s.notSupported };
+              return { ok: ok === null ? ('info' as const) : ok ? (legacy ? null : true) : legacy ? true : null, label: VERSION_LABEL[version] ?? version, value: ok ? <Mono>{data.ciphers[version as keyof typeof data.ciphers]}</Mono> : ok === null ? common.unknown : s.notSupported };
             })}
           />
       </More>

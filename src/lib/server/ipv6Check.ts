@@ -1,4 +1,4 @@
-import { addressesOf, hostsOf, mxOf } from './dns';
+import { addressesOf, allAddresses, hostsOf, mustWork, mxOf, zoneOf } from './dns';
 
 // IPv6 readiness from DNS: does the site, its www name, its mail servers and
 // its name servers each have an IPv6 address (AAAA)?
@@ -9,12 +9,20 @@ function withAaaa(hosts: string[]) {
   return Promise.all(hosts.slice(0, MAX_HOSTS).map(async (host) => ({ host, aaaa: await addressesOf(host, 'AAAA').catch(() => []) })));
 }
 
+/** AAAA of the www name, or null when there is no such name (then it cannot lack IPv6 either). */
+async function wwwOf(domain: string): Promise<string[] | null> {
+  if (domain.startsWith('www.')) return null;
+  const addresses = await allAddresses(`www.${domain}`).catch(() => []);
+  return addresses.length ? addresses.filter((a) => a.includes(':')) : null;
+}
+
 export async function checkIpv6(domain: string) {
+  await mustWork(domain);
   const [web, www, mx, ns] = await Promise.all([
     addressesOf(domain, 'AAAA'),
-    domain.startsWith('www.') ? null : addressesOf(`www.${domain}`, 'AAAA'),
+    wwwOf(domain),
     mxOf(domain).then((records) => withAaaa(records.map((r) => r.host).filter(Boolean))),
-    hostsOf(domain, 'NS').then(withAaaa),
+    zoneOf(domain).then((zone) => hostsOf(zone, 'NS')).then(withAaaa),
   ]);
   return { domain, web, www, mx, ns };
 }

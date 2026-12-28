@@ -1,5 +1,5 @@
 import { cached } from './guard';
-import { allAddresses } from './dns';
+import { allAddresses, mustWork } from './dns';
 
 // Routing data from RIPEstat (https://stat.ripe.net), which collects BGP
 // tables from route collectors around the world: which prefix covers an
@@ -32,7 +32,9 @@ export async function routeOfIp(ip: string) {
 
 type AsOverview = { holder: string; announced: boolean; block?: { resource: string; desc: string } };
 type AnnouncedPrefixes = { prefixes: { prefix: string }[] };
-type Neighbours = { neighbour_counts: { left: number; right: number; uncertain: number } };
+type Neighbours = { neighbour_counts: { left: number; right: number; uncertain: number }; neighbours: { asn: number; type: string; power: number }[] };
+
+const MAX_UPSTREAMS = 8;
 
 export async function routeOfAsn(asn: number) {
   const resource = `AS${asn}`;
@@ -42,19 +44,31 @@ export async function routeOfAsn(asn: number) {
     stat<Neighbours>('asn-neighbours', { resource }).catch(() => null),
   ]);
   const prefixes = announced.prefixes.map((p) => p.prefix);
+  // Those that carry the most of its routes first.
+  const main = (neighbours?.neighbours ?? []).filter((n) => n.type === 'left').sort((a, b) => b.power - a.power).slice(0, MAX_UPSTREAMS);
+  const via = await Promise.all(main.map(async (n) => ({ asn: n.asn, holder: await stat<AsOverview>('as-overview', { resource: `AS${n.asn}` }).then((o) => o.holder).catch(() => null) })));
   return {
     asn,
     holder: overview.holder,
     announced: overview.announced,
     v4: prefixes.filter((p) => !p.includes(':')),
     v6: prefixes.filter((p) => p.includes(':')),
+    via,
     upstreams: neighbours?.neighbour_counts.left ?? null,
     downstreams: neighbours?.neighbour_counts.right ?? null,
   };
 }
 
+/** Who to tell about abuse from an address, as the registries publish it. */
+export async function abuseContacts(ip: string): Promise<string[]> {
+  const { abuse_contacts: contacts } = await stat<{ abuse_contacts: string[] }>('abuse-contact-finder', { resource: ip });
+  // Japan's registry stands in where a provider has published nothing; it does not handle abuse.
+  return contacts.filter((address) => address !== 'hostmaster@nic.ad.jp');
+}
+
 /** A domain's routing: each of its addresses (up to four). */
 export async function routeOfDomain(domain: string) {
+  await mustWork(domain);
   const ips = (await allAddresses(domain)).slice(0, 4);
   return { domain, addresses: await Promise.all(ips.map(routeOfIp)) };
 }

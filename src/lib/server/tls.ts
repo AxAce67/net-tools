@@ -1,8 +1,9 @@
 import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
 import { connect, type DetailedPeerCertificate, type PeerCertificate, type TLSSocket } from 'node:tls';
+import { crlUrls, isRevoked } from '@/lib/der';
 import { cached } from './guard';
-import { assertPublic, safeLookup } from './safeNet';
+import { assertPublic, discard, readBytes, safeFetch, safeLookup } from './safeNet';
 
 // Opens a TLS connection the way a browser would (SNI = the host name) and
 // reports the certificate chain, whether it validates, and which protocol
@@ -14,6 +15,8 @@ type Cert = {
   validFrom: string;
   validTo: string;
   daysLeft: number;
+  /** Should have been renewed by now: two weeks before the end, sooner for certificates that live only days. */
+  endsSoon: boolean;
   san: string[];
   serial: string;
   fingerprint256: string;
@@ -35,15 +38,36 @@ function signatureOf(raw: Buffer): string | null {
   }
 }
 
+const CRL_LIMIT = 10 * 1024 * 1024;
+
+/** Has the authority taken the certificate back? Null when its list could not be read. */
+async function revoked(cert: PeerCertificate): Promise<boolean | null> {
+  try {
+    const [url] = crlUrls(cert.raw);
+    if (!url) return null;
+    const response = await safeFetch(new URL(url), { timeoutMs: 6_000 });
+    if (!response.ok) {
+      await discard(response);
+      return null;
+    }
+    const list = await readBytes(response, CRL_LIMIT);
+    return list.length < CRL_LIMIT ? isRevoked(list, cert.serialNumber) : null;
+  } catch {
+    return null;
+  }
+}
+
 function describeCert(cert: PeerCertificate): Cert {
+  const [from, to] = [new Date(cert.valid_from).getTime(), new Date(cert.valid_to).getTime()];
   const name = (part: Record<string, string | string[]> | undefined) => (part ? String(part.CN ?? part.O ?? Object.values(part)[0] ?? '') : '');
   const key = cert as PeerCertificate & { asn1Curve?: string; bits?: number; pubkey?: Buffer };
   return {
     subject: name(cert.subject as unknown as Record<string, string>),
     issuer: name(cert.issuer as unknown as Record<string, string>),
-    validFrom: new Date(cert.valid_from).toISOString(),
-    validTo: new Date(cert.valid_to).toISOString(),
-    daysLeft: Math.floor((new Date(cert.valid_to).getTime() - Date.now()) / 86_400_000),
+    validFrom: new Date(from).toISOString(),
+    validTo: new Date(to).toISOString(),
+    daysLeft: Math.floor((to - Date.now()) / 86_400_000),
+    endsSoon: to - Date.now() < Math.min(14 * 86_400_000, (to - from) / 4),
     san: (cert.subjectaltname ?? '').split(', ').filter(Boolean).map((s) => s.replace(/^DNS:/, '')),
     serial: cert.serialNumber,
     fingerprint256: cert.fingerprint256,
@@ -76,9 +100,23 @@ function handshake(host: string, port: number, version?: TlsVersion) {
   });
 }
 
+/** The cipher used with one version, or how the server turned it down; no answer at all says nothing about the version. */
+async function cipherFor(host: string, port: number, version: TlsVersion): Promise<string> {
+  try {
+    const connection = await handshake(host, port, version);
+    const used = connection.getCipher();
+    connection.destroy();
+    return used?.standardName ?? used?.name ?? '';
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    return message === 'timeout' ? 'silent' : code === 'ECONNRESET' ? 'reset' : 'refused';
+  }
+}
+
 async function inspect(host: string, port = 443) {
   await assertPublic(host);
-  const socket = await handshake(host, port);
+  // Some servers drop a connection now and then: one more try before calling it down.
+  const socket = await handshake(host, port).catch(() => handshake(host, port));
   try {
     const leaf = socket.getPeerCertificate(true) as DetailedPeerCertificate;
     const chain: Cert[] = [];
@@ -101,22 +139,15 @@ async function inspect(host: string, port = 443) {
       keyExchange: exchange?.name ?? exchange?.type ?? null,
       chain,
     };
-    const versions = await Promise.all(
-      TLS_VERSIONS.map(async (version) => {
-        try {
-          const connection = await handshake(host, port, version);
-          const used = connection.getCipher();
-          connection.destroy();
-          return [version, used?.standardName ?? used?.name ?? ''] as const;
-        } catch {
-          return [version, null] as const;
-        }
-      }),
-    );
+    const revocation = socket.authorized ? revoked(leaf) : null;
+    const versions = await Promise.all(TLS_VERSIONS.map(async (version) => [version, await cipherFor(host, port, version)] as [TlsVersion, string]));
+    // Some servers cut off several connections at once, which looks like a refusal: ask those again, one by one.
+    for (const entry of versions) if (entry[1] === 'reset') entry[1] = await cipherFor(host, port, entry[0]);
     return {
       ...result,
-      versions: Object.fromEntries(versions.map(([version, used]) => [version, used !== null])) as Record<TlsVersion, boolean>,
-      ciphers: Object.fromEntries(versions) as Record<TlsVersion, string | null>,
+      revoked: await revocation,
+      versions: Object.fromEntries(versions.map(([version, used]) => [version, used === 'silent' ? null : used !== 'refused' && used !== 'reset'])) as Record<TlsVersion, boolean | null>,
+      ciphers: Object.fromEntries(versions) as Record<TlsVersion, string>, // only meaningful for the versions accepted
     };
   } finally {
     socket.destroy();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseWhois } from './whoisText.ts';
+import { isRegistered, parseWhois } from './whoisText.ts';
 
 test('the usual "Name: value" layout', () => {
   const w = parseWhois(`Domain Name: example.sh\r
@@ -34,4 +34,10 @@ p. [Name Server]                ns1.example.co.jp
 [State]                         Connected (2027/01/31)
 [Registered Date]               2001/01/22`);
   assert.deepEqual([w.registrant, w.expires, w.registered, w.nameServers], ['Example Co.,Ltd.', '2027-01-31', '2001-01-22', ['ns1.example.co.jp']]);
+});
+
+test('answers about names nobody registered', () => {
+  assert.equal(isRegistered(parseWhois('Domain: nobody.de\nStatus: free\n')), false);
+  assert.equal(isRegistered(parseWhois('No match!!\n')), false);
+  assert.equal(isRegistered(parseWhois('Domain: heise.de\nNserver: ns.heise.de 193.99.145.37\nStatus: connect\n')), true);
 });

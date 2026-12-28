@@ -3,27 +3,25 @@
 import { useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { fill, listText, withNote } from '@/i18n/text';
+import { dmarcStrength, spfStrength, type Strength } from '@/lib/mailPolicy';
 import type { MailData } from '@/lib/server/mail';
 import SearchBox from '../../SearchBox';
 import { Badge, Checks, Hero, More, Muted, Row, Status, Table, type Tone } from '../../ui';
 import { Mono, ToolLink, type ResultProps } from './shared';
 
+const TONES: Record<Strength, Tone> = { good: 'good', weak: 'warn', broken: 'bad', missing: 'bad' };
+
 function mailTones(data: MailData): Record<'mx' | 'spf' | 'dkim' | 'dmarc', Tone> {
-  const policy = data.dmarc?.tags.p?.toLowerCase();
-  const spf: Tone = !data.spf
-    ? 'bad'
-    : data.spf.count > 1 || data.spf.lookups > data.spf.limit || data.spf.all === '+' || data.spf.all === ''
-      ? 'bad'
-      : data.spf.all === '-' || data.spf.all === '~' || (data.spf.all === null && /\sredirect=/i.test(data.spf.record))
-        ? 'good'
-        : 'warn';
-  const dmarc: Tone = !data.dmarc ? 'bad' : policy === 'reject' || policy === 'quarantine' ? 'good' : 'warn';
-  const dkim: Tone = data.dkim.found.length ? 'good' : 'warn';
-  const mx: Tone = data.mx.records.length || data.mx.nullMx ? 'good' : 'warn';
-  return { mx, spf, dkim, dmarc };
+  return {
+    mx: data.mx.records.length || data.mx.nullMx ? 'good' : 'warn',
+    spf: TONES[spfStrength(data.spf)],
+    // Not finding a key proves nothing: only the common selector names were tried.
+    dkim: data.dkim.found.length ? 'good' : 'neutral',
+    dmarc: TONES[dmarcStrength(data.dmarc?.policy ?? null)],
+  };
 }
 
-const okOf = (tone: Tone) => (tone === 'good' ? true : tone === 'bad' ? false : null);
+const okOf = (tone: Tone) => (tone === 'good' ? true : tone === 'bad' ? false : tone === 'neutral' ? ('info' as const) : null);
 
 function SelectorForm({ label }: { label: string }) {
   const router = useRouter();
@@ -46,13 +44,15 @@ function SelectorForm({ label }: { label: string }) {
 export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
   const m = t.mail;
   const tones = mailTones(data);
-  const policy = data.dmarc?.tags.p?.toLowerCase();
+  const policy = data.dmarc?.policy;
   const label = (tone: Tone) => (tone === 'neutral' ? '—' : common.tone[tone]);
-  const good = Object.values(tones).filter((tone) => tone === 'good').length;
+  // Forged mail is stopped by DMARC with SPF; the rest adds to that.
+  const guarded = tones.dmarc === 'good' && tones.spf === 'good';
+  const open = tones.dmarc === 'bad' && tones.spf === 'bad';
   return (
     <>
-      <Hero tone={tones.dmarc === 'good' && tones.spf === 'good' ? (good === 4 ? 'good' : 'warn') : tones.dmarc === 'bad' && tones.spf === 'bad' ? 'bad' : 'warn'}>
-        {tones.dmarc === 'bad' && tones.spf === 'bad' ? m.open : good === 4 ? m.protected : m.gaps}
+      <Hero tone={guarded ? 'good' : open ? 'bad' : 'warn'}>
+        {open ? m.open : guarded ? m.protected : m.gaps}
       </Hero>
       <Checks
         items={[
@@ -61,9 +61,10 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
             label: m.short.mx,
             value: data.mx.nullMx ? m.nullMx : data.mx.records.length ? <span className="font-mono text-sm">{data.mx.records[0].host}{data.mx.records.length > 1 ? ` ${fill(m.short.more, { count: data.mx.records.length - 1 })}` : ''}</span> : m.noMx,
           },
-          { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : m.short.weak, hint: data.spf ? undefined : t.check.advice.spf },
+          { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : tones.spf === 'bad' ? m.short.broken : m.short.weak, hint: data.spf ? undefined : t.check.advice.spf },
           { ok: okOf(tones.dkim), label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.short.notFound },
           { ok: okOf(tones.dmarc), label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[policy ?? ''] ?? policy ?? '—'), hint: tones.dmarc === 'good' ? undefined : t.check.advice.dmarc },
+          ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
         ]}
       />
       <More label={m.mx} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
@@ -135,7 +136,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
       </More>
 
       <More label={[m.mtaSts, m.tlsRpt, m.bimi].join(common.sep)}>
-        <Row label={m.mtaSts}>{data.mtaSts.record ? <Mono>{data.mtaSts.record}</Mono> : <Muted>{m.notSet}</Muted>}</Row>
+        <Row label={m.mtaSts}>{data.mtaSts.record ? <><Mono>{data.mtaSts.record}</Mono>{!data.mtaSts.enforced && <span className="block text-sm">{m.mtaStsOff}</span>}</> : <Muted>{m.notSet}</Muted>}</Row>
         {data.mtaSts.policy && (
           <Row label="mta-sts.txt">
             <pre className="whitespace-pre-wrap break-all font-mono text-xs">{data.mtaSts.policy}</pre>

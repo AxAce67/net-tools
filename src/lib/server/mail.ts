@@ -1,5 +1,7 @@
-import { doh, mxOf, only, txtValue, zoneOf } from './dns';
+import { dmarcPolicy, isDkimKey } from '@/lib/mailPolicy';
+import { doh, mustWork, mxOf, only, txtValue } from './dns';
 import { discard, readLimited, safeFetch } from './safeNet';
+import { MAIL_PROVIDERS, SPF_SERVICES } from './stackRules';
 
 // Email-related DNS of a domain: where mail goes (MX) and the records that
 // tell other servers how to trust it (SPF, DKIM, DMARC, MTA-STS, TLS-RPT, BIMI).
@@ -38,18 +40,49 @@ async function spfLookups(record: string, depth = 0, budget = { queries: 0 }): P
     count++;
     if ((name === 'include' || name === 'redirect') && value && depth < 4 && budget.queries < 20) {
       budget.queries++;
-      const nested = (await txt(value).catch(() => [])).find((t) => /^v=spf1(\s|$)/i.test(t));
+      const nested = (await txt(value).catch(() => [])).find(isSpf);
       if (nested) count += await spfLookups(nested, depth + 1, budget);
     }
   }
   return count;
 }
 
+const isSpf = (text: string) => /^v=spf1(\s|$)/i.test(text);
+
+/** What a record says about everyone it does not list; without an "all", redirect= hands that to another domain. */
+async function spfAll(record: string, depth = 0): Promise<string | null> {
+  const all = /\s([+?~-]?)all\b/i.exec(record)?.[1];
+  if (all !== undefined) return all;
+  const target = /\sredirect=(\S+)/i.exec(record)?.[1];
+  const next = target && depth < 4 ? (await txt(target).catch(() => [])).find(isSpf) : undefined;
+  return next ? spfAll(next, depth + 1) : null;
+}
+
+/** The services a record lets send mail, by name where we know them. */
+function spfServices(record: string): string[] {
+  const domains = [...record.matchAll(/\s[+?~-]?(?:include:|redirect=)(\S+)/gi)].map((m) => m[1].toLowerCase());
+  return [...new Set(domains.map((name) => [...SPF_SERVICES, ...MAIL_PROVIDERS].find(([pattern]) => pattern.test(name))?.[1] ?? name))];
+}
+
+/** The DMARC record that applies: the domain's own, else that of the nearest parent that has one. */
+async function dmarcOf(domain: string) {
+  for (let name = domain; name.includes('.'); name = name.slice(name.indexOf('.') + 1)) {
+    const records = (await txt(`_dmarc.${name}`)).filter((t) => /^v=DMARC1/i.test(t));
+    if (records.length > 1) return null; // receivers ignore them all
+    if (records.length) {
+      const parsed = tags(records[0]);
+      return { record: records[0], from: name, tags: parsed, policy: dmarcPolicy(parsed, name !== domain) };
+    }
+  }
+  return null;
+}
+
 export async function checkMail(domain: string, extraSelector: string | null) {
-  const [mxRecords, rootTxt, dmarcOwn, mtaSts, tlsRpt, bimi] = await Promise.all([
+  await mustWork(domain);
+  const [mxRecords, rootTxt, dmarc, mtaSts, tlsRpt, bimi] = await Promise.all([
     mxOf(domain),
     txt(domain),
-    txt(`_dmarc.${domain}`),
+    dmarcOf(domain),
     txt(`_mta-sts.${domain}`),
     txt(`_smtp._tls.${domain}`),
     txt(`default._bimi.${domain}`),
@@ -57,33 +90,23 @@ export async function checkMail(domain: string, extraSelector: string | null) {
 
   const nullMx = mxRecords.length === 1 && mxRecords[0].host === '';
 
-  const spfRecords = rootTxt.filter((t) => /^v=spf1(\s|$)/i.test(t));
+  const spfRecords = rootTxt.filter(isSpf);
   const spf = spfRecords.length
     ? {
         record: spfRecords[0],
         count: spfRecords.length,
-        all: /\s([+?~-]?)all\b/i.exec(spfRecords[0])?.[1] ?? null,
+        all: await spfAll(spfRecords[0]),
+        services: spfServices(spfRecords[0]),
         lookups: await spfLookups(spfRecords[0]),
         limit: SPF_LOOKUP_LIMIT,
       }
     : null;
 
-  // Without its own _dmarc record, a subdomain falls under its organisational domain.
-  let dmarcRecord = dmarcOwn.find((t) => /^v=DMARC1/i.test(t)) ?? null;
-  let dmarcFrom = domain;
-  if (!dmarcRecord) {
-    const zone = await zoneOf(domain);
-    if (zone !== domain) {
-      dmarcRecord = (await txt(`_dmarc.${zone}`)).find((t) => /^v=DMARC1/i.test(t)) ?? null;
-      dmarcFrom = zone;
-    }
-  }
-
   const selectors = [...new Set([...(extraSelector ? [extraSelector] : []), ...DKIM_SELECTORS])];
   const dkim = (
     await Promise.all(
       selectors.map(async (selector) => {
-        const record = (await txt(`${selector}._domainkey.${domain}`).catch(() => [])).find((t) => /(^|;)\s*(v=DKIM1|p=)/i.test(t));
+        const record = (await txt(`${selector}._domainkey.${domain}`).catch(() => [])).find(isDkimKey);
         return record ? { selector, record } : null;
       }),
     )
@@ -104,9 +127,10 @@ export async function checkMail(domain: string, extraSelector: string | null) {
     domain,
     mx: { records: nullMx ? [] : mxRecords, nullMx },
     spf,
-    dmarc: dmarcRecord ? { record: dmarcRecord, from: dmarcFrom, tags: tags(dmarcRecord) } : null,
+    dmarc,
     dkim: { found: dkim, checked: selectors.length },
-    mtaSts: { record: mtaSts.find((t) => /^v=STSv1/i.test(t)) ?? null, policy: mtaStsPolicy },
+    // Only "enforce" makes senders insist on encryption; without the policy file the record does nothing.
+    mtaSts: { record: mtaSts.find((t) => /^v=STSv1/i.test(t)) ?? null, policy: mtaStsPolicy, enforced: /^mode:\s*enforce\s*$/im.test(mtaStsPolicy ?? '') },
     tlsRpt: tlsRpt.find((t) => /^v=TLSRPTv1/i.test(t)) ?? null,
     bimi: bimi.find((t) => /^v=BIMI1/i.test(t)) ?? null,
   };

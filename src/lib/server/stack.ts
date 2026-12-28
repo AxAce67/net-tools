@@ -1,6 +1,6 @@
 import { parseAddress } from '@/lib/ip';
 import { checkUrl } from './httpCheck';
-import { addressesOf, hostsOf, mxOf, zoneOf } from './dns';
+import { addressesOf, hostsOf, mustWork, mxOf, zoneOf } from './dns';
 import { describe } from './lookup';
 import { fetchPage } from './page';
 import { inspectTls } from './tls';
@@ -20,6 +20,7 @@ function provider(hosts: string[], table: [RegExp, string][]): string | null {
 }
 
 export async function inspectStack(domain: string) {
+  await mustWork(domain);
   const zone = await zoneOf(domain).catch(() => domain);
   const [cnames, a, aaaa, ns, mx] = await Promise.all([
     hostsOf(domain, 'CNAME').catch(() => []),

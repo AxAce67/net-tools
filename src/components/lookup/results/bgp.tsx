@@ -38,6 +38,11 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
             />
           </Surface>
         )}
+        {data.via.length > 0 && (
+          <More label={b.via} aside={data.via.length}>
+            <Table columns={['AS', b.holder]} rows={data.via.map((as) => [<ToolLink key="a" tool="bgp" q={`AS${as.asn}`} />, as.holder ?? common.unknown])} nowrap={[0]} />
+          </More>
+        )}
         <Footnote>{b.source}</Footnote>
       </>
     );

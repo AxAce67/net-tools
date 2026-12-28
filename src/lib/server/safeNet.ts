@@ -93,7 +93,11 @@ export async function discard(response: Response): Promise<void> {
 
 /** Read at most `limit` bytes of a response as text, then stop the download. */
 export async function readLimited(response: Response, limit: number): Promise<string> {
-  if (!response.body) return '';
+  return (await readBytes(response, limit)).toString('utf8');
+}
+
+export async function readBytes(response: Response, limit: number): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -104,5 +108,5 @@ export async function readLimited(response: Response, limit: number): Promise<st
     size += value.length;
   }
   await reader.cancel().catch(() => {});
-  return Buffer.concat(chunks).subarray(0, limit).toString('utf8');
+  return Buffer.concat(chunks).subarray(0, limit);
 }

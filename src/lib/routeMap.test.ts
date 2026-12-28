@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PingData, RouteData } from './server/measure.ts';
-import { distanceKm, plausible, routeMap } from './routeMap.ts';
+import { distanceKm, isAnycast, placeFits, plausible, routeMap } from './routeMap.ts';
 
 const at = (lat: number, lon: number) => ({ city: null, region: null, cityJa: null, regionJa: null, lat, lon, radius: null, timeZone: null });
 const TOKYO = at(35.68, 139.69);
@@ -19,7 +19,7 @@ test('distance and what a round trip allows', () => {
 
 test('a target every region can plausibly reach is drawn with dashed lines', () => {
   const map = routeMap(ping(TOKYO, 9, 120, 70), null);
-  assert.equal(map.target, TOKYO);
+  assert.deepEqual(map.targets, [TOKYO]);
   assert.equal(map.lines.length, 3);
   assert.ok(map.lines.every((l) => l.dashed));
   assert.equal(map.dropped, false);
@@ -27,7 +27,7 @@ test('a target every region can plausibly reach is drawn with dashed lines', () 
 
 test('an anycast target (fast from everywhere) is left off', () => {
   const map = routeMap(ping(TOKYO, 2, 2, 2), null);
-  assert.deepEqual([map.target, map.lines.length, map.dropped], [null, 0, true]);
+  assert.deepEqual([map.targets.length, map.lines.length, map.dropped], [0, 0, true]);
 });
 
 test('the traced route skips silent, unknown and impossible routers', () => {
@@ -36,4 +36,20 @@ test('the traced route skips silent, unknown and impossible routers', () => {
   assert.equal(map.hops.length, 1);
   assert.deepEqual(map.lines.map((l) => l.points.length), [2]);
   assert.equal(map.dropped, true);
+});
+
+test('each region is drawn to the machine it measured', () => {
+  const [jp, us, sg] = ping(TOKYO, 8, 65, 2);
+  const SINGAPORE = at(1.29, 103.85);
+  const map = routeMap([{ ...jp, address: 'a' }, { ...us, address: 'b', location: null }, { ...sg, address: 'c', location: SINGAPORE }], null);
+  assert.deepEqual(map.targets, [TOKYO, SINGAPORE]);
+  assert.equal(map.lines.length, 2);
+  assert.equal(map.dropped, false);
+});
+
+test('anycast is told from the times alone', () => {
+  assert.equal(isAnycast(ping(null, 1.3, 12, 1.2)), true); // 1.1.1.1
+  assert.equal(isAnycast(ping(null, 9, 120, 70)), false); // one machine in Tokyo
+  assert.equal(placeFits(LONDON, ping(LONDON, 9, 120, 70)), false);
+  assert.equal(placeFits(TOKYO, ping(TOKYO, 9, 120, 70)), true);
 });

@@ -1,7 +1,10 @@
 import { lookup as lookupHost, reverse } from 'node:dns/promises';
 import type { CityResponse } from 'mmdb-lib';
 import { classify, formatAddress, maskOf, parseAddress, type Address } from '@/lib/ip';
+import { networkKind, type NetworkKind } from '@/lib/networkKind';
+import { abuseContacts } from './bgp';
 import { dbs, geoReady } from './geoDatabases';
+import { cached } from './guard';
 
 // What we know about an address: place and provider (from the databases on
 // this server, see geoDatabases.ts) and its reverse DNS name.
@@ -13,6 +16,8 @@ export type IpInfo = {
   hostname: string | null;
   /** Does the reverse name lead back to this address? Null without a name, or when that could not be checked. */
   hostnameConfirmed: boolean | null;
+  /** The question about the name got no answer, so there may well be one. */
+  hostnameFailed: boolean;
   /** The block of addresses that belongs to the same provider, from the AS database. */
   network: string | null;
   country: { code: string; name: Record<string, string> } | null;
@@ -57,15 +62,23 @@ export function locate(ip: string): IpInfo['location'] {
 
 const within = <T>(ms: number, promise: Promise<T>): Promise<T | null> => Promise.race([promise.catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
-async function reverseName(ip: string): Promise<Pick<IpInfo, 'hostname' | 'hostnameConfirmed'>> {
-  const hostname = (await within(1_500, reverse(ip)))?.[0] ?? null;
-  if (!hostname) return { hostname: null, hostnameConfirmed: null };
+async function reverseName(address: Address): Promise<Pick<IpInfo, 'hostname' | 'hostnameConfirmed' | 'hostnameFailed'>> {
+  const ip = formatAddress(address);
+  const names = await within(
+    1_500,
+    reverse(ip).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOTFOUND' || error.code === 'ENODATA') return [];
+      throw error;
+    }),
+  );
+  const hostname = names?.[0] ?? null;
+  if (!hostname) return { hostname: null, hostnameConfirmed: null, hostnameFailed: names === null };
   const back = await within(1_000, lookupHost(hostname, { all: true }));
   const same = (other: string) => {
     const address = parseAddress(other);
     return address !== null && formatAddress(address) === ip;
   };
-  return { hostname, hostnameConfirmed: back ? back.some((a) => same(a.address)) : null };
+  return { hostname, hostnameConfirmed: back ? back.some((a) => same(a.address)) : null, hostnameFailed: false };
 }
 
 function networkOf(address: Address): string | null {
@@ -74,6 +87,16 @@ function networkOf(address: Address): string | null {
   // IPv4 sits inside the database's IPv6 tree, 96 bits down.
   const prefix = address.family === 4 && length > 32 ? length - 96 : length;
   return `${formatAddress({ family: address.family, value: address.value & maskOf(address.family, prefix) })}/${prefix}`;
+}
+
+/** How a network describes itself in PeeringDB ("Content", "Cable/DSL/ISP" …), if it is there. */
+function peeringDbType(asn: number): Promise<string | null> {
+  return cached(`peeringdb:${asn}`, 24 * 3600_000, async () => {
+    const response = await fetch(`https://www.peeringdb.com/api/net?asn=${asn}&fields=info_type`, { signal: AbortSignal.timeout(4_000) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`peeringdb_${response.status}`);
+    return ((await response.json()) as { data: { info_type?: string }[] }).data[0]?.info_type || null;
+  });
 }
 
 export async function describe(address: Address): Promise<IpInfo> {
@@ -86,7 +109,7 @@ export async function describe(address: Address): Promise<IpInfo> {
     ip,
     family: address.family,
     scope,
-    ...(scope === 'global' ? await reverseName(ip) : { hostname: null, hostnameConfirmed: null }),
+    ...(scope === 'global' ? await reverseName(address) : { hostname: null, hostnameConfirmed: null, hostnameFailed: false }),
     network: scope === 'global' ? networkOf(address) : null,
     location: scope === 'global' ? locate(ip) : null,
     country: country?.iso_code ? { code: country.iso_code, name: { en: country.names?.en ?? country.iso_code, ja: country.names?.ja ?? country.names?.en ?? country.iso_code } } : null,
@@ -94,4 +117,14 @@ export async function describe(address: Address): Promise<IpInfo> {
   };
 }
 
-export type IpInfoData = { domain?: string; addresses: IpInfo[] };
+/** What the IP tool adds: these ask outside services, so they are never done for a visitor's own address on the first page. */
+export type IpDetails = IpInfo & { kind: NetworkKind | null; abuse: string[] };
+
+export async function describeMore(address: Address): Promise<IpDetails> {
+  const info = await describe(address);
+  const { asn } = info;
+  const [type, abuse] = await Promise.all([asn ? peeringDbType(asn.number).catch(() => null) : null, info.scope === 'global' ? abuseContacts(info.ip).catch(() => []) : []]);
+  return { ...info, kind: asn ? networkKind(asn.org, type) : null, abuse };
+}
+
+export type IpInfoData = { domain?: string; addresses: IpDetails[] };

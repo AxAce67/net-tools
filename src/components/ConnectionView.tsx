@@ -144,7 +144,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
       <div className="mt-8">
         <More label={t.details}>
-          <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{common.none}</Muted> : <Muted>{common.loading}</Muted>}</Row>
+          <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{info.hostnameFailed ? common.unknown : common.none}</Muted> : <Muted>{common.loading}</Muted>}</Row>
           <Row label={lookup.ipinfo.network} mono>{info?.network ?? <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
           <Row label={t.scope}>{info?.scope ? t.scopes[info.scope] ?? info.scope : <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
           <Row label={t.families.preferred}>{info?.family ? `IPv${info.family}` : <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>

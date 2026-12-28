@@ -1,6 +1,7 @@
+import { dmarcStrength, spfStrength } from '@/lib/mailPolicy';
 import { checkUrl } from './httpCheck';
 import { checkMail } from './mail';
-import { addressesOf, doh, hostsOf, only, zoneOf } from './dns';
+import { addressesOf, answer, doh, hostsOf, nameState, only, zoneOf } from './dns';
 import { inspectTls } from './tls';
 import { fetchText } from './page';
 
@@ -27,6 +28,8 @@ async function anyIpv6(hosts: string[]): Promise<boolean> {
 }
 
 export async function checkDomain(domain: string) {
+  const state = await nameState(domain);
+  if (state === 'missing' || state === 'dns_failed') throw new Error(state === 'missing' ? 'unknown_name' : state);
   const zone = await zoneOf(domain).catch(() => domain);
   const [a, v6, ns, ds, caa, tls, http, mail, securityTxt] = await Promise.all([
     attempt(() => addressesOf(domain, 'A')),
@@ -36,12 +39,13 @@ export async function checkDomain(domain: string) {
     attempt(async () => {
       // CAA applies from the closest name that has it, up to the zone.
       for (let name = domain; ; name = name.slice(name.indexOf('.') + 1)) {
-        const records = only(await doh(name, 'CAA'), 'CAA');
+        const records = only(await answer(name, 'CAA'), 'CAA');
         if (records.length || name === zone || !name.includes('.')) return records.map((r) => r.data);
       }
     }),
     attempt(() => inspectTls(domain)),
-    attempt(() => checkUrl(new URL(`http://${domain}/`))),
+    // Without an answer on port 80, HTTPS still tells about the headers.
+    attempt(async () => (await attempt(() => checkUrl(new URL(`http://${domain}/`)))) ?? checkUrl(new URL(`https://${domain}/`))),
     attempt(() => checkMail(domain, null)),
     attempt(async () => (await fetchText(new URL(`https://${domain}/.well-known/security.txt`))) ?? (await fetchText(new URL(`https://${domain}/security.txt`)))),
   ]);
@@ -49,32 +53,33 @@ export async function checkDomain(domain: string) {
   const hasWeb = (a?.length ?? 0) + (v6?.length ?? 0) > 0;
   const web: Item[] = [];
   if (!hasWeb) {
-    web.push({ id: 'noWeb', verdict: 'info' });
+    web.push({ id: 'noWeb', verdict: a === null && v6 === null ? 'error' : 'info' });
   } else {
     const leaf = tls?.chain[0];
     web.push(
-      !tls ? { id: 'https', verdict: 'fail' } : { id: 'https', verdict: tls.authorized ? 'pass' : 'fail', value: tls.authorized ? leaf?.issuer : tls.authorizationError },
-      leaf ? { id: 'certDays', verdict: leaf.daysLeft > 14 ? 'pass' : leaf.daysLeft >= 0 ? 'warn' : 'fail', value: leaf.daysLeft } : { id: 'certDays', verdict: 'error' },
-      tls ? { id: 'tls13', verdict: tls.versions['TLSv1.3'] ? 'pass' : 'warn' } : { id: 'tls13', verdict: 'error' },
-      tls ? { id: 'oldTls', verdict: tls.versions['TLSv1.1'] || tls.versions.TLSv1 ? 'fail' : 'pass' } : { id: 'oldTls', verdict: 'error' },
+      !tls ? { id: 'https', verdict: 'fail' } : { id: 'https', verdict: tls.authorized && !tls.revoked ? 'pass' : 'fail', value: tls.revoked ? 'CERT_REVOKED' : tls.authorized ? leaf?.issuer : tls.authorizationError },
+      leaf ? { id: 'certDays', verdict: leaf.daysLeft < 0 ? 'fail' : leaf.endsSoon ? 'warn' : 'pass', value: leaf.daysLeft } : { id: 'certDays', verdict: 'error' },
+      { id: 'tls13', verdict: !tls || tls.versions['TLSv1.3'] === null ? 'error' : tls.versions['TLSv1.3'] ? 'pass' : 'warn' },
+      { id: 'oldTls', verdict: !tls ? 'error' : tls.versions['TLSv1.1'] || tls.versions.TLSv1 ? 'fail' : 'pass' },
     );
     if (http) {
       const header = (name: string) => http.security.find((h) => h.name === name)?.present ?? false;
       const present = http.security.filter((h) => h.present).length;
+      const unlike = http.challenged || http.final.status >= 400;
       web.push(
-        { id: 'redirect', verdict: http.httpsRedirect ? 'pass' : 'fail' },
-        { id: 'hsts', verdict: header('strict-transport-security') ? 'pass' : 'warn' },
-        { id: 'headers', verdict: present >= 4 ? 'pass' : present >= 2 ? 'warn' : 'fail', value: `${present} / ${http.security.length}` },
+        { id: 'redirect', verdict: http.httpsRedirect === null ? 'error' : http.httpsRedirect ? 'pass' : 'fail' },
+        // An error or "are you human" page does not show what the real pages send.
+        { id: 'hsts', verdict: header('strict-transport-security') ? 'pass' : unlike ? 'error' : 'warn' },
+        { id: 'headers', verdict: unlike ? 'error' : present >= 4 ? 'pass' : present >= 2 ? 'warn' : 'fail', value: `${present} / ${http.security.length}` },
       );
     } else {
       web.push({ id: 'redirect', verdict: 'error' });
     }
-    web.push({ id: 'ipv6', verdict: v6?.length ? 'pass' : 'warn' });
+    web.push({ id: 'ipv6', verdict: v6 === null ? 'error' : v6.length ? 'pass' : 'warn' }, { id: 'securityTxt', verdict: securityTxt && /contact:/i.test(securityTxt) ? 'pass' : 'warn' });
   }
-  web.push({ id: 'securityTxt', verdict: securityTxt && /contact:/i.test(securityTxt) ? 'pass' : 'warn' });
 
   const dns: Item[] = [
-    ds === null ? { id: 'dnssec', verdict: 'error' } : { id: 'dnssec', verdict: ds ? 'pass' : 'warn' },
+    state === 'dnssec_broken' ? { id: 'dnssecBroken', verdict: 'fail' } : ds === null ? { id: 'dnssec', verdict: 'error' } : { id: 'dnssec', verdict: ds ? 'pass' : 'warn' },
     ns === null ? { id: 'nsCount', verdict: 'error' } : { id: 'nsCount', verdict: ns.length >= 2 ? 'pass' : 'warn', value: ns.length },
     ns === null ? { id: 'nsIpv6', verdict: 'error' } : { id: 'nsIpv6', verdict: (await anyIpv6(ns.slice(0, 6))) ? 'pass' : 'warn' },
     caa === null ? { id: 'caa', verdict: 'error' } : { id: 'caa', verdict: caa.length ? 'pass' : 'warn', value: caa.map((r) => /issue(?:wild)?\s+"?([^";\s]+)/.exec(r)?.[1]).filter((x, i, all) => x && all.indexOf(x) === i).join(', ') || null },
@@ -86,17 +91,16 @@ export async function checkDomain(domain: string) {
   } else {
     const receives = mail.mx.records.length > 0 && !mail.mx.nullMx;
     mailItems.push({ id: receives ? 'mx' : 'noMx', verdict: 'info', value: receives ? mail.mx.records.map((r) => r.host).join(', ') : null });
+    const spf = spfStrength(mail.spf);
     // SPF and DMARC matter even without mail: they stop others sending as this domain.
     mailItems.push(
-      !mail.spf
-        ? { id: 'spf', verdict: 'fail' }
-        : { id: 'spf', verdict: mail.spf.all === '-' || mail.spf.all === '~' ? (mail.spf.lookups > mail.spf.limit ? 'warn' : 'pass') : 'warn', value: mail.spf.record },
+      { id: spf === 'broken' ? 'spfBroken' : 'spf', verdict: spf === 'good' ? 'pass' : spf === 'weak' ? 'warn' : 'fail', value: mail.spf?.record },
     );
-    const policy = mail.dmarc?.tags.p?.toLowerCase();
-    mailItems.push(!mail.dmarc ? { id: 'dmarc', verdict: 'fail' } : { id: 'dmarc', verdict: policy === 'reject' || policy === 'quarantine' ? 'pass' : 'warn', value: policy ?? null });
+    const policy = mail.dmarc?.policy ?? null;
+    mailItems.push(policy === null ? { id: 'dmarc', verdict: 'fail' } : { id: 'dmarc', verdict: dmarcStrength(policy) === 'good' ? 'pass' : 'warn', value: policy });
     if (receives) {
       mailItems.push(
-        { id: 'mtaSts', verdict: mail.mtaSts.record ? 'pass' : 'warn' },
+        { id: 'mtaSts', verdict: mail.mtaSts.enforced ? 'pass' : 'warn' },
         { id: 'tlsRpt', verdict: mail.tlsRpt ? 'pass' : 'warn' },
         { id: 'mxIpv6', verdict: (await anyIpv6(mail.mx.records.slice(0, 4).map((r) => r.host))) ? 'pass' : 'warn' },
         { id: 'dkim', verdict: mail.dkim.found.length ? 'pass' : 'info', value: mail.dkim.found.length ? mail.dkim.found.map((d) => d.selector).join(', ') : null },

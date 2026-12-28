@@ -1,6 +1,6 @@
 import { Resolver } from 'node:dns/promises';
 import { parseAddress, reverseLabels, type Address } from '@/lib/ip';
-import { withTimeout } from './guard';
+import { cached, withTimeout } from './guard';
 import { addressesOf } from './dns';
 
 // DNS blocklists: an address or domain is listed when <reversed-ip or domain>.<list>
@@ -18,30 +18,43 @@ const IP_LISTS = [
   { zone: 'psbl.surriel.com', name: 'PSBL', v6: false },
   { zone: 'dnsbl.dronebl.org', name: 'DroneBL', v6: true },
   { zone: 'bl.mailspike.net', name: 'Mailspike', v6: false },
-  { zone: 'ix.dnsbl.manitu.net', name: 'NiX Spam', v6: false },
   { zone: 'all.s5h.net', name: 's5h', v6: false },
   { zone: 'dnsbl-1.uceprotect.net', name: 'UCEPROTECT L1', v6: false },
   { zone: 'spam.dnsbl.anonmails.de', name: 'anonmails', v6: false },
 ];
 const DOMAIN_LISTS = [
-  { zone: 'dbl.spamhaus.org', name: 'Spamhaus DBL' },
-  { zone: 'multi.surbl.org', name: 'SURBL' },
+  { zone: 'dbl.spamhaus.org', name: 'Spamhaus DBL', test: 'dbltest.com' },
+  { zone: 'multi.surbl.org', name: 'SURBL', test: 'test' },
 ];
 
 type ListResult = { list: string; zone: string; status: 'listed' | 'clean' | 'unavailable'; codes: string[]; reason: string | null };
 
-async function check(name: string, list: { zone: string; name: string }): Promise<ListResult> {
+type List = { zone: string; name: string; test?: string };
+
+/** Lists close down without notice and then answer "not listed" to everything. Every list has an entry for testing that must be there. */
+function works(list: List): Promise<boolean> {
+  return cached(`dnsbl-test:${list.zone}`, 3600_000, async () => {
+    const codes = await withTimeout(resolver.resolve4(`${list.test ?? '2.0.0.127'}.${list.zone}`), 9_000);
+    if (!isListing(list, codes)) throw new Error('refused');
+    return true;
+  }).catch(() => false);
+}
+
+/** 127.255.255.x (Spamhaus), 127.0.1.255 and SURBL's 127.0.0.1 mean "you may not ask"; anything outside 127/8 is not an answer of a list. */
+function isListing(list: List, codes: string[]): boolean {
+  return codes.some((c) => c.startsWith('127.') && !c.startsWith('127.255.255.') && c !== '127.0.1.255' && !(list.zone === 'multi.surbl.org' && c === '127.0.0.1'));
+}
+
+async function check(name: string, list: List): Promise<ListResult> {
   const fqdn = `${name}.${list.zone}`;
   try {
     const codes = await withTimeout(resolver.resolve4(fqdn), 9_000);
-    // 127.255.255.x (Spamhaus) and 127.0.1.255 mean "query refused / not allowed", not "listed".
-    const refused = codes.every((c) => c.startsWith('127.255.255.') || c === '127.0.1.255');
-    if (refused) return { list: list.name, zone: list.zone, status: 'unavailable', codes, reason: null };
+    if (!isListing(list, codes)) return { list: list.name, zone: list.zone, status: 'unavailable', codes, reason: null };
     const reason = (await withTimeout(resolver.resolveTxt(fqdn), 5_000).catch(() => []))[0]?.join('') ?? null;
     return { list: list.name, zone: list.zone, status: 'listed', codes, reason };
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    return { list: list.name, zone: list.zone, status: code === 'ENOTFOUND' || code === 'ENODATA' ? 'clean' : 'unavailable', codes: [], reason: null };
+    return { list: list.name, zone: list.zone, status: (code === 'ENOTFOUND' || code === 'ENODATA') && (await works(list)) ? 'clean' : 'unavailable', codes: [], reason: null };
   }
 }
 

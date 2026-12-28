@@ -28,7 +28,7 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
 
   const traced = route.status === 'done' ? route.results : null;
   const map = routeMap(data.results, traced);
-  const address = data.results.find((r) => r.address)?.address;
+  const addresses = [...new Set(data.results.flatMap((r) => (r.address ? [r.address] : [])))];
 
   const replies = data.results.flatMap((r) => {
     const avg = average(r.times);
@@ -60,6 +60,7 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
               <>
                 <span className="font-mono">{avg.toFixed(1)} ms</span>
                 <span className="block text-sm text-muted-foreground">
+                  {addresses.length > 1 && r.address && <span className="block"><ToolLink tool="ipinfo" q={r.address} /></span>}
                   {[`${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].join(' / ')}
                 </span>
               </>
@@ -67,10 +68,12 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
           };
         })}
       />
-      {address && (
+      {addresses.length > 1 ? (
+        <Footnote>{m.targets}</Footnote>
+      ) : addresses.length === 1 && (
         <Footnote>
           {fill(m.target, { address: '' })}
-          <ToolLink tool="ipinfo" q={address} />
+          <ToolLink tool="ipinfo" q={addresses[0]} />
         </Footnote>
       )}
 
@@ -92,13 +95,13 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
         <WorldMap
           points={[
             ...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: common.regions[a.region], kind: 'site' as const })),
-            ...(map.target ? [{ lat: map.target.lat, lon: map.target.lon, label: data.host }] : []),
+            ...map.targets.map((target) => ({ lat: target.lat, lon: target.lon, label: map.targets.length > 1 ? undefined : data.host })),
             ...map.hops.map((hop) => ({ ...hop, kind: 'hop' as const })),
           ]}
           lines={map.lines}
         />
         <p className="mt-2 px-1 text-[13px] text-muted-foreground">
-          {traced ? m.mapRoute : m.mapStraight}
+          {traced ? m.mapRoute : map.lines.length ? m.mapStraight : m.mapNoLines}
           {traced && map.dropped && ` ${m.mapDropped}`}
         </p>
       </div>

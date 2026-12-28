@@ -19,6 +19,8 @@ const OPTIONAL = new Set(['ipv6', 'securityTxt', 'dnssec', 'nsIpv6', 'caa', 'mta
 // Which detailed tool to open for each section.
 const DETAIL_TOOLS: Record<Section, Tool[]> = { web: ['ssl', 'http', 'ipv6'], dns: ['dns', 'whois'], mail: ['mail', 'blacklist'] };
 
+const mark = (item: Item) => (item.verdict === 'warn' && OPTIONAL.has(item.id) ? 'info' : OK[item.verdict]);
+
 const scoreTone = (score: number | null): Tone => (score === null ? 'neutral' : score >= 75 ? 'good' : score >= 50 ? 'warn' : 'bad');
 
 export function CheckResult({ data, t, locale }: ResultProps<CheckData>) {
@@ -36,7 +38,8 @@ export function CheckResult({ data, t, locale }: ResultProps<CheckData>) {
     const sentence = item.verdict === 'error' ? c.error : (entry?.[item.verdict] ?? entry?.pass ?? '');
     // Without a detail to show, its brackets go too: "… (issued by {value})".
     const template = item.value === undefined || item.value === null || item.value === '' ? sentence.replace(/ ?[（(][^（()）]*\{value\}[）)]/, '') : sentence;
-    return { label: entry?.label ?? item.id, value: fill(template, { value: item.value ?? '' }) };
+    const value = item.id === 'https' ? (t.ssl.errors[item.value ?? ''] ?? item.value) : item.value;
+    return { label: entry?.label ?? item.id, value: fill(template, { value: value ?? '' }) };
   };
   return (
     <>
@@ -53,7 +56,7 @@ export function CheckResult({ data, t, locale }: ResultProps<CheckData>) {
       <div className="mt-8 space-y-8">
         {lists.map((list) => list.items.length > 0 && (
           <Card key={list.title} title={list.title} aside={list.items.length}>
-            <Checks items={list.items.map((item) => ({ ok: OPTIONAL.has(item.id) ? 'info' : OK[item.verdict], ...text(item), hint: c.advice[item.id] }))} />
+            <Checks items={list.items.map((item) => ({ ok: mark(item), ...text(item), hint: c.advice[item.id] }))} />
           </Card>
         ))}
       </div>
@@ -61,7 +64,7 @@ export function CheckResult({ data, t, locale }: ResultProps<CheckData>) {
         <More label={c.all} aside={items.length}>
           {data.sections.map((section) => (
             <Card key={section.id} title={c.sections[section.id]}>
-              <Checks items={section.items.map((item) => ({ ok: OK[item.verdict], ...text(item) }))} />
+              <Checks items={section.items.map((item) => ({ ok: mark(item), ...text(item) }))} />
               <p className="flex flex-wrap items-center gap-x-4 border-t border-border py-2 text-sm text-muted-foreground">
                 <span>{c.details}</span>
                 {DETAIL_TOOLS[section.id].map((tool) => (

@@ -91,10 +91,10 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
   const signed = data.dnssec.signed;
   return (
     <>
-      <Hero note={addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : undefined}>
-        {addresses[0] ?? (data.status === 'NXDOMAIN' ? t.errors.unknown_name : d.noAddress)}
+      <Hero tone={data.dnssec.broken ? 'bad' : undefined} note={data.dnssec.broken ? d.brokenNote : addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : undefined}>
+        {data.dnssec.broken ? d.broken : addresses[0] ?? (data.status === 'SERVFAIL' ? t.errors.dns_failed : data.status === 'NXDOMAIN' ? t.errors.unknown_name : d.noAddress)}
       </Hero>
-      {count > 0 && (
+      {count > 0 && !data.dnssec.broken && (
         <Checks
           items={[
             { ok: signed ? data.dnssec.validated : 'info', label: d.dnssec, value: signed ? listText(locale, [d.signed, data.dnssec.validated ? d.validated : d.notValidated]) : d.unsigned },

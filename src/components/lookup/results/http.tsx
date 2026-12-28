@@ -18,7 +18,7 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
   return (
     <>
       <Hero
-        tone={works ? 'good' : 'bad'}
+        tone={data.challenged ? 'warn' : works ? 'good' : 'bad'}
         note={
           <>
             {data.final.url}
@@ -26,12 +26,14 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
           </>
         }
       >
-        {works ? h.ok : fill(h.notOk, { status: data.final.status })}
+        {data.challenged ? h.challenged : works ? h.ok : fill(h.notOk, { status: data.final.status })}
       </Hero>
       <Checks
         items={[
           ...(data.httpsRedirect !== null ? [{ ok: data.httpsRedirect, label: h.httpsRedirect, value: data.httpsRedirect ? h.toHttps : h.noHttps, hint: data.httpsRedirect ? undefined : t.check.advice.redirect }] : []),
           { ok: present >= 4 ? true : null, label: h.security, value: fill(h.securityCount, { n: present, total: data.security.length }) },
+          ...(data.challenged ? [{ ok: 'info' as const, label: h.whatNow, value: h.challengedNote }] : []),
+          { label: 'HTTP/3', value: data.http3 ? h.http3 : h.noHttp3 },
           { label: h.server, value: data.final.server ?? '—' },
           { label: h.compression, value: header('content-encoding') },
           { label: h.cache, value: header('cache-control') },
