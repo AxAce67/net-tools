@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { probePlace } from '@/lib/place';
 import type { WorldDns, WorldPing } from '@/lib/server/world';
-import { Card, Checks, ErrorBox, Footnote, Loading, Table } from '../../ui';
+import { Card, Checks, ErrorBox, Flag, Footnote, Loading, Table } from '../../ui';
 import { Button } from '../../shadcn/button';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
@@ -58,6 +58,7 @@ function Pings({ data, place, w }: Part<WorldPing>) {
         columns={[w.place, w.time]}
         rows={[...data.results].sort((a, b) => order(a) - order(b)).map((r) => [
           <span key="p">
+            <Flag code={r.country} />
             {place(r)}
             <span className="block text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{r.network}</span>
           </span>,

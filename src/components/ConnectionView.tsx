@@ -11,7 +11,7 @@ import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
 import { ME_TESTS } from './me/tests';
 import { coloName, fetchTrace, type Trace } from './me/trace';
-import { Checks, CopyButton, Footnote, LinkList, More, Muted, pill, Row, Status, Surface } from './ui';
+import { Checks, CopyButton, Flag, Footnote, LinkList, More, Muted, pill, Row, Status, Surface } from './ui';
 import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
@@ -104,6 +104,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
                     label: t.place,
                     value: info ? (
                       <>
+                        {!info.location?.otherCountry && <Flag code={info.country?.code} />}
                         {placeName(info.location, info.country, locale) ?? common.unknown}
                         <span className="block text-[13px] text-muted-foreground">{guessedPlace(info.location, locale, common)}</span>
                       </>

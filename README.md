@@ -56,5 +56,7 @@ as prepared by [Protomaps](https://protomaps.com), drawn with
 
 ## License
 
-The code is under the [MIT License](LICENSE). The databases and map data above
+The code is under the [MIT License](LICENSE). The flags
+(`src/app/flags.woff2`) are [Twemoji](https://github.com/twitter/twemoji) graphics,
+CC BY 4.0. The databases and map data above
 keep their own licences.

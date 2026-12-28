@@ -7,7 +7,7 @@ import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { isAnycast, placeFits } from '@/lib/routeMap';
 import type { IpDetails, IpInfoData } from '@/lib/server/lookup';
 import type { PingData } from '@/lib/server/measure';
-import { Card, Checks, Footnote, Hero, Loading, More, Row } from '../../ui';
+import { Card, Checks, Flag, Footnote, Hero, Loading, More, Row } from '../../ui';
 import { useKept } from '../../useKept';
 import WorldMap from '../../WorldMap';
 import { fetchTool } from '../tools';
@@ -63,6 +63,7 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
         label: x.place,
         value: judged?.[info.ip] === 'anycast' ? x.anycast : (
           <>
+            {judged?.[info.ip] !== 'doubtful' && !info.location?.otherCountry && <Flag code={info.country?.code} />}
             {placeName(info.location, info.country, locale) ?? common.unknown}
             {doubt && <span className="block text-[13px] text-muted-foreground">{doubt}</span>}
           </>

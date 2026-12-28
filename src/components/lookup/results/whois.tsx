@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import type { WhoisData } from '@/lib/server/rdap';
 import { expiryTone } from '@/lib/verdicts';
-import { Card, Checks, Hero, More, Note, Row, Table } from '../../ui';
+import { Card, Checks, Flag, Hero, More, Note, Row, Table } from '../../ui';
 import { date, daysUntil, Lines, Mono, ToolLink, type ResultProps } from './shared';
 
 type Contact = Extract<WhoisData['result'], { source: 'rdap' }>['contacts'][number];
@@ -120,7 +120,7 @@ export function WhoisResult({ data, t, common, locale }: ResultProps<WhoisData>)
       <Hero note={r.range}>{r.name ?? data.query}</Hero>
       <Checks
         items={[
-          { label: w.country, value: r.country ? withNote(locale, new Intl.DisplayNames(locale, { type: 'region', fallback: 'code' }).of(r.country.toUpperCase()) ?? r.country, r.country) : '—' },
+          { label: w.country, value: r.country ? <><Flag code={r.country} />{withNote(locale, new Intl.DisplayNames(locale, { type: 'region', fallback: 'code' }).of(r.country.toUpperCase()) ?? r.country, r.country)}</> : '—' },
           { label: w.handle, value: <Mono>{r.handle ?? '—'}</Mono> },
           ...(r.kind === 'ip' && r.cidrs.length ? [{ label: 'CIDR', value: <Lines items={r.cidrs} /> }] : []),
           ...(r.kind === 'ip' && r.type ? [{ label: w.type, value: r.type }] : []),

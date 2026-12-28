@@ -7,7 +7,7 @@ import type { Region } from '@/lib/agents';
 import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { countryName, providerName } from '@/lib/place';
-import { ErrorBox, Footnote, Hero, RunButton, Surface } from '../ui';
+import { ErrorBox, Flag, Footnote, Hero, RunButton, Surface } from '../ui';
 import { useKept } from '../useKept';
 
 // Which DNS servers this device really uses (see leakResolvers), and whether
@@ -45,7 +45,7 @@ export default function DnsLeakTest({ t, again, regions, locale }: { t: Dictiona
               <li key={r.ip} className="break-all py-0.5">
                 {r.ip}
                 <span className="text-muted-foreground">
-                  {r.country ? `  ${countryName(r.country, locale)}` : ''}
+                  {r.country && <span className="ml-3"><Flag code={r.country.code} />{countryName(r.country, locale)}</span>}
                   {r.hostname ? `  ${r.hostname}` : ''}
                 </span>
               </li>

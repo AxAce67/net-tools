@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { cn } from 'cn';
 import { Check as CheckIcon, ChevronDown, CircleAlert, CircleCheck, CircleX, Copy, Info, LoaderCircle, X, type LucideIcon } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
+import { flagOf } from '@/lib/flag';
 import { Badge as BadgeBase } from './shadcn/badge';
 import { Button } from './shadcn/button';
 import { Card as CardBase } from './shadcn/card';
@@ -156,6 +157,12 @@ export function CopyButton({ text, labels, small = false }: { text: string | (()
 }
 
 /** Small print under a result: what it is based on, how to read it. */
+/** A country's flag, before its name. Hidden from screen readers, which would say the country twice. */
+export function Flag({ code }: { code: string | null | undefined }) {
+  const flag = flagOf(code);
+  return flag && <span aria-hidden className="mr-1.5 inline-block align-[-0.1em] font-[Flags] text-[1.3em] leading-none">{flag}</span>;
+}
+
 export function Footnote({ children }: { children: ReactNode }) {
   return <p className="mt-3 px-1 text-[13px] leading-relaxed text-muted-foreground">{children}</p>;
 }
