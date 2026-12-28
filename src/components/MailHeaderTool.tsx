@@ -35,7 +35,7 @@ export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheade
   const authItem = (method: 'spf' | 'dkim' | 'dmarc') => {
     const found = result?.auth.find((a) => a.method === method);
     return {
-      ok: !found ? undefined : found.result === 'pass' ? true : ['none', 'neutral'].includes(found.result) ? null : false,
+      ok: !found ? ('info' as const) : found.result === 'pass' ? true : ['none', 'neutral'].includes(found.result) ? null : false,
       label: method.toUpperCase(),
       value: found ? withNote(locale, t.results[found.result] ?? found.result, found.detail) : t.notStated,
     };
@@ -79,17 +79,18 @@ export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheade
           <Button type="submit" disabled={!text.trim()} className="h-11 rounded-full px-6">
             {t.analyse}
           </Button>
-          <span className="text-xs text-muted-foreground">{t.private}</span>
+          <span className="text-[13px] text-muted-foreground">{t.private}</span>
         </p>
       </form>
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer text-muted-foreground">{t.howTo.title}</summary>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
-          {t.howTo.steps.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ul>
-      </details>
+      <div className="mt-5">
+        <More label={t.howTo.title}>
+          <ul className="list-disc space-y-1 pl-5 text-[15px]">
+            {t.howTo.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
+        </More>
+      </div>
 
       {result && (
         <div className="mt-10">

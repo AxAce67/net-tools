@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import SearchBox from '../SearchBox';
-import { Checks, Elapsed, ErrorBox, Footnote, pill } from '../ui';
+import { Elapsed, ErrorBox, Footnote, Hero, pill } from '../ui';
 import { useKept } from '../useKept';
 
 const COMMON = [22, 80, 443, 3389, 25565];
@@ -46,7 +46,7 @@ export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; e
         />
       </div>
       <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        {t.common}
+        <span className="max-sm:w-full">{t.common}</span>
         {COMMON.map((p) => (
           <button key={p} type="button" disabled={running} onClick={() => void check(String(p))} className={pill(false)}>
             {p}
@@ -59,12 +59,9 @@ export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; e
           {'error' in result ? (
             <ErrorBox message={t.errors[result.error] ?? errors[result.error] ?? errors.lookup_failed} />
           ) : (
-            <Checks
-              items={[
-                { ok: result.result === 'open' ? true : null, label: fill(t.port, { port: result.port }), value: t.results[result.result] },
-                { label: t.address, value: <span className="font-mono">{result.ip}</span> },
-              ]}
-            />
+            <Hero tone={result.result === 'open' ? 'good' : 'neutral'} note={<>{t.meanings[result.result]} <span className="whitespace-nowrap">{t.address}: {result.ip}</span></>}>
+              {fill(t.results[result.result], { port: result.port })}
+            </Hero>
           )}
           <Footnote>{t.note}</Footnote>
         </div>

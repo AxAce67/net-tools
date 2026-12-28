@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import type { BgpData } from '@/lib/server/bgp';
-import { Badge, Card, Checks, Footnote, Hero, More, Muted, Note, Surface, Table, type Tone } from '../../ui';
+import { Badge, Checks, type Check, Footnote, Hero, More, Muted, Note, Surface, Table, type Tone } from '../../ui';
 import FilterList from './FilterList';
-import { okOf, ToolLink, type ResultProps } from './shared';
+import { ToolLink, type ResultProps } from './shared';
 
 function rpkiTone(status: string | null): Tone {
   return status === 'valid' ? 'good' : status === 'unknown' || status === null ? 'warn' : 'bad';
@@ -18,7 +18,7 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
         <Hero note={data.holder || undefined}>AS{data.asn}</Hero>
         <Checks
           items={[
-            { ok: data.announced ? true : null, label: b.announced, value: data.announced ? [`IPv4 ${data.v4.length}`, `IPv6 ${data.v6.length}`].join(common.sep) : b.notAnnouncedAs },
+            { ok: data.announced ? undefined : null, label: b.announced, value: data.announced ? [`IPv4 ${data.v4.length}`, `IPv6 ${data.v6.length}`].join(common.sep) : b.notAnnouncedAs },
             ...(data.upstreams !== null ? [{ label: b.neighbours, value: [`${b.upstreams} ${data.upstreams}`, `${b.downstreams} ${data.downstreams}`].join(common.sep) }] : []),
           ]}
         />
@@ -46,22 +46,30 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
   const blocks = [...new Set(data.addresses.map((route) => (route.block ? `${route.block}${route.blockDescription ? ` (${route.blockDescription})` : ''}` : null)).filter(Boolean))];
   return (
     <>
-      {first && <Hero note={first.origins[0] ? `AS${first.origins[0].asn} ${first.origins[0].holder}` : b.notAnnounced}>{first.prefix ?? first.ip}</Hero>}
+      {first && (
+        <Hero note={first.origins[0] ? b.from : undefined}>
+          {first.origins[0] ? (
+            <>
+              <ToolLink tool="bgp" q={`AS${first.origins[0].asn}`} /> {first.origins[0].holder}
+            </>
+          ) : (
+            b.notAnnounced
+          )}
+        </Hero>
+      )}
       <Checks
-        items={data.addresses.flatMap((route) => {
+        items={data.addresses.flatMap((route): Check[] => {
           const origin = route.origins[0];
-          return [
-            { label: <span className="font-mono">{route.ip}</span>, value: origin ? (
-                <>
-                  <ToolLink tool="bgp" q={`AS${origin.asn}`} /> {origin.holder}
-                </>
-              ) : b.notAnnounced },
-            ...(origin ? [{ ok: okOf(rpkiTone(origin.rpki)), label: b.rpki, value: b.rpkiStatus[origin.rpki ?? 'unknown'] ?? origin.rpki }] : []),
-          ];
+          const which = data.addresses.length > 1 ? ` ${route.ip}` : '';
+          return origin
+            ? [
+                { ok: origin.rpki === 'valid' ? true : rpkiTone(origin.rpki) === 'bad' ? false : ('info' as const), label: `${b.rpki}${which}`, value: b.rpkiStatus[origin.rpki ?? 'unknown'] ?? origin.rpki },
+                { label: `${b.prefix}${which}`, value: <span className="font-mono text-sm">{route.prefix}</span> },
+              ]
+            : [{ label: route.ip, value: b.notAnnounced }];
         })}
       />
       <More label={b.origin}>
-      <Card title={b.origin}>
         <Table
           columns={['IP', b.prefix, 'AS', b.rpki]}
           rows={data.addresses.flatMap((route) =>
@@ -87,7 +95,6 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
             {b.block}: {blocks.join(', ')}
           </Note>
         )}
-      </Card>
       </More>
       <Footnote>{b.source}</Footnote>
     </>

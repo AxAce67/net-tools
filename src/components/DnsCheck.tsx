@@ -50,17 +50,10 @@ export default function DnsCheck({ t, regions, locale }: { t: Dictionary['dns'][
 
   return (
     <>
-      <div className="mb-6">
-        <WorldMap
-          points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: connected.includes(a.region) ? ('main' as const) : ('site' as const) })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
-          lines={me ? AGENTS.filter((a) => !connected.length || connected.includes(a.region)).map((a) => ({ points: [[me.lon, me.lat], [a.lon, a.lat]], dashed: !connected.includes(a.region) })) : []}
-        />
-      </div>
-
       <RunButton onClick={run} running={running && t.running} label={check ? t.again : t.start} />
 
       {check && (
-        <div className="mt-8">
+        <div className="mt-4">
           <Checks
             items={[
               check === 'failed'
@@ -88,6 +81,12 @@ export default function DnsCheck({ t, regions, locale }: { t: Dictionary['dns'][
           <Footnote>{t.note}</Footnote>
         </div>
       )}
+      <div className="mt-5">
+        <WorldMap
+          points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: connected.includes(a.region) ? ('main' as const) : ('site' as const) })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
+          lines={me ? AGENTS.filter((a) => !connected.length || connected.includes(a.region)).map((a) => ({ points: [[me.lon, me.lat], [a.lon, a.lat]], dashed: !connected.includes(a.region) })) : []}
+        />
+      </div>
     </>
   );
 }

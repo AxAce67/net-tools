@@ -3,7 +3,7 @@ import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
 import { pageLocale } from '@/i18n/pageLocale';
 import SubnetCalculator from '@/components/SubnetCalculator';
-import { PageHeader } from '@/components/ui';
+import { ToolFrame } from '@/components/Frame';
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -17,9 +17,8 @@ export default async function SubnetPage({ params }: Props) {
   const locale = await pageLocale(params);
   const t = getDictionary(locale);
   return (
-    <>
-      <PageHeader title={t.subnet.title} lead={t.subnet.lead} back={{ href: `/${locale}/lookup`, label: t.lookup.back }} />
+    <ToolFrame tool="subnet" title={t.subnet.title} lead={t.subnet.lead} t={t.lookup} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet }} locale={locale}>
       <SubnetCalculator t={t.subnet} common={t.common} scopes={t.connection.scopes} />
-    </>
+    </ToolFrame>
   );
 }

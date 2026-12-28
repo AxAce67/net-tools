@@ -15,10 +15,17 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
 
   const facts = (info: IpInfo) => [
     { label: x.place, value: placeName(info.location, info.country, locale) ?? common.unknown },
-    { label: x.provider, value: info.asn ? <ToolLink tool="bgp" q={`AS${info.asn.number}`}>{providerName(info.asn, locale)}</ToolLink> : common.unknown },
+    ...(single && info.asn ? [] : [{ label: x.provider, value: info.asn ? <ToolLink tool="bgp" q={`AS${info.asn.number}`}>{providerName(info.asn, locale)}</ToolLink> : common.unknown }]),
     { label: x.network, value: info.network ? <span className="font-mono">{info.network}</span> : common.unknown },
-    { label: x.hostname, value: info.hostname ? <span className="break-all font-mono text-sm">{info.hostname}</span> : x.none },
-    ...(info.hostnameConfirmed === null ? [] : [{ ok: info.hostnameConfirmed ? true : null, label: x.confirmed, value: info.hostnameConfirmed ? x.confirmedYes : x.confirmedNo }]),
+    {
+      label: x.hostname,
+      value: info.hostname ? (
+        <>
+          <span className="break-all font-mono text-sm">{info.hostname}</span>
+          {info.hostnameConfirmed !== null && <span className="block text-[13px] text-muted-foreground">{info.hostnameConfirmed ? x.confirmedYes : x.confirmedNo}</span>}
+        </>
+      ) : x.none,
+    },
     ...(info.location?.timeZone ? [{ label: x.localTime, value: `${time(info.location.timeZone)} ${info.location.timeZone}` }] : []),
   ];
 
@@ -40,16 +47,20 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
 
   return (
     <>
-      {single && <Hero note={data.domain}>{data.addresses[0].ip}</Hero>}
+      {single && (
+        <Hero note={data.domain ? `${data.domain} (${data.addresses[0].ip})` : undefined}>
+          {data.addresses[0].asn ? <ToolLink tool="bgp" q={`AS${data.addresses[0].asn.number}`}>{providerName(data.addresses[0].asn, locale)}</ToolLink> : data.addresses[0].ip}
+        </Hero>
+      )}
       {data.addresses.map((info) => (
-        <div key={info.ip} className="mb-8">
+        <div key={info.ip} className="mb-3">
           {!single && <div className="mb-2 break-all font-mono text-lg font-semibold">{info.ip}</div>}
           <Checks items={facts(info)} />
         </div>
       ))}
       {located.length > 0 && <WorldMap points={located.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: single ? (cityName(info.location, locale) ?? undefined) : info.ip, radius: info.location!.radius }))} />}
       <Footnote>{x.approx}</Footnote>
-      <More label={[x.forms, x.position, x.scope].join(common.sep)}>{data.addresses.map(forms)}</More>
+      <More label={x.forms}>{data.addresses.map(forms)}</More>
     </>
   );
 }

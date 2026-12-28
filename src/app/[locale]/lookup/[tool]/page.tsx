@@ -26,7 +26,7 @@ export default async function ToolPage({ params }: Props) {
   const t = getDictionary(locale);
   return (
     <Suspense>
-      <LookupTool tool={tool} locale={locale} t={t.lookup} common={t.common} />
+      <LookupTool tool={tool} locale={locale} t={t.lookup} common={t.common} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet }} />
     </Suspense>
   );
 }

@@ -5,8 +5,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { fill, listText, withNote } from '@/i18n/text';
 import type { MailData } from '@/lib/server/mail';
 import SearchBox from '../../SearchBox';
-import { Badge, Card, Checks, Hero, More, Muted, Row, Status, Table, type Tone } from '../../ui';
-import { Mono, okOf, ToolLink, type ResultProps } from './shared';
+import { Badge, Checks, Hero, More, Muted, Row, Status, Table, type Tone } from '../../ui';
+import { Mono, ToolLink, type ResultProps } from './shared';
 
 function mailTones(data: MailData): Record<'mx' | 'spf' | 'dkim' | 'dmarc', Tone> {
   const policy = data.dmarc?.tags.p?.toLowerCase();
@@ -22,6 +22,8 @@ function mailTones(data: MailData): Record<'mx' | 'spf' | 'dkim' | 'dmarc', Tone
   const mx: Tone = data.mx.records.length || data.mx.nullMx ? 'good' : 'warn';
   return { mx, spf, dkim, dmarc };
 }
+
+const okOf = (tone: Tone) => (tone === 'good' ? true : tone === 'bad' ? false : null);
 
 function SelectorForm({ label }: { label: string }) {
   const router = useRouter();
@@ -49,8 +51,8 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
   const good = Object.values(tones).filter((tone) => tone === 'good').length;
   return (
     <>
-      <Hero tone={good === 4 ? 'good' : good >= 2 ? 'warn' : 'bad'} unit={fill(m.outOf, { count: 4 })} note={m.heroNote}>
-        {good}
+      <Hero tone={tones.dmarc === 'good' && tones.spf === 'good' ? (good === 4 ? 'good' : 'warn') : tones.dmarc === 'bad' && tones.spf === 'bad' ? 'bad' : 'warn'}>
+        {tones.dmarc === 'bad' && tones.spf === 'bad' ? m.open : good === 4 ? m.protected : m.gaps}
       </Hero>
       <Checks
         items={[
@@ -59,13 +61,12 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
             label: m.short.mx,
             value: data.mx.nullMx ? m.nullMx : data.mx.records.length ? <span className="font-mono text-sm">{data.mx.records[0].host}{data.mx.records.length > 1 ? ` ${fill(m.short.more, { count: data.mx.records.length - 1 })}` : ''}</span> : m.noMx,
           },
-          { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : m.short.weak },
+          { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : m.short.weak, hint: data.spf ? undefined : t.check.advice.spf },
           { ok: okOf(tones.dkim), label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.short.notFound },
-          { ok: okOf(tones.dmarc), label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[policy ?? ''] ?? policy ?? '—') },
+          { ok: okOf(tones.dmarc), label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[policy ?? ''] ?? policy ?? '—'), hint: tones.dmarc === 'good' ? undefined : t.check.advice.dmarc },
         ]}
       />
-      <More label={m.records}>
-      <Card title={m.mx} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
+      <More label={m.mx} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
         {data.mx.nullMx ? (
           <Row label="MX">{m.nullMx}</Row>
         ) : data.mx.records.length ? (
@@ -73,9 +74,9 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         ) : (
           <Row label="MX">{m.noMx}</Row>
         )}
-      </Card>
+      </More>
 
-      <Card title={m.spf} aside={<Badge tone={tones.spf}>{label(tones.spf)}</Badge>}>
+      <More label={m.spf} aside={<Badge tone={tones.spf}>{label(tones.spf)}</Badge>}>
         {data.spf ? (
           <>
             <Row label="TXT" mono>{data.spf.record}</Row>
@@ -99,9 +100,9 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         ) : (
           <Row label="TXT">{m.spfMissing}</Row>
         )}
-      </Card>
+      </More>
 
-      <Card title={m.dmarc} aside={<Badge tone={tones.dmarc}>{label(tones.dmarc)}</Badge>}>
+      <More label={m.dmarc} aside={<Badge tone={tones.dmarc}>{label(tones.dmarc)}</Badge>}>
         {data.dmarc ? (
           <>
             <Row label="TXT" mono>{data.dmarc.record}</Row>
@@ -112,9 +113,9 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         ) : (
           <Row label="TXT">{m.dmarcMissing}</Row>
         )}
-      </Card>
+      </More>
 
-      <Card title={m.dkim} aside={<Badge tone={tones.dkim}>{label(tones.dkim)}</Badge>}>
+      <More label={m.dkim} aside={<Badge tone={tones.dkim}>{label(tones.dkim)}</Badge>}>
         {data.dkim.found.length ? (
           <Table
             columns={[t.cols.selector, 'TXT']}
@@ -131,9 +132,9 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
           <Row label={m.dkimFound}>{fill(m.dkimNone, { count: data.dkim.checked })}</Row>
         )}
         <SelectorForm label={m.selector} />
-      </Card>
+      </More>
 
-      <Card title={`${m.mtaSts} · ${m.tlsRpt} · ${m.bimi}`}>
+      <More label={[m.mtaSts, m.tlsRpt, m.bimi].join(common.sep)}>
         <Row label={m.mtaSts}>{data.mtaSts.record ? <Mono>{data.mtaSts.record}</Mono> : <Muted>{m.notSet}</Muted>}</Row>
         {data.mtaSts.policy && (
           <Row label="mta-sts.txt">
@@ -142,7 +143,6 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         )}
         <Row label={m.tlsRpt}>{data.tlsRpt ? <Mono>{data.tlsRpt}</Mono> : <Muted>{m.notSet}</Muted>}</Row>
         <Row label={m.bimi}>{data.bimi ? <Mono>{data.bimi}</Mono> : <Muted>{m.notSet}</Muted>}</Row>
-      </Card>
       </More>
     </>
   );

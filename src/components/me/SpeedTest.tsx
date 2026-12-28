@@ -65,8 +65,6 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
     setPhase(gotDown === null && gotUp === null ? 'failed' : 'done');
   }
 
-  const mbps = (value: number | null, active: boolean) => (value === null ? (active ? '…' : '—') : <span className="font-mono">{value >= 100 ? value.toFixed(0) : value.toFixed(1)} Mbps</span>);
-
   // How much the round trip grows while the line is full.
   const base = median(delay.idle);
   const added = (samples: number[]) => {
@@ -88,14 +86,8 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
 
   return (
     <>
-      <div className="mb-8">
-        <WorldMap
-          points={[{ lat: server.lat, lon: server.lon, label: regions[region], kind: 'site' }, ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
-          lines={me ? [{ points: [[me.lon, me.lat], [server.lon, server.lat]], dashed: !busy && phase !== 'done' }] : []}
-        />
-      </div>
       <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">{t.server}</span>
+        <span className="text-muted-foreground max-sm:w-full">{t.server}</span>
         {AGENTS.map((agent) => (
           <button
             key={agent.region}
@@ -112,21 +104,31 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
       <RunButton onClick={run} running={busy && t.phases[phase]} label={phase === 'idle' ? t.start : t.again} />
 
       {phase !== 'idle' && (
-        <div className="mt-8">
+        <div className="mt-5">
           {phase === 'failed' ? (
             <ErrorBox message={t.failed} />
           ) : (
+            <>
+            <dl className="mb-3 grid grid-cols-2 gap-3">
+              {([[t.download, down, phase === 'download'], [t.upload, up, phase === 'upload']] as const).map(([label, value, active]) => (
+                <div key={label} className="rounded-3xl bg-card p-5 sm:p-6">
+                  <dt className="text-sm text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
+                    {value === null ? (active ? '…' : '—') : value >= 100 ? value.toFixed(0) : value.toFixed(1)}
+                    <span className="ml-1.5 text-base font-normal tracking-normal text-muted-foreground">Mbps</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
             <Checks
               items={[
-                { label: t.download, value: mbps(down, phase === 'download') },
-                { label: t.upload, value: mbps(up, phase === 'upload') },
                 { label: t.ping, value: ping === null ? '…' : <span className="font-mono">{Math.round(ping)} ms</span> },
                 { label: t.jitter, value: shake === null ? (ping === null ? '—' : '…') : <span className="font-mono">{shake.toFixed(1)} ms</span> },
                 ...(loss !== null
                   ? [{ ok: loss < 0.5 ? true : loss < 2 ? null : false, label: t.loss, value: <span className="font-mono">{loss.toFixed(1)} %</span> }]
                   : []),
                 {
-                  ok: phase === 'done' ? (worst < 30 ? true : worst < 100 ? null : false) : undefined,
+                  ok: phase === 'done' ? (worst < 30 ? true : worst < 100 ? null : false) : 'pending',
                   label: t.loaded,
                   value:
                     phase !== 'done' ? (
@@ -140,6 +142,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
                 },
               ]}
             />
+            </>
           )}
           {uses && (
             <div className="mt-8">
@@ -151,6 +154,12 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
           <Footnote>{t.note}</Footnote>
         </div>
       )}
+      <div className="mt-6">
+        <WorldMap
+          points={[{ lat: server.lat, lon: server.lon, label: regions[region], kind: 'site' }, ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
+          lines={me ? [{ points: [[me.lon, me.lat], [server.lon, server.lat]], dashed: !busy && phase !== 'done' }] : []}
+        />
+      </div>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
 import { pageLocale } from '@/i18n/pageLocale';
 import ToolFinder, { type Entry } from '@/components/lookup/ToolFinder';
+import { PageHeader } from '@/components/ui';
 import { TOOLS } from '@/components/lookup/tools';
 
 type Props = { params: Promise<{ locale: string }> };
@@ -25,10 +26,7 @@ export default async function ToolsPage({ params }: Props) {
   );
   return (
     <>
-      <div className="mb-7 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t.nav.tools}</h1>
-        <p className="mt-2 text-muted-foreground">{t.lookup.finder.lead}</p>
-      </div>
+      <PageHeader title={t.nav.tools} lead={t.lookup.finder.lead} />
       <ToolFinder t={t.lookup} common={t.common} entries={entries} locale={locale} />
     </>
   );

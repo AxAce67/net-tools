@@ -2,14 +2,14 @@
 
 import { fill } from '@/i18n/text';
 import type { Ipv6Data } from '@/lib/server/ipv6Check';
-import { Card, Checks, Footnote, Hero, More, Table } from '../../ui';
+import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, type ResultProps } from './shared';
 
 export function Ipv6Result({ data, t }: ResultProps<Ipv6Data>) {
   const x = t.ipv6;
   const group = (hosts: Ipv6Data['mx']) => {
     const n = hosts.filter((h) => h.aaaa.length).length;
-    return { ok: hosts.length ? (n === hosts.length ? true : n ? null : false) : undefined, value: fill(x.some, { n, total: hosts.length }) };
+    return { ok: hosts.length ? (n === hosts.length ? true : n ? null : false) : ('info' as const), value: fill(x.some, { n, total: hosts.length }) };
   };
   const mx = group(data.mx);
   const ns = group(data.ns);
@@ -19,17 +19,16 @@ export function Ipv6Result({ data, t }: ResultProps<Ipv6Data>) {
     { ok: mx.ok, label: x.mail, value: data.mx.length ? mx.value : x.noMx },
     { ok: ns.ok, label: x.dns, value: ns.value },
   ];
-  const counted = items.filter((item) => item.ok !== undefined);
-  const good = counted.filter((item) => item.ok).length;
+  const counted = items.filter((item) => item.ok !== 'info');
+  const good = counted.filter((item) => item.ok === true).length;
   return (
     <>
-      <Hero tone={good === counted.length ? 'good' : good ? 'warn' : 'bad'} unit={fill(x.outOf, { count: counted.length })} note={x.heroNote}>
-        {good}
+      <Hero tone={good === counted.length ? 'good' : good ? 'warn' : 'bad'} note={fill(x.outOf, { n: good, total: counted.length })}>
+        {good === counted.length ? x.all : good ? x.part : x.nothing}
       </Hero>
       <Checks items={items} />
       <Footnote>{x.note}</Footnote>
       <More label={x.aaaa}>
-        <Card title="AAAA">
           <Table
             columns={['', t.cols.host, 'AAAA']}
             rows={[
@@ -41,7 +40,6 @@ export function Ipv6Result({ data, t }: ResultProps<Ipv6Data>) {
             mono={[1]}
             stack
           />
-        </Card>
       </More>
     </>
   );

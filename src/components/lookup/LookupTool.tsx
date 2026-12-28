@@ -5,11 +5,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
-import { LIST_SEPARATOR } from '@/i18n/text';
-import { CopyButton, ErrorBox, Loading, PageHeader } from '../ui';
+import { ToolFrame, type ToolNames } from '../Frame';
+import { CopyButton, ErrorBox, Loading, pill } from '../ui';
 import { Skeleton } from '../shadcn/skeleton';
 import SearchBox from '../SearchBox';
-import ToolTabs from './ToolTabs';
 import { EXAMPLES, fetchTool, TOOL_API, type Tool } from './tools';
 import { BgpResult } from './results/bgp';
 import { BlacklistResult } from './results/blacklist';
@@ -67,7 +66,7 @@ function ask(key: string, load: () => ReturnType<typeof fetchTool>): Promise<Sta
   return answer;
 }
 
-export default function LookupTool({ tool, locale, t, common }: { tool: Tool; locale: Locale; t: Dictionary['lookup']; common: Dictionary['common'] }) {
+export default function LookupTool({ tool, locale, t, common, names }: { tool: Tool; locale: Locale; t: Dictionary['lookup']; common: Dictionary['common']; names: ToolNames }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -80,6 +79,9 @@ export default function LookupTool({ tool, locale, t, common }: { tool: Tool; lo
   const [input, setInput] = useState(query);
   const key = JSON.stringify([path, query, extra]);
   const [state, setState] = useState<State>(() => recent(key) ?? { status: 'idle' });
+
+  // Raised to ask the same question again after an error.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => setInput(query), [query]);
 
@@ -101,44 +103,36 @@ export default function LookupTool({ tool, locale, t, common }: { tool: Tool; lo
     return () => {
       live = false;
     };
-  }, [key, path, query, extra]);
+  }, [key, path, query, extra, attempt]);
 
   function submit() {
     const value = input.trim();
-    if (value) router.push(`${pathname}?q=${encodeURIComponent(value)}`);
+    if (value && value === query) setAttempt((n) => n + 1);
+    else if (value) router.push(`${pathname}?q=${encodeURIComponent(value)}`);
   }
 
   const Render = RENDERERS[tool];
 
   return (
-    <>
-      <PageHeader title={t.tools[tool].name} lead={t.tools[tool].description} back={{ href: `/${locale}/lookup`, label: t.back }} />
+    <ToolFrame tool={tool} query={query} title={t.tools[tool].name} lead={t.tools[tool].description} t={t} names={names} locale={locale}>
       <SearchBox id="tool-input" value={input} onChange={setInput} onSubmit={submit} placeholder={t.tools[tool].placeholder} submit={t.submit} clear={common.clear} autoFocus={!query} />
-      {query && (
-        <div className="mt-3">
-          <ToolTabs query={query} current={tool} t={t} locale={locale} />
-        </div>
-      )}
       {!query && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          {t.empty}{' '}
-          {EXAMPLES[tool].map((example, i) => (
-            <span key={example}>
-              {i > 0 && LIST_SEPARATOR[locale]}
-              <Link href={`${pathname}?q=${encodeURIComponent(example)}`} className="font-mono">
-                {example}
-              </Link>
-            </span>
+        <p className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {t.empty}
+          {EXAMPLES[tool].map((example) => (
+            <Link key={example} href={`${pathname}?q=${encodeURIComponent(example)}`} className={pill(false)}>
+              {example}
+            </Link>
           ))}
         </p>
       )}
 
-      <div className="mt-6">
+      <div className="mt-4">
         {state.status === 'loading' && (
           <>
             <Loading label={t.checking} />
             <div aria-hidden className="mt-4 space-y-3">
-              <Skeleton className="h-32 rounded-3xl motion-reduce:animate-none" />
+              <Skeleton className="h-24 rounded-3xl motion-reduce:animate-none" />
               <Skeleton className="h-56 rounded-3xl motion-reduce:animate-none" />
             </div>
           </>
@@ -147,15 +141,15 @@ export default function LookupTool({ tool, locale, t, common }: { tool: Tool; lo
         {state.status === 'done' && (
           <>
             <Render data={state.data as never} t={t} common={common} locale={locale} />
-            <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+            <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-2 text-[13px] text-muted-foreground">
               <CopyButton text={() => location.href} labels={{ copy: t.share, copied: common.copied }} />
-              <a href={`${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, ...extras })}`} className="text-muted-foreground">
+              <a href={`${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, ...extras })}`} className="inline-flex h-9 items-center px-3 text-muted-foreground">
                 JSON
               </a>
             </p>
           </>
         )}
       </div>
-    </>
+    </ToolFrame>
   );
 }

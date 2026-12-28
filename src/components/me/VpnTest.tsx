@@ -4,7 +4,7 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
-import { Checks, Footnote, RunButton, type Check } from '../ui';
+import { Checks, Footnote, Hero, RunButton, type Check } from '../ui';
 import { useKept } from '../useKept';
 import { fetchTrace, usesWarp, type Trace } from './trace';
 import { siteAddresses, webrtcAddresses } from './webrtc';
@@ -63,11 +63,10 @@ function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], 
     clues.push({ ok: warp ? null : true, label: t.warp, value: warp ? t.warpOn : t.warpOff });
   }
 
-  const signs = clues.filter((c) => c.ok === null).length;
-  return [{ ok: signs ? null : true, label: t.verdict, value: signs ? fill(t.likely, { count: signs }) : t.unlikely }, ...clues];
+  return clues;
 }
 
-export default function VpnTest({ t, locale }: { t: Dictionary['me']['vpn']; locale: Locale }) {
+export default function VpnTest({ t, again, locale }: { t: Dictionary['me']['vpn']; again: string; locale: Locale }) {
   const [state, setState] = useKept<'idle' | 'running' | Facts>('vpn', 'idle');
 
   async function run() {
@@ -84,9 +83,13 @@ export default function VpnTest({ t, locale }: { t: Dictionary['me']['vpn']; loc
       </>
     );
   }
+  const clues = cluesFrom(state, t, locale);
+  const signs = clues.filter((c) => c.ok === null).length;
   return (
     <>
-      <Checks items={cluesFrom(state, t, locale)} />
+      <Hero tone={signs ? 'warn' : 'good'}>{signs ? fill(t.likely, { count: signs }) : t.unlikely}</Hero>
+      <Checks items={clues} />
+      <div className="mt-5"><RunButton onClick={run} running={false} label={again} /></div>
       <Footnote>{t.note}</Footnote>
     </>
   );

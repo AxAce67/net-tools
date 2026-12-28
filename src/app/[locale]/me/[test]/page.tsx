@@ -11,7 +11,7 @@ import SpeedTest from '@/components/me/SpeedTest';
 import DnsLeakTest from '@/components/me/DnsLeakTest';
 import ConnTest from '@/components/me/ConnTest';
 import VpnTest from '@/components/me/VpnTest';
-import { PageHeader } from '@/components/ui';
+import { TestFrame } from '@/components/Frame';
 
 type Props = { params: Promise<{ locale: string; test: string }> };
 
@@ -31,15 +31,14 @@ export default async function MeTestPage({ params }: Props) {
   if (!isLocale(locale) || !isMeTest(test)) notFound();
   const t = getDictionary(locale);
   return (
-    <>
-      <PageHeader title={t.me[test].name} lead={t.me[test].description} back={{ href: `/${locale}`, label: t.nav.connection }} />
+    <TestFrame test={test} t={t.me} locale={locale}>
       {test === 'speed' && <SpeedTest t={t.me.speed} regions={t.common.regions} locale={locale} />}
       {test === 'latency' && <LatencyTest t={t.me.latency} regions={t.common.regions} />}
       {test === 'conn' && <ConnTest t={t.me.conn} locale={locale} />}
-      {test === 'vpn' && <VpnTest t={t.me.vpn} locale={locale} />}
-      {test === 'dnsleak' && <DnsLeakTest t={t.me.dnsleak} regions={t.common.regions} locale={locale} />}
-      {test === 'webrtc' && <WebRtcTest t={t.me.webrtc} locale={locale} />}
+      {test === 'vpn' && <VpnTest t={t.me.vpn} again={t.me.again} locale={locale} />}
+      {test === 'dnsleak' && <DnsLeakTest t={t.me.dnsleak} again={t.me.again} regions={t.common.regions} locale={locale} />}
+      {test === 'webrtc' && <WebRtcTest t={t.me.webrtc} again={t.me.again} locale={locale} />}
       {test === 'port' && <PortTest t={t.me.port} errors={t.lookup.errors} />}
-    </>
+    </TestFrame>
   );
 }

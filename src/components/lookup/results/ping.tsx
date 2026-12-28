@@ -34,33 +34,27 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
     const avg = average(r.times);
     return avg === null ? [] : [{ avg, region: r.region }];
   });
+  const measured = data.results.filter((r) => !r.error).length;
   const fastest = replies.length ? replies.reduce((a, b) => (b.avg < a.avg ? b : a)) : null;
 
   return (
     <>
       <Choice name="family" current={family} options={[{ value: '', label: m.auto }, { value: '4', label: 'IPv4' }, { value: '6', label: 'IPv6' }]} />
-      <Hero unit={fastest ? 'ms' : undefined} note={fastest ? fill(m.fastest, { region: common.regions[fastest.region] }) : undefined}>
-        {fastest ? fastest.avg.toFixed(1) : m.noReply}
-      </Hero>
-      <div className="mb-3">
-        <WorldMap
-          points={[
-            ...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: common.regions[a.region], kind: 'site' as const })),
-            ...(map.target ? [{ lat: map.target.lat, lon: map.target.lon, label: data.host }] : []),
-            ...map.hops.map((hop) => ({ ...hop, kind: 'hop' as const })),
-          ]}
-          lines={map.lines}
-        />
-        <p className="mt-2 mb-5 px-1 text-xs text-muted-foreground">
-          {traced ? m.mapRoute : m.mapStraight}
-          {map.dropped && ` ${m.mapDropped}`}
-        </p>
-      </div>
+      {measured ? (
+        <Hero
+          tone={!replies.length ? 'bad' : replies.length < measured ? 'warn' : 'good'}
+          note={fastest ? fill(m.fastest, { region: common.regions[fastest.region], ms: fastest.avg.toFixed(1) }) : m.silent}
+        >
+          {!replies.length ? m.reachNone : replies.length < measured ? m.reachSome : replies.length < AGENTS.length ? m.reachMeasured : m.reachAll}
+        </Hero>
+      ) : (
+        <Hero tone="warn">{m.failed}</Hero>
+      )}
       <Checks
         items={data.results.map((r) => {
           const avg = average(r.times);
           return {
-            ok: r.error ? false : r.received === r.sent ? true : r.received ? null : false,
+            ok: r.error ? ('info' as const) : r.received === r.sent ? true : r.received ? null : false,
             label: common.regions[r.region],
             value: r.error ? (t.errors[r.error] ?? m.failed) : avg === null ? m.noReply : (
               <>
@@ -80,7 +74,7 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
         </Footnote>
       )}
 
-      <div className="mt-6">
+      <div className="mt-4">
         {(route.status === 'idle' || route.status === 'error') && (
           <Button type="button" variant="outline" onClick={loadRoute} className="h-11 rounded-full bg-card px-6 shadow-none">
             {m.showRoute}
@@ -92,6 +86,24 @@ export function PingResult({ data, t, common }: ResultProps<PingData>) {
           </div>
         )}
         {route.status === 'loading' && <Loading label={m.routeRunning} />}
+      </div>
+
+      <div className="mt-4">
+        <WorldMap
+          points={[
+            ...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: common.regions[a.region], kind: 'site' as const })),
+            ...(map.target ? [{ lat: map.target.lat, lon: map.target.lon, label: data.host }] : []),
+            ...map.hops.map((hop) => ({ ...hop, kind: 'hop' as const })),
+          ]}
+          lines={map.lines}
+        />
+        <p className="mt-2 px-1 text-[13px] text-muted-foreground">
+          {traced ? m.mapRoute : m.mapStraight}
+          {traced && map.dropped && ` ${m.mapDropped}`}
+        </p>
+      </div>
+
+      <div className="mt-8">
         {traced?.map((r) => (
           <Card key={r.region} title={`${m.routeFrom} ${common.regions[r.region]}`}>
             {r.error || !r.hubs ? (

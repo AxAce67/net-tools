@@ -7,13 +7,13 @@ import type { Region } from '@/lib/agents';
 import { akiDnsSite, leakResolvers, type LeakResolver } from '@/lib/akiDns';
 import { fetchMyIp, type MyIp } from '@/lib/myIp';
 import { countryName, providerName } from '@/lib/place';
-import { Checks, ErrorBox, Footnote, RunButton, Surface } from '../ui';
+import { ErrorBox, Footnote, Hero, RunButton, Surface } from '../ui';
 import { useKept } from '../useKept';
 
 // Which DNS servers this device really uses (see leakResolvers), and whether
 // they belong to the visitor's own provider.
 
-export default function DnsLeakTest({ t, regions, locale }: { t: Dictionary['me']['dnsleak']; regions: Record<Region, string>; locale: Locale }) {
+export default function DnsLeakTest({ t, again, regions, locale }: { t: Dictionary['me']['dnsleak']; again: string; regions: Record<Region, string>; locale: Locale }) {
   const [state, setState] = useKept<'idle' | 'running' | 'failed' | { resolvers: LeakResolver[]; mine: MyIp | null }>('dnsleak', 'idle');
 
   async function run() {
@@ -23,27 +23,23 @@ export default function DnsLeakTest({ t, regions, locale }: { t: Dictionary['me'
   }
 
   if (state === 'idle' || state === 'running') return <RunButton onClick={run} running={state === 'running' && t.running} label={t.start} />;
-  if (state === 'failed') return <ErrorBox message={t.failed} />;
-  if (!state.resolvers.length) return <ErrorBox message={t.none} />;
+  const retry = <div className="mt-5"><RunButton onClick={run} running={false} label={again} /></div>;
+  if (state === 'failed' || !state.resolvers.length) return <><ErrorBox message={state === 'failed' ? t.failed : t.none} />{retry}</>;
 
   const myAsn = state.mine?.asn?.number;
   const name = (r: LeakResolver) => {
     const site = akiDnsSite(r.ip);
-    return site ? fill(t.aki, { site: regions[site] }) : (providerName(r.asn, locale) ?? r.ip);
+    return site ? fill(t.aki, { site: regions[site] }) : providerName(r.asn, locale);
   };
-  const providers = [...new Set(state.resolvers.map(name))];
+  // An address nobody could name says nothing in the headline; all of them are listed below.
+  const providers = [...new Set(state.resolvers.map(name).filter((n) => n !== null))];
   const sameAsLine = myAsn !== undefined && state.resolvers.every((r) => r.asn?.number === myAsn);
+  const alsoOwn = myAsn !== undefined && state.resolvers.some((r) => r.asn?.number === myAsn);
   return (
     <>
-      <Checks
-        items={[
-          { label: t.result, value: listText(locale, providers) },
-          { label: t.servers, value: `${state.resolvers.length}` },
-          { label: t.relation, value: sameAsLine ? t.sameAsLine : t.differentFromLine },
-        ]}
-      />
-      <div className="mt-3">
-        <Surface className="py-4">
+      <Hero note={sameAsLine ? t.sameAsLine : alsoOwn ? t.mixed : t.differentFromLine}>{providers.length ? listText(locale, providers) : state.resolvers[0].ip}</Hero>
+      <Surface className="py-4">
+          <p className="mb-1 text-sm text-muted-foreground">{fill(t.servers, { count: state.resolvers.length })}</p>
           <ul className="space-y-1 font-mono text-sm">
             {state.resolvers.map((r) => (
               <li key={r.ip} className="break-all py-0.5">
@@ -55,8 +51,8 @@ export default function DnsLeakTest({ t, regions, locale }: { t: Dictionary['me'
               </li>
             ))}
           </ul>
-        </Surface>
-      </div>
+      </Surface>
+      {retry}
       <Footnote>{t.note}</Footnote>
     </>
   );

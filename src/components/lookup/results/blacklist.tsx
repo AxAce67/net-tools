@@ -1,36 +1,31 @@
 'use client';
 
 import type { Dictionary } from '@/i18n/dictionaries';
-import { fill, listText, withNote } from '@/i18n/text';
+import { fill, listText } from '@/i18n/text';
 import type { BlacklistData } from '@/lib/server/dnsbl';
-import { Badge, Card, Checks, Hero, Note, Table } from '../../ui';
+import { Badge, Card, Hero, Note, Surface } from '../../ui';
 import type { ResultProps } from './shared';
 
 type ListResult = Extract<BlacklistData, { kind: 'ip' }>['ip']['results'][number];
 
-function ListTable({ results, b, listLabel }: { results: ListResult[]; b: Dictionary['lookup']['blacklist']; listLabel: string }) {
+const ORDER = { listed: 0, clean: 1, unavailable: 2 };
+
+/** One line per list, those that have it first. */
+function Lists({ results, b }: { results: ListResult[]; b: Dictionary['lookup']['blacklist'] }) {
   return (
-    <Table
-      columns={[listLabel, b.result, '']}
-      nowrap={[1]}
-      stack
-      rows={results.map((r) => [
-        <span key="l">
-          {r.list}
-          <span className="block font-mono text-xs text-muted-foreground">{r.zone}</span>
-        </span>,
-        <Badge key="b" tone={r.status === 'clean' ? 'good' : r.status === 'listed' ? 'bad' : 'neutral'}>
-          {b[r.status]}
-        </Badge>,
-        r.status === 'listed' ? (
-          <span key="r" className="break-all font-mono text-xs">
-            {r.reason ?? r.codes.join(', ')}
-          </span>
-        ) : (
-          ''
-        ),
-      ])}
-    />
+    <Surface>
+      <ul className="divide-y divide-border">
+        {[...results].sort((x, y) => ORDER[x.status] - ORDER[y.status]).map((r) => (
+          <li key={r.zone} className="flex items-center justify-between gap-4 py-2.5">
+            <span className="min-w-0">
+              <span className="block text-[15px]">{r.list}</span>
+              <span className="block break-all text-[13px] text-muted-foreground">{r.status === 'listed' ? (r.reason ?? r.codes.join(', ')) : r.zone}</span>
+            </span>
+            <Badge tone={r.status === 'clean' ? 'good' : r.status === 'listed' ? 'bad' : 'neutral'}>{b[r.status]}</Badge>
+          </li>
+        ))}
+      </ul>
+    </Surface>
   );
 }
 
@@ -41,28 +36,21 @@ export function BlacklistResult({ data, t, locale }: ResultProps<BlacklistData>)
   const unavailable = all.filter((r) => r.status === 'unavailable').length;
   return (
     <>
-      <Hero tone={listed.length ? 'bad' : 'good'} unit={fill(b.ofLists, { count: all.length - unavailable })} note={listed.length ? listText(locale, listed) : b.summaryClean}>
-        {listed.length}
+      <Hero tone={listed.length ? 'bad' : all.length > unavailable ? 'good' : 'neutral'} note={listed.length ? listText(locale, listed) : fill(b.checked, { count: all.length - unavailable })}>
+        {listed.length ? fill(b.summaryListed, { count: listed.length }) : all.length > unavailable ? b.summaryClean : b.unavailable}
       </Hero>
-      <Checks
-        items={[
-          { ok: !listed.length, label: b.result, value: listed.length ? withNote(locale, fill(b.summaryListed, { count: listed.length }), listText(locale, listed)) : b.summaryClean },
-          { label: b.checked, value: fill(b.checkedCount, { count: all.length - unavailable }) },
-          ...(unavailable ? [{ label: b.unavailable, value: fill(b.checkedCount, { count: unavailable }) }] : []),
-        ]}
-      />
       <div className="mt-8">
         {data.kind === 'domain' && (
           <Card title={b.domainLists}>
-            <ListTable results={data.domain.results} b={b} listLabel={t.cols.list} />
+            <Lists results={data.domain.results} b={b} />
           </Card>
         )}
         {data.ip && (
           <Card title={fill(b.ipLists, { ip: data.ip.ip })}>
-            <ListTable results={data.ip.results} b={b} listLabel={t.cols.list} />
-            {unavailable > 0 && <Note>{b.note}</Note>}
+            <Lists results={data.ip.results} b={b} />
           </Card>
         )}
+        {unavailable > 0 && <Note>{b.note}</Note>}
       </div>
     </>
   );

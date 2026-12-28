@@ -46,7 +46,7 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   metadata addresses can never be reached. Ports 80 and 443 only.
 - `src/lib/query.ts` tells what a visitor typed (domain, IP, AS, URL, CIDR);
   `lookup/tools.ts` maps that to the tools that accept it. `ToolFinder` (the one
-  input on `/lookup`) and `ToolTabs` (same target, other tool) both use it.
+  input on `/lookup`) and `ToolFrame` (same target, other tool) both use it.
   `src/lib/whoisText.ts` reads fields out of port-43 WHOIS text.
 - Text lives in `src/i18n/ja.ts` and `en.ts`; pages get their slice as props.
   Join pieces with the helpers in `src/i18n/text.ts` (`fill`, `withNote`,
@@ -57,19 +57,30 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
 - Two places, kept apart on purpose: "your connection" (`/`) and "tools"
   (`/lookup`, a plain list; each tool at `/lookup/<tool>` with its own input,
   plus `/subnet`). The header has just those two links.
-- A result opens with a `Hero` (the one answer, large, in the colour of its
-  verdict), then `Checks`. Hosts, IPs
-  and AS numbers in results link to their tool with `ToolLink`. On phones,
-  `Table` with `stack` turns each row into label/value lines; use it for any
-  table with more than two wide columns.
-- Every page answers first and hides the rest: a short `Checks` list (an icon
-  plus one plain sentence each, or no icon for neutral facts), then everything
-  else inside `More` (closed by default; its label names what is inside, e.g. "DNSSEC・DNS サーバーごとの答え", never a generic "details"). Keep the visible part
-  to a handful of lines; the owner found more than that hard to read. But
-  when the list itself is what was asked for (subdomains, a domain's DNS
-  records, an AS's prefixes, the blocklist table), show all of it directly
-  (`FilterList` adds a filter box past 20 items); `More` is only for
-  supporting detail.
+- `src/components/Frame.tsx` is the page of every tool (`ToolFrame`) and
+  connection test (`TestFrame`): name, then the search box or button, then the
+  answer. The other tools are in a list beside it on wide screens and behind one
+  button on smaller ones. Put nothing else above the answer; the owner found the
+  earlier rows of tabs hard to use.
+- A result opens with a `Hero`: the verdict as a sentence ("この証明書は正しく
+  使えます"), never a bare number or code, with the one detail that belongs to it
+  as `note`. Nothing below repeats it.
+- Then `Checks`: findings with a verdict come first (`ok`), one per line, with
+  what to do about it as `hint`; items without `ok` are plain facts and are set
+  denser. Amber and red are for things worth fixing. What is normal or only nice
+  to have gets `ok: 'info'` (unsigned DNSSEC, answers that differ by location).
+- Everything else goes in `More`, closed by default, one `More` per topic so its
+  label says exactly what opens; never a generic "details". When the list itself
+  is what was asked for (subdomains, DNS records, an AS's prefixes, the
+  blocklists), show it directly (`FilterList` adds a filter box past 20 items);
+  only TXT strings that merely prove ownership are folded.
+- Hosts, IPs and AS numbers in results link to their tool with `ToolLink`. On
+  phones, `Table` with `stack` turns each row into label/value lines; use it for
+  any table with more than two wide columns.
+- Text is 13px at the smallest and anything to press at least 34px high (links
+  inside a line of text aside).
+- API errors must not be 502 or 504: Cloudflare replaces their body, and the page
+  could not tell the visitor why it failed.
 - Look (the owner changed this from black and white in December 2026): close to
   Google's products. Pale ground, white cards with large round corners, pill
   buttons and tabs, one blue for whatever can be pressed; green, amber and red

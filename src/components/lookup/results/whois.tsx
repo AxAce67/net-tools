@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import type { WhoisData } from '@/lib/server/rdap';
 import { Card, Checks, Hero, More, Note, Row, Table, type Tone } from '../../ui';
-import { date, daysText, daysUntil, Lines, Mono, okOf, ToolLink, type ResultProps } from './shared';
+import { date, daysUntil, Lines, Mono, ToolLink, type ResultProps } from './shared';
 
 type Contact = Extract<WhoisData['result'], { source: 'rdap' }>['contacts'][number];
 
@@ -28,6 +28,17 @@ function Contacts({ contacts, abuse, w, sep }: { contacts: Contact[]; abuse: str
 
 const DAY = 86_400_000;
 
+/** A registry's status code in words; the code itself only where there are none for it. */
+function Status({ code, meanings }: { code: string; meanings: Record<string, string> }) {
+  // "clientTransferProhibited https://icann.org/epp#…", "client transfer prohibited"
+  const name = code.replace(/\(?https?:.*$/, '').trim();
+  return (
+    <span className="block" title={name}>
+      {meanings[name.replace(/[\s_-]/g, '').toLowerCase()] ?? name}
+    </span>
+  );
+}
+
 /** What matters about a registered name: how long it still runs, and since when it exists. */
 function DomainSummary({ name, registrar, registrant, registered, expires, updated, nameServers, status, dnssec, t, locale }: {
   name: string;
@@ -48,17 +59,20 @@ function DomainSummary({ name, registrar, registrant, registered, expires, updat
   const years = registered ? Math.floor((Date.now() - new Date(registered).getTime()) / (365.25 * DAY)) : null;
   return (
     <>
-      {days === null ? <Hero note={w.noExpiry}>{name}</Hero> : <Hero tone={tone} unit={days >= 0 ? w.daysLeft : w.daysAgo} note={name}>{Math.abs(days)}</Hero>}
+      {days === null ? (
+        <Hero note={w.noExpiry}>{name}</Hero>
+      ) : (
+        <Hero tone={tone} note={fill(w.until, { date: date(expires, locale) ?? '' })}>{fill(days >= 0 ? w.left : w.over, { days: Math.abs(days) })}</Hero>
+      )}
       <Checks
         items={[
-          ...(expires ? [{ ok: okOf(tone), label: w.expires, value: withNote(locale, date(expires, locale) ?? '—', daysText(days ?? 0, t.ssl)) }] : []),
           { label: w.registered, value: registered ? withNote(locale, date(registered, locale) ?? '—', years ? fill(w.years, { count: years }) : null) : '—' },
           ...(updated ? [{ label: w.updated, value: date(updated, locale) }] : []),
           ...(registrar ? [{ label: w.registrar, value: registrar }] : []),
           ...(registrant ? [{ label: w.roles.registrant, value: registrant }] : []),
-          ...(dnssec === null || dnssec === undefined ? [] : [{ ok: dnssec ? true : null, label: w.dnssec, value: dnssec ? t.dns.signed : t.dns.unsigned }]),
+          ...(dnssec === null || dnssec === undefined ? [] : [{ label: w.dnssec, value: dnssec ? t.dns.signed : t.dns.unsigned }]),
           { label: w.nameServers, value: nameServers.length ? <Lines items={nameServers.map((host) => <ToolLink key={host} tool="dns" q={host} />)} /> : '—' },
-          { label: w.status, value: status.length ? <Lines items={status} /> : '—' },
+          { label: w.status, value: status.length ? status.map((code) => <Status key={code} code={code} meanings={w.statuses} />) : '—' },
         ]}
       />
     </>

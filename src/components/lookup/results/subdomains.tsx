@@ -10,9 +10,7 @@ export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData
   const x = t.subdomains;
   return (
     <>
-      <Hero unit={x.found} note={data.total > data.names.length ? fill(t.shownOf, { shown: data.names.length, total: data.total }) : data.total ? data.domain : x.none}>
-        {data.total}
-      </Hero>
+      <Hero note={data.total > data.names.length ? fill(t.shownOf, { shown: data.names.length, total: data.total }) : undefined}>{data.total ? fill(x.found, { count: data.total }) : x.none}</Hero>
       {data.names.length > 0 && (
         <Surface className="py-5">
           <FilterList

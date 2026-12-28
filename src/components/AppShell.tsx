@@ -66,7 +66,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
 
 export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto min-h-dvh max-w-5xl px-4 sm:px-8">
+    <div className="mx-auto min-h-dvh max-w-6xl px-4 sm:px-8">
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap py-3 sm:gap-x-8">
         <Link href={`/${locale}`} className="py-2 text-lg font-semibold tracking-tight text-foreground hover:no-underline">
           net.aki.sh
@@ -80,7 +80,7 @@ export default function AppShell({ locale, nav, footer, children }: { locale: Lo
         </span>
       </header>
 
-      <main className="py-6 pb-16 sm:py-10 sm:pb-20">{children}</main>
+      <main className="pt-3 pb-14 sm:pt-6 sm:pb-20">{children}</main>
 
       <footer className="border-t border-border px-1 py-6 text-xs text-muted-foreground">{footer}</footer>
     </div>

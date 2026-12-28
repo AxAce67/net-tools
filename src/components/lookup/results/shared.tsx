@@ -4,9 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
-import { fill } from '@/i18n/text';
 import { useLocale } from '@/i18n/useLocale';
-import type { Tone } from '../../ui';
 import type { Tool } from '../tools';
 
 // What the result views of the lookup tools have in common. Each view gets the
@@ -19,16 +17,6 @@ export function date(value: string | undefined | null, locale: Locale) {
   if (!value) return null;
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(parsed);
-}
-
-/** "あと 30 日" / "3 日前に切れています" */
-export function daysText(days: number, t: Dictionary['lookup']['ssl']) {
-  return days >= 0 ? fill(t.expiresIn, { days }) : fill(t.expired, { days: -days });
-}
-
-/** The mark for `Checks` that goes with a badge's tone. */
-export function okOf(tone: Tone): boolean | null | undefined {
-  return tone === 'good' ? true : tone === 'warn' ? null : tone === 'bad' ? false : undefined;
 }
 
 /** A target inside a result, opening the tool that says more about it. */

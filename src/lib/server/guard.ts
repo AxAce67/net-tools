@@ -93,13 +93,22 @@ export function ok(data: unknown) {
   return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-/** Answer with what `load` returns (or the response it made itself); its errors become `failure`, or blocked_address. */
+/** Did it fail because the name does not exist? (fetch() wraps the reason in `cause`.) */
+function isUnknownName(error: unknown): boolean {
+  for (let e = error; e instanceof Error; e = e.cause) if (/ENOTFOUND|ENODATA|no_address/.test(e.message)) return true;
+  return false;
+}
+
+/**
+ * Answer with what `load` returns (or the response it made itself); its errors become `failure`, or a more exact reason.
+ * Never 502 or 504: Cloudflare puts its own page in place of those, and the reason would be lost.
+ */
 export async function respond(load: () => Promise<unknown>, failure = 'lookup_failed'): Promise<NextResponse> {
   try {
     const data = await load();
     return data instanceof NextResponse ? data : ok(data);
   } catch (error) {
-    return isBlocked(error) ? fail('blocked_address') : fail(failure, 502);
+    return isBlocked(error) ? fail('blocked_address') : fail(isUnknownName(error) ? 'unknown_name' : failure, 422);
   }
 }
 

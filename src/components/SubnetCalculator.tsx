@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import { bitsOf, classify, expandAddress, formatAddress, maskOf, parseCidr, type Address, type Family } from '@/lib/ip';
-import { Card, ClearButton, CopyButton, Row } from './ui';
+import { Card, Checks, ClearButton, CopyButton, Row, type Check } from './ui';
 import { useKept } from './useKept';
 
 const SPLIT_LIST_LIMIT = 64;
@@ -84,15 +84,33 @@ export default function SubnetCalculator({
     return { family, bits, mask, network, last, total, first, lastHost, hosts };
   }, [cidr]);
 
-  function copyRow(label: string, text: string) {
-    return (
-      <Row label={label}>
-        <span className="flex items-center justify-between gap-3">
-          <span className="min-w-0 break-all font-mono">{text}</span>
-          <CopyButton text={text} labels={common} />
-        </span>
-      </Row>
-    );
+  const copied = (label: string, text: string): Check => ({
+    label,
+    value: (
+      <span className="flex items-center gap-1">
+        <span className="min-w-0 break-all font-mono text-sm">{text}</span>
+        <CopyButton text={text} labels={common} small />
+      </span>
+    ),
+  });
+  const plain = (label: string, value: ReactNode): Check => ({ label, value });
+
+  function facts(address: Address, prefix: number, r: NonNullable<typeof result>): Check[] {
+    const network = addr(r.family, r.network);
+    const { zone, aligned } = reverseZone(network, prefix);
+    const v4 = address.family === 4;
+    return [
+      copied(v4 ? t.firstHost : t.firstAddress, formatAddress(addr(r.family, r.first))),
+      copied(v4 ? t.lastHost : t.lastAddress, formatAddress(addr(r.family, r.lastHost))),
+      ...(v4 ? [plain(t.hosts, r.hosts.toLocaleString())] : []),
+      plain(t.total, <span className="break-all">{r.total.toLocaleString()}</span>),
+      copied(t.network, formatAddress(network)),
+      ...(v4
+        ? [copied(t.broadcast, formatAddress(addr(4, r.last))), copied(t.mask, formatAddress(addr(4, r.mask))), copied(t.wildcard, formatAddress(addr(4, ~r.mask & BigInt(0xffffffff))))]
+        : [copied(t.expanded, expandAddress(network))]),
+      plain(t.scope, scopes[classify(network)] ?? classify(network)),
+      plain(t.reverse, <span className="break-all font-mono text-sm">{zone}{!aligned && <span className="text-muted-foreground"> (/{prefix})</span>}</span>),
+    ];
   }
 
   const maxSplit = result ? Math.min(result.bits, (cidr?.prefix ?? 0) + 16) : 0;
@@ -103,7 +121,7 @@ export default function SubnetCalculator({
       <label className="block px-1 text-sm text-muted-foreground" htmlFor="cidr">
         {t.input}
       </label>
-      <div className="relative mt-1.5 mb-8">
+      <div className="relative mt-1.5 mb-6">
         <input
           id="cidr"
           value={input}
@@ -116,41 +134,12 @@ export default function SubnetCalculator({
         />
         <ClearButton show={input.length > 0} onClear={() => setInput('')} label={common.clear} targetId="cidr" />
       </div>
-      {input.trim() && !cidr && <p className="mt-2 text-sm">{t.invalid}</p>}
+      {input.trim() && !cidr && <p className="px-1 text-[15px]">{t.invalid}</p>}
 
       {cidr && result && (
         <>
           <Card title={`${formatAddress(addr(result.family, result.network))}/${cidr.prefix}`}>
-            {copyRow(t.network, formatAddress(addr(result.family, result.network)))}
-            {result.family === 4 && copyRow(t.broadcast, formatAddress(addr(4, result.last)))}
-            {copyRow(result.family === 4 ? t.firstHost : t.firstAddress, formatAddress(addr(result.family, result.first)))}
-            {copyRow(result.family === 4 ? t.lastHost : t.lastAddress, formatAddress(addr(result.family, result.lastHost)))}
-            {result.family === 4 ? (
-              <>
-                {copyRow(t.mask, formatAddress(addr(4, result.mask)))}
-                {copyRow(t.wildcard, formatAddress(addr(4, ~result.mask & BigInt(0xffffffff))))}
-              </>
-            ) : (
-              copyRow(t.expanded, expandAddress(addr(6, result.network)))
-            )}
-            <Row label={t.total} mono>
-              {result.total.toLocaleString()}
-            </Row>
-            {result.family === 4 && (
-              <Row label={t.hosts} mono>
-                {result.hosts.toLocaleString()}
-              </Row>
-            )}
-            {(() => {
-              const { zone, aligned } = reverseZone(addr(result.family, result.network), cidr.prefix);
-              return (
-                <Row label={t.reverse} mono>
-                  {zone}
-                  {!aligned && <span className="text-muted-foreground"> (/{cidr.prefix})</span>}
-                </Row>
-              );
-            })()}
-            <Row label={t.scope}>{scopes[classify(addr(result.family, result.network))] ?? classify(addr(result.family, result.network))}</Row>
+            <Checks items={facts(cidr.address, cidr.prefix, result)} />
             {result.family === 4 && <Row label={t.binary}>{binary(cidr.address.value, cidr.prefix)}</Row>}
           </Card>
 
@@ -158,7 +147,7 @@ export default function SubnetCalculator({
             <Card
               title={t.split.title}
               aside={
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
                   {t.split.prefix}
                   <select
                     value={effectiveSplit}
@@ -180,7 +169,7 @@ export default function SubnetCalculator({
                 const shown = count < BigInt(SPLIT_LIST_LIMIT) ? Number(count) : SPLIT_LIST_LIMIT;
                 return (
                   <>
-                    <div className="border-b border-border py-2 text-xs text-muted-foreground">{fill(t.split.count, { count: count.toLocaleString() })}</div>
+                    <div className="border-b border-border py-2 text-[13px] text-muted-foreground">{fill(t.split.count, { count: count.toLocaleString() })}</div>
                     <ol className="divide-y divide-border">
                       {Array.from({ length: shown }, (_, i) => (
                         <li key={i} className="flex gap-4 py-1.5 font-mono text-sm">
@@ -192,7 +181,7 @@ export default function SubnetCalculator({
                       ))}
                     </ol>
                     {count > BigInt(shown) && (
-                      <div className="border-t border-border py-2 text-xs text-muted-foreground">{fill(t.split.more, { count: (count - BigInt(shown)).toLocaleString() })}</div>
+                      <div className="border-t border-border py-2 text-[13px] text-muted-foreground">{fill(t.split.more, { count: (count - BigInt(shown)).toLocaleString() })}</div>
                     )}
                   </>
                 );

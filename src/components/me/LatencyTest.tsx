@@ -3,7 +3,7 @@
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import { AGENTS, type Region } from '@/lib/agents';
-import { Checks, Footnote, RunButton } from '../ui';
+import { Checks, Footnote, Hero, RunButton } from '../ui';
 import WorldMap from '../WorldMap';
 import { useMyLocation } from './useMyLocation';
 import { useRegionLatency } from './useRegionLatency';
@@ -21,25 +21,25 @@ export default function LatencyTest({ t, regions }: { t: Dictionary['me']['laten
 
   return (
     <>
-      <div className="mb-8">
-        <WorldMap
-          points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: 'site' as const })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
-          lines={me ? AGENTS.map((a) => ({ points: [[me.lon, me.lat], [a.lon, a.lat]], dashed: msOf(a.region) === null })) : []}
-        />
-      </div>
       <RunButton onClick={measure} running={running && t.running} label={started ? t.again : t.start} />
       {started && (
-        <div className="mt-8">
+        <div className="mt-5">
+          {nearest && !running && <Hero note={`${Math.round(msOf(nearest) ?? 0)} ms`}>{fill(t.nearest, { region: regions[nearest] })}</Hero>}
           <Checks
             items={AGENTS.map(({ region }) => {
               const ms = msOf(region);
               return { label: regions[region], value: results[region] === 'running' ? '…' : ms === null ? t.failed : <span className="font-mono">{Math.round(ms)} ms</span> };
             })}
           />
-          {nearest && !running && <p className="mt-3 text-sm">{fill(t.nearest, { region: regions[nearest] })}</p>}
-          <Footnote>{t.note}</Footnote>
+                    <Footnote>{t.note}</Footnote>
         </div>
       )}
+      <div className="mt-6">
+        <WorldMap
+          points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: 'site' as const })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}
+          lines={me ? AGENTS.map((a) => ({ points: [[me.lon, me.lat], [a.lon, a.lat]], dashed: msOf(a.region) === null })) : []}
+        />
+      </div>
     </>
   );
 }

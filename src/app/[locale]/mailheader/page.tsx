@@ -3,7 +3,7 @@ import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
 import { pageLocale } from '@/i18n/pageLocale';
 import MailHeaderTool from '@/components/MailHeaderTool';
-import { PageHeader } from '@/components/ui';
+import { ToolFrame } from '@/components/Frame';
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -17,9 +17,8 @@ export default async function MailHeaderPage({ params }: Props) {
   const locale = await pageLocale(params);
   const t = getDictionary(locale);
   return (
-    <>
-      <PageHeader title={t.mailheader.title} lead={t.mailheader.description} back={{ href: `/${locale}/lookup`, label: t.lookup.back }} />
+    <ToolFrame tool="mailheader" title={t.mailheader.title} lead={t.mailheader.description} t={t.lookup} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet }} locale={locale}>
       <MailHeaderTool t={t.mailheader} locale={locale} />
-    </>
+    </ToolFrame>
   );
 }

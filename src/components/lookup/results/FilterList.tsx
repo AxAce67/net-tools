@@ -27,13 +27,13 @@ export default function FilterList({ items, t, clearLabel, wide = false }: { ite
             />
             <ClearButton show={filter.length > 0} onClear={() => setFilter('')} label={clearLabel} targetId="list-filter" />
           </div>
-          {needle && <span className="shrink-0 text-xs text-muted-foreground">{fill(t.shownOf, { shown: shown.length, total: items.length })}</span>}
+          {needle && <span className="shrink-0 text-[13px] text-muted-foreground">{fill(t.shownOf, { shown: shown.length, total: items.length })}</span>}
         </div>
       )}
       {/* Long names (wide) get two columns so they do not wrap; short ones three. */}
-      <ul className={`columns-1 gap-8 font-mono text-sm sm:columns-2 ${wide ? '' : 'lg:columns-3'}`}>
+      <ul className={`gap-x-4 font-mono text-[13px] sm:gap-x-8 sm:columns-2 sm:text-sm ${wide ? 'columns-1' : 'columns-2 lg:columns-3'}`}>
         {shown.map((item) => (
-          <li key={item.text} className="break-all py-0.5">
+          <li key={item.text} className="break-all py-0.5 leading-5 [&_a]:inline-block [&_a]:py-1.5">
             {item.node}
           </li>
         ))}

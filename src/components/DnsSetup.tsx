@@ -51,7 +51,7 @@ export default function DnsSetup({ t, regions, copy }: { t: T; regions: Record<R
     doh: (
       <>
         {code('https://dns.aki.sh/dns-query')}
-        <span className="block text-xs text-muted-foreground">{t.dohAds}</span>
+        <span className="block text-[13px] text-muted-foreground">{t.dohAds}</span>
       </>
     ),
     ip: (
@@ -94,7 +94,7 @@ export default function DnsSetup({ t, regions, copy }: { t: T; regions: Record<R
           </li>
         ))}
       </ol>
-      {t.notes[device] && <p className="mt-3 text-xs text-muted-foreground">{t.notes[device]}</p>}
+      {t.notes[device] && <p className="mt-3 text-[13px] text-muted-foreground">{t.notes[device]}</p>}
     </>
   );
 }

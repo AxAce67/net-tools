@@ -1,9 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { Locale } from '@/i18n/locales';
 import type { DnsData } from '@/lib/server/dnsCheck';
 import { fill, listText } from '@/i18n/text';
-import { Badge, Card, Checks, Hero, More, Muted, Note, Table } from '../../ui';
+import { Card, Checks, Hero, More, Muted, Note, Table } from '../../ui';
 import { Lines, Mono, ToolLink, ttlText, type ResultProps } from './shared';
 
 const RESOLVER_NAMES: Record<string, string> = { cloudflare: 'Cloudflare', google: 'Google', nextdns: 'NextDNS' };
@@ -34,6 +34,39 @@ function Value({ type, data }: { type: string; data: string }) {
   return data;
 }
 
+type Answer = { data: string; ttl: number };
+
+/** The values of one record type, each with how long it may be reused. */
+function Answers({ type, answers, otherTexts, locale }: { type: string; answers: Answer[]; otherTexts: string; locale: Locale }) {
+  const list = (items: Answer[]) => (
+    <ul>
+      {items.map((a, i) => (
+        <li key={i} className="flex justify-between gap-4 py-1">
+          <Mono>
+            <Value type={type} data={a.data} />
+          </Mono>
+          <span className="shrink-0 text-[13px] text-muted-foreground" title="TTL">
+            {ttlText(a.ttl, locale)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  // Large domains carry dozens of strings that only prove ownership to some
+  // service; those that say something (v=spf1 …) stay in view.
+  const plain = type === 'TXT' ? answers.filter((a) => !/^v=/i.test(a.data)) : [];
+  if (plain.length <= 3) return list(answers);
+  return (
+    <>
+      {list(answers.filter((a) => !plain.includes(a)))}
+      <details className="group/texts">
+        <summary className="inline-flex min-h-9 cursor-pointer items-center text-sm text-primary">{fill(otherTexts, { count: plain.length })}</summary>
+        {list(plain)}
+      </details>
+    </>
+  );
+}
+
 export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
   const d = t.dns;
   if (data.kind === 'ip') {
@@ -53,41 +86,40 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
 
   const consistent = dnsConsistent(data);
   const addresses = [...(data.records.A ?? []), ...(data.records.AAAA ?? [])].map((a) => a.data);
-  // One row per record, the type written once, so each value keeps its own TTL.
-  const rows: ReactNode[][] = Object.entries(data.records).flatMap(([type, answers]) =>
-    answers === null
-      ? [[type, <Muted key="u">{common.unknown}</Muted>, '']]
-      : answers.map((a, i) => [
-          i === 0 ? <span className="font-semibold">{type}</span> : '',
-          <Mono key="v">
-            <Value type={type} data={a.data} />
-          </Mono>,
-          <Muted key="t">{ttlText(a.ttl, locale)}</Muted>,
-        ]),
-  );
-  const count = Object.values(data.records).reduce((n, answers) => n + (answers?.length ?? 0), 0);
-  const empty = Object.entries(data.records).filter(([, answers]) => answers && answers.length === 0).map(([type]) => type);
+  const groups = Object.entries(data.records).flatMap(([type, answers]) => (answers === null || answers.length ? [{ type, answers }] : []));
+  const count = groups.reduce((n, group) => n + (group.answers?.length ?? 0), 0);
+  const signed = data.dnssec.signed;
   return (
     <>
-      <Hero note={addresses.length > 1 ? `${d.address} ${fill(d.moreAddresses, { count: addresses.length - 1 })}` : addresses.length ? d.address : d.noAddress}>{addresses[0] ?? data.status}</Hero>
-      <Checks
-        items={[
-          { ok: data.dnssec.signed ? data.dnssec.validated : null, label: d.dnssec, value: data.dnssec.signed ? listText(locale, [d.signed, data.dnssec.validated ? d.validated : d.notValidated]) : d.unsigned },
-          { ok: consistent ? true : null, label: d.compare, value: consistent ? d.same : d.differs },
-        ]}
-      />
-      <div className="mt-8">
-        <Card title={d.records} aside={<span className="font-mono">{fill(d.count, { count })}</span>}>
-          <Table columns={[t.cols.type, t.cols.value, 'TTL']} rows={rows} nowrap={[0, 2]} />
-          {empty.length > 0 && (
-            <Note>
-              {d.none}: <span className="font-mono">{empty.join(', ')}</span>
-            </Note>
-          )}
-        </Card>
-      </div>
+      <Hero note={addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : undefined}>
+        {addresses[0] ?? (data.status === 'NXDOMAIN' ? t.errors.unknown_name : d.noAddress)}
+      </Hero>
+      {count > 0 && (
+        <Checks
+          items={[
+            { ok: signed ? data.dnssec.validated : 'info', label: d.dnssec, value: signed ? listText(locale, [d.signed, data.dnssec.validated ? d.validated : d.notValidated]) : d.unsigned },
+            { ok: consistent ? true : 'info', label: d.compare, value: consistent ? d.same : d.differs },
+          ]}
+        />
+      )}
+      {groups.length > 0 && (
+        <div className="mt-8">
+          <Card title={d.records} aside={fill(d.count, { count })}>
+            <dl className="divide-y divide-border">
+              {groups.map(({ type, answers }) => (
+                <div key={type} className="gap-4 py-3 sm:flex">
+                  <dt className="mb-1 flex shrink-0 items-baseline gap-2 sm:mb-0 sm:block sm:w-44">
+                    <span className="font-semibold">{type}</span>
+                    {d.types[type] && <span className="text-[13px] text-muted-foreground sm:block">{d.types[type]}</span>}
+                  </dt>
+                  <dd className="min-w-0 flex-1">{answers === null ? <Muted>{common.unknown}</Muted> : <Answers type={type} answers={answers} otherTexts={d.otherTexts} locale={locale} />}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        </div>
+      )}
       <More label={d.compare}>
-      <Card title={d.compare} aside={<Badge tone={consistent ? 'good' : 'warn'}>{consistent ? common.tone.good : common.tone.warn}</Badge>}>
         <Table
           columns={[t.cols.server, 'A', 'AAAA']}
           rows={[
@@ -106,7 +138,6 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
         <Note>
           {d.source}
         </Note>
-      </Card>
       </More>
     </>
   );

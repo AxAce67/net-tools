@@ -1,17 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill } from '@/i18n/text';
 import { readBrowser, type BrowserInfo } from '@/lib/browserInfo';
 import { fetchMyIp, IPV4_URL, IPV6_URL, type MyIp } from '@/lib/myIp';
 import { cityName, placeName, providerName } from '@/lib/place';
-import { TEST_ICONS } from './icons';
-import ToolTabs from './lookup/ToolTabs';
+import { TEST_ICONS, TOOL_ICONS } from './icons';
 import { ME_TESTS } from './me/tests';
 import { coloName, fetchTrace, type Trace } from './me/trace';
-import { Card, Checks, CopyButton, Footnote, More, Muted, Row, Status, Surface, Tile } from './ui';
+import { Checks, CopyButton, Footnote, LinkList, More, Muted, pill, Row, Status, Surface } from './ui';
 import { useKept } from './useKept';
 import WorldMap from './WorldMap';
 
@@ -32,6 +32,9 @@ function useProbe(url: string, enabled: boolean | null): Probe {
   }, [url, enabled, setProbe]);
   return enabled === false ? { state: 'failed' } : probe;
 }
+
+// What makes sense to look up about the address of a home or phone line.
+const OWN_IP_TOOLS = ['whois', 'bgp', 'blacklist', 'ipinfo'] as const;
 
 type Clock = { offset: number; margin: number } | null;
 
@@ -88,51 +91,59 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
           <Surface className="py-5 sm:py-6">
             <h1 className="text-sm text-muted-foreground">{t.yourIp}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 break-all text-[min(2.25rem,9vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? '…' : common.unknown)}</span>
+              <span className="min-w-0 break-all text-[min(2.5rem,9vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? '…' : common.unknown)}</span>
               {info?.ip && <CopyButton text={info.ip} labels={common} />}
             </div>
             <div className="mt-4 border-t border-border">
               <Checks
                 items={[
-                  { ok: v4Works ? true : v4.state === 'loading' ? undefined : false, label: t.families.ipv4, value: ipv4Line },
-                  { ok: v6Works ? true : v6.state === 'loading' ? undefined : false, label: t.families.ipv6, value: ipv6Line },
+                  { ok: v4Works ? true : v4.state === 'loading' ? 'pending' : null, label: t.families.ipv4, value: ipv4Line },
+                  { ok: v6Works ? true : v6.state === 'loading' ? 'pending' : null, label: t.families.ipv6, value: ipv6Line },
                   { label: t.provider, value: info ? (providerName(info.asn, locale) ?? common.unknown) : common.loading },
                   { label: t.place, value: info ? (placeName(info.location, info.country, locale) ?? common.unknown) : common.loading },
                 ]}
               />
             </div>
-            {verdict && <p className="border-t border-border pt-3 text-sm text-muted-foreground">{verdict}</p>}
+            {verdict && <p className="border-t border-border pt-3 text-[15px] text-muted-foreground">{verdict}</p>}
           </Surface>
         </div>
 
         {info?.location && (
           <div>
             <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: cityName(info.location, locale) ?? undefined, radius: info.location.radius }]} />
-            <p className="mt-2 px-1 text-xs text-muted-foreground">{t.approx}</p>
+            <p className="mt-2 px-1 text-[13px] text-muted-foreground">{t.approx}</p>
           </div>
         )}
       </div>
 
-      <section className="mt-10">
-        <h2 className="mb-2.5 px-1 text-base font-semibold">{me.title}</h2>
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {ME_TESTS.map((test) => (
-            <li key={test}>
-              <Tile href={`/${locale}/me/${test}`} name={me[test].name} description={me[test].description} icon={TEST_ICONS[test]} />
-            </li>
-          ))}
-        </ul>
+      <section className="mt-8">
+        <h2 className="mb-2.5 px-1 text-lg font-semibold tracking-tight">{me.title}</h2>
+        <Surface className="px-2 sm:px-3">
+          <LinkList className="sm:grid sm:grid-cols-2 sm:gap-x-3" items={ME_TESTS.map((test) => ({ href: `/${locale}/me/${test}`, name: me[test].name, description: me[test].description, icon: TEST_ICONS[test] }))} />
+        </Surface>
       </section>
 
       {info?.ip && (
-        <section className="mt-10 mb-10">
-          <h2 className="mb-1.5 px-1 text-base font-semibold">{t.lookUpIp}</h2>
-          <ToolTabs query={info.ip} t={lookup} locale={locale} />
+        <section className="mt-8">
+          <h2 className="mb-2.5 px-1 text-lg font-semibold tracking-tight">{t.lookUpIp}</h2>
+          <ul className="flex flex-wrap gap-2">
+            {OWN_IP_TOOLS.map((tool) => {
+              const Icon = TOOL_ICONS[tool];
+              return (
+                <li key={tool}>
+                  <Link href={`/${locale}/lookup/${tool}?q=${encodeURIComponent(info.ip!)}`} className={pill(false)}>
+                    <Icon aria-hidden className="size-4" />
+                    {lookup.tools[tool].name}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 
-      <More label={[t.details, t.clock.title, t.browser.title, t.headers.title, t.cli.title].join(common.sep)}>
-        <Card title={t.details}>
+      <div className="mt-8">
+        <More label={t.details}>
           <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{common.none}</Muted> : <Muted>{common.loading}</Muted>}</Row>
           <Row label={lookup.ipinfo.network} mono>{info?.network ?? <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
           <Row label={t.scope}>{info?.scope ? t.scopes[info.scope] ?? info.scope : <Muted>{main.state === 'loading' ? common.loading : common.unknown}</Muted>}</Row>
@@ -144,9 +155,9 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
               <Row label={me.conn.colo}>{coloName(trace.colo, locale)}</Row>
             </>
           )}
-        </Card>
+        </More>
 
-        <Card title={t.clock.title}>
+        <More label={t.clock.title}>
           <Row label={t.clock.offset}>
             {clock ? (
               Math.abs(clock.offset) <= clock.margin ? (
@@ -160,9 +171,9 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
               <Muted>{common.loading}</Muted>
             )}
           </Row>
-        </Card>
+        </More>
 
-        <Card title={t.browser.title}>
+        <More label={t.browser.title}>
           {browser ? (
             <>
               <Row label={t.browser.name}>{[browser.browser, browser.system].filter(Boolean).join(' / ') || common.unknown}</Row>
@@ -187,18 +198,18 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
           ) : (
             <Row label="">{common.loading}</Row>
           )}
-        </Card>
+        </More>
 
-        <Card title={t.headers.title}>
+        <More label={t.headers.title}>
           {headers?.map(([name, value]) => (
             <Row key={name} label={<span className="font-mono">{name}</span>} mono>
               {value}
             </Row>
           ))}
           {!headers && <Row label="">{common.loading}</Row>}
-        </Card>
+        </More>
 
-        <Card title={t.cli.title}>
+        <More label={t.cli.title}>
           {[
             ['curl net.aki.sh', t.cli.ip],
             ['curl -4 net.aki.sh', t.cli.v4],
@@ -212,8 +223,8 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
               </span>
             </Row>
           ))}
-        </Card>
-      </More>
+        </More>
+      </div>
     </>
   );
 }

@@ -2,7 +2,7 @@
 
 import { fill, listText, withNote } from '@/i18n/text';
 import type { StackData } from '@/lib/server/stack';
-import { Card, Checks, Footnote, Hero, Table } from '../../ui';
+import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, Mono, ToolLink, type ResultProps } from './shared';
 
 // Japanese companies, as they call themselves in English.
@@ -21,12 +21,13 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
   const list = (items: string[]) => (items.length ? items.join(common.sep) : s.unknown);
   const orgs = [...new Set(data.networks.map((n) => (n.org ? withNote(locale, n.org, n.asn ? `AS${n.asn}` : null) : n.ip)))];
   const protocols = [data.protocols.http3 ? 'HTTP/3' : data.protocols.http2 ? 'HTTP/2' : null, data.protocols.tls?.replace('TLSv', 'TLS '), data.protocols.hsts ? 'HSTS' : null].filter(Boolean);
+  const carriers = names('cdn', 'hosting');
   return (
     <>
-      <Hero note={s.heroNote}>{names('cdn', 'hosting')[0] ?? orgs[0] ?? s.unknown}</Hero>
+      <Hero note={carriers.length || orgs.length ? s.heroNote : undefined}>{carriers[0] ?? orgs[0] ?? s.unknown}</Hero>
       <Checks
         items={[
-          { label: s.delivery, value: list(names('cdn', 'hosting')) },
+          ...(carriers.length > 1 ? [{ label: s.delivery, value: list(carriers.slice(1)) }] : []),
           { label: s.network, value: orgs.length ? listText(locale, orgs) : s.unknown },
           { label: s.software, value: list(names('server', 'framework', 'cms')) },
           { label: s.dns, value: list(names('dns')) },
@@ -36,18 +37,17 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
           ...(names('analytics', 'library', 'security').length ? [{ label: s.extras, value: list(names('analytics', 'library', 'security')) }] : []),
         ]}
       />
-      <Footnote>{s.note}</Footnote>
       {data.findings.length > 0 && (
-        <Card title={s.evidenceTitle}>
+        <More label={s.evidenceTitle} aside={data.findings.length}>
           <Table
             columns={[s.cols.name, s.cols.kind, s.cols.evidence]}
             rows={data.findings.map((f) => [named(f.name), s.categories[f.category] ?? f.category, <Mono key="e">{f.evidence}</Mono>])}
             nowrap={[0, 1]}
             stack
           />
-        </Card>
+        </More>
       )}
-      <Card title={s.dnsTitle}>
+      <More label={s.dnsTitle}>
         <Table
           columns={[s.cols.kind, s.cols.value]}
           rows={[
@@ -64,7 +64,8 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
           ]}
           nowrap={[0]}
         />
-      </Card>
+      </More>
+      <Footnote>{s.note}</Footnote>
     </>
   );
 }

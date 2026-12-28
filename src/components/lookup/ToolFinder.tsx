@@ -8,7 +8,7 @@ import { useKept } from '../useKept';
 import { fill } from '@/i18n/text';
 import { kindOf } from '@/lib/query';
 import { TOOL_ICONS } from '../icons';
-import { Tile } from '../ui';
+import { LinkList, pill, Surface } from '../ui';
 import SearchBox from '../SearchBox';
 import { TOOL_GROUPS, toolsFor } from './tools';
 
@@ -18,8 +18,7 @@ import { TOOL_GROUPS, toolsFor } from './tools';
 
 export type Entry = { id: keyof typeof TOOL_ICONS; href: string; name: string; description: string };
 
-const SPAN: Record<number, string> = { 1: 'lg:col-span-1', 2: 'lg:col-span-2', 3: 'lg:col-span-3', 4: 'lg:col-span-4' };
-const COLUMNS: Record<number, string> = { 1: 'lg:grid-cols-1', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4' };
+const EXAMPLE_INPUTS = ['github.com', '1.1.1.1', 'AS13335', '10.0.0.0/22'];
 
 export default function ToolFinder({ t, common, entries, locale }: { t: Dictionary['lookup']; common: Dictionary['common']; entries: Record<string, Entry>; locale: Locale }) {
   const router = useRouter();
@@ -43,10 +42,11 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const list = (items: Entry[], className?: string) => <LinkList className={className} items={items.map((entry) => ({ ...entry, icon: TOOL_ICONS[entry.id] }))} />;
+
   return (
     <>
-      <div className="mx-auto max-w-2xl">
-        <SearchBox
+      <SearchBox
         id="finder"
         value={input}
         onChange={(value) => {
@@ -58,32 +58,34 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
         submit={t.submit}
         clear={common.clear}
       />
-        <p className="mt-3 min-h-5 px-5 text-center text-sm text-muted-foreground" aria-live="polite">
-        {shown.length ? fill(t.finder.opens, { tool: shown[0].name }) : tried ? <span className="font-semibold text-foreground">{t.errors.invalid}</span> : t.finder.hint}
-        </p>
-      </div>
-      <div className="mt-8 sm:mt-10">
+      {/* One height for the examples and the message, so that nothing jumps while typing. */}
+      <div className="mt-3 flex min-h-9 flex-wrap items-center gap-2 px-1 text-sm text-muted-foreground" aria-live="polite">
         {shown.length ? (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {shown.map((entry) => (
-              <li key={entry.id}>
-                <Tile {...entry} icon={TOOL_ICONS[entry.id]} />
-              </li>
-            ))}
-          </ul>
+          fill(t.finder.opens, { tool: shown[0].name })
+        ) : tried ? (
+          <span className="font-semibold text-foreground">{t.errors.invalid}</span>
         ) : (
-          // On a wide screen each group is as wide as it has tools, so small groups share a row.
-          <div className="grid gap-x-3 gap-y-8 lg:grid-cols-4">
+          <>
+            {t.empty}
+            {EXAMPLE_INPUTS.map((example) => (
+              <button key={example} type="button" onClick={() => setInput(example)} className={pill(false)}>
+                {example}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+      <div className="mt-6">
+        {shown.length ? (
+          <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-3')}</Surface>
+        ) : (
+          <div className="gap-3 lg:columns-2">
             {TOOL_GROUPS.map((group) => (
-              <section key={group.id} className={SPAN[group.tools.length]}>
-                <h2 className="mb-2.5 px-1 text-base font-semibold">{t.finder.groups[group.id]}</h2>
-                <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-4 ${COLUMNS[group.tools.length]}`}>
-                  {group.tools.map((id) => (
-                    <li key={id}>
-                      <Tile {...entries[id]} icon={TOOL_ICONS[id]} />
-                    </li>
-                  ))}
-                </ul>
+              <section key={group.id} className="mb-3 break-inside-avoid">
+                <Surface className="px-2 sm:px-3">
+                  <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.finder.groups[group.id]}</h2>
+                  {list(group.tools.map((id) => entries[id]))}
+                </Surface>
               </section>
             ))}
           </div>
