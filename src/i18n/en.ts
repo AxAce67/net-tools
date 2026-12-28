@@ -215,6 +215,7 @@ export const en: Dictionary = {
       connect_failed: 'Could not connect: the server is down or does not accept this kind of connection.',
       world_busy: 'Measuring from around the world is limited, and the limit is used up for now. Try again in ten minutes to an hour.',
       no_mail: 'This domain is set not to receive mail.',
+      smtp_unavailable: 'This check is unavailable right now. The problem is on our side, not with these mail servers. Please try again later.',
       lookup_failed: 'The lookup failed. Please try again shortly.',
     },
     tools: {

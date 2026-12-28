@@ -98,7 +98,7 @@ function reasonOf(error: unknown): string | null {
   for (let e = error; e instanceof Error; e = e.cause) {
     const text = `${(e as NodeJS.ErrnoException).code ?? ''} ${e.message}`;
     if (/ENOTFOUND|ENODATA|no_address|unknown_name/.test(text)) return 'unknown_name';
-    if (/^(dnssec_broken|dns_failed|world_busy|no_mail)$/.test(e.message)) return e.message;
+    if (/^(dnssec_broken|dns_failed|world_busy|no_mail|smtp_unavailable)$/.test(e.message)) return e.message;
     if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET_ISSUER)/.test(text)) return 'certificate_invalid';
   }
   return null;

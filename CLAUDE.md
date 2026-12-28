@@ -44,9 +44,14 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
 - `world.ts` measures ping and DNS from about 20 countries through Globalping
   (public, no account: 250 tests an hour for this server, one per country), so it
   runs only on a button press, is cached and has its own limit per visitor.
-- `smtp.ts` connects to a domain's mail servers and stops after STARTTLS; it
-  never names a sender or sends a message. A server that does not answer is
-  "could not check", not "down".
+- `smtp.ts` checks a domain's mail servers up to STARTTLS. Oracle closes outgoing
+  port 25 on jp/us/sg, so it asks `agent/smtp-probe` (Go, no Docker there) on
+  sg-server-2 and nl-server over Tailscale. The probe has no code that names a
+  sender or recipient, opens only port 25 of public IPv4 addresses, and has an
+  hourly limit; never move it to jp-server-2, whose address sends our own mail.
+  A mail server that does not answer is "could not check", not "down". A probe
+  counts as working only if it reaches a known mail server (`works()`); with none
+  left the tool says it is unavailable (`smtp_unavailable`).
 - `src/lib/recordMaker.ts` writes SPF and DMARC records from what is published
   now. An `include:` belongs in `SENDERS` only if the name really has an SPF
   record (`dig TXT`).
@@ -74,8 +79,8 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   must go through `src/lib/server/safeNet.ts`: `safeFetch()` for HTTP, or
   `assertPublic()` before connecting (Node skips `lookup` for IP literals) and
   `safeLookup` for the connection, so private, loopback, link-local and
-  metadata addresses can never be reached. Ports 80 and 443 only, and 25 in
-  `smtp.ts` for hosts from MX records.
+  metadata addresses can never be reached. Ports 80 and 443 only; 25 is
+  opened by `agent/smtp-probe`, for hosts from MX records.
 - `src/lib/query.ts` tells what a visitor typed (domain, IP, AS, URL, CIDR);
   `lookup/tools.ts` maps that to the tools that accept it. `ToolFinder` (the one
   input on `/lookup`) and `ToolFrame` (same target, other tool) both use it.

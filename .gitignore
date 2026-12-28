@@ -7,3 +7,4 @@ data/*.mmdb
 !.env.example
 public/map
 scripts/agents.env
+/agent/smtp-probe/smtp-probe

@@ -1,105 +1,76 @@
-import { connect as connectTcp, type Socket } from 'node:net';
-import { connect as connectTls, type TLSSocket } from 'node:tls';
 import { doh, mustWork, mxOf, only } from './dns';
 import { cached } from './guard';
-import { assertPublic, safeLookup } from './safeNet';
+import { resolvePublic } from './safeNet';
 
-// Talks to a domain's mail servers the way another mail server would, up to
-// the point where a message would begin: greeting, EHLO, STARTTLS. No sender,
-// no recipient and no message is ever given. Port 25 is opened only to hosts
-// from the domain's MX records.
+// Asks a domain's mail servers whether they encrypt, the way another mail
+// server would, up to the point where a message would begin. No sender, no
+// recipient and no message is ever given, and only hosts from MX records are
+// asked. This server cannot open port 25 to the Internet (its provider closes
+// it), so agent/smtp-probe does the talking on two machines that can.
 
 const SERVERS_MAX = 4;
-const OUR_NAME = 'net.aki.sh';
+// In the private network, like the measuring agents: Singapore, then Amsterdam.
+// They answer only this server; SMTP_PROBES names others for work on a local copy.
+const PROBES = process.env.SMTP_PROBES?.split(',') ?? ['http://100.76.90.6:8091', 'http://100.119.203.92:8091'];
 // Some servers let strangers wait for the greeting, to put off spam programs.
-const ANSWER_MS = 20_000;
-const REPLY_MAX = 16_384;
+const ANSWER_S = 20;
+// Large mail servers that always answer at once. If neither does, the fault is on our side.
+const KNOWN_GOOD = ['gmail-smtp-in.l.google.com', 'mx1.mail.yahoo.co.jp'];
+const KNOWN_GOOD_S = 5;
 
-/** The next whole reply: its code and its lines ("250-…" goes on, "250 …" is the last). */
-function reply(socket: Socket): Promise<{ code: number; lines: string[] }> {
-  return new Promise((resolve, reject) => {
-    let text = '';
-    const done = (finish: () => void) => {
-      socket.off('data', onData).off('error', onError).off('close', onClose);
-      finish();
-    };
-    const onData = (chunk: Buffer) => {
-      text += chunk.toString('latin1');
-      const last = /^(\d{3})(?: .*)?\r?\n$/m.exec(text.slice(text.lastIndexOf('\n', text.length - 2) + 1));
-      if (last) done(() => resolve({ code: Number(last[1]), lines: text.trim().split(/\r?\n/).map((line) => line.slice(4)) }));
-      else if (text.length > REPLY_MAX) done(() => reject(new Error('not_smtp')));
-    };
-    const onError = (error: Error) => done(() => reject(error));
-    const onClose = () => done(() => reject(new Error('closed')));
-    socket.on('data', onData).on('error', onError).on('close', onClose);
-  });
-}
-
-function say(socket: Socket, line: string) {
-  const answer = reply(socket);
-  socket.write(`${line}\r\n`);
-  return answer;
-}
-
-function encrypt(socket: Socket, host: string): Promise<TLSSocket> {
-  return new Promise((resolve, reject) => {
-    const secure = connectTls({ socket, host, servername: host, rejectUnauthorized: false }, () => resolve(secure));
-    secure.once('error', reject);
-  });
-}
-
-type Server = {
-  host: string;
+type Talk = {
   /** `unknown`: it did not answer us, which does not prove that it is down. */
   state: 'encrypted' | 'plain' | 'broken_tls' | 'unknown';
   protocol: string | null;
   /** Null without encryption. Most senders accept any certificate, unless MTA-STS or DANE says otherwise. */
   certificate: { trusted: boolean; error: string | null; issuer: string; validTo: string } | null;
-  dane: boolean | null;
 };
+type Server = Talk & { host: string; dane: boolean | null };
 
-async function talk(host: string): Promise<Omit<Server, 'host' | 'dane'>> {
-  const nothing = { protocol: null, certificate: null };
-  let socket: Socket | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let greeted = false;
-  let upgrading = false;
-  try {
-    await assertPublic(host);
-    socket = connectTcp({ host, port: 25, lookup: safeLookup });
-    const open = socket;
-    // Whatever step it is at; the pending read then fails.
-    timer = setTimeout(() => open.destroy(new Error('timeout')), ANSWER_MS);
-    if ((await reply(open)).code !== 220) return { state: 'unknown', ...nothing };
-    const hello = await say(open, `EHLO ${OUR_NAME}`);
-    if (hello.code !== 250) return { state: 'unknown', ...nothing };
-    greeted = true;
-    if (!hello.lines.some((line) => /^STARTTLS\b/i.test(line))) return { state: 'plain', ...nothing };
-    if ((await say(open, 'STARTTLS')).code !== 220) return { state: 'broken_tls', ...nothing };
-    upgrading = true;
-    const secure = await encrypt(open, host);
-    const cert = secure.getPeerCertificate();
-    const issuer = cert.issuer as unknown as Record<string, string | string[]> | undefined;
-    const result = {
-      state: 'encrypted' as const,
-      protocol: secure.getProtocol(),
-      certificate: {
-        trusted: secure.authorized,
-        error: secure.authorized ? null : String(secure.authorizationError ?? ''),
-        issuer: String(issuer?.CN ?? issuer?.O ?? ''),
-        validTo: new Date(cert.valid_to).toISOString(),
-      },
-    };
-    secure.end('QUIT\r\n');
-    return result;
-  } catch (error) {
-    const slow = (error as Error).message === 'timeout';
-    return { state: greeted && upgrading && !slow ? 'broken_tls' : 'unknown', ...nothing };
-  } finally {
-    clearTimeout(timer);
-    // Errors after the answer (a peer that hangs up on QUIT) say nothing more.
-    socket?.on('error', () => {}).destroy();
+const NO_ANSWER: Talk = { state: 'unknown', protocol: null, certificate: null };
+
+/** The probes have IPv4 only. Null when the name has no public IPv4 address. */
+const ipv4Of = (host: string) => resolvePublic(host).then((all) => all.find((a) => a.family === 4)?.address ?? null, () => null);
+
+/** One probe's answer about one server; throws when the probe itself does not answer or has done enough for this hour. */
+async function ask(probe: string, host: string, address: string, seconds: number): Promise<Talk> {
+  const response = await fetch(`${probe}/check?${new URLSearchParams({ host, address, wait: String(seconds) })}`, { signal: AbortSignal.timeout((seconds + 3) * 1000), cache: 'no-store' });
+  if (!response.ok) throw new Error('probe_failed');
+  return response.json();
+}
+
+/** Is the probe running, and can it still reach mail servers? Otherwise every domain would look unreachable. */
+async function works(probe: string): Promise<boolean> {
+  const test = async (host: string) => {
+    const address = await ipv4Of(host);
+    if (!address || (await ask(probe, host, address, KNOWN_GOOD_S)).state === 'unknown') throw new Error('no_answer');
+    return true;
+  };
+  return Promise.any(KNOWN_GOOD.map(test)).catch(() => false);
+}
+
+/** A probe that works is believed for five minutes; one that does not is tried again after one. */
+const usable = (probe: string) =>
+  cached(`smtp-probe:${probe}`, 60_000, () =>
+    cached(`smtp-probe-ok:${probe}`, 5 * 60_000, async () => {
+      // Failures are not cached here, only for the minute above.
+      if (!(await works(probe))) throw new Error('down');
+      return true;
+    }).catch(() => false),
+  );
+
+async function talk(host: string): Promise<Talk> {
+  const address = await ipv4Of(host);
+  if (!address) return NO_ANSWER;
+  for (const probe of PROBES) {
+    if (!(await usable(probe))) continue;
+    try {
+      return await ask(probe, host, address, ANSWER_S);
+    } catch {
+      // The other one may still answer.
+    }
   }
+  throw new Error('smtp_unavailable');
 }
 
 /** Does the server's name carry a DANE record for port 25? Senders ignore unsigned ones (no DNSSEC). Null when that could not be asked. */
