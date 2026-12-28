@@ -48,3 +48,8 @@ Ping, route, propagation and the DNS leak test need the agents.
 GeoLite2 by [MaxMind](https://www.maxmind.com) and [IP Geolocation by
 DB-IP](https://db-ip.com) (CC BY 4.0), both read locally; map outlines from
 [Natural Earth](https://www.naturalearthdata.com).
+
+## License
+
+The code is under the [MIT License](LICENSE). The databases and map data above
+keep their own licences.
