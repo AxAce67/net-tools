@@ -69,12 +69,12 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   );
 }
 
-/** The site's sign, as in src/app/icon.svg: a globe under a magnifier. dn42.aki.sh has joined-up dots and ntp.aki.sh a clock. */
+/** The site's sign, as in src/app/icon.svg: a globe under a magnifier. The dn42 pages have joined-up dots and the NTP pages a clock, all in this one blue, in the dark too. */
 function Mark() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className="size-7 shrink-0 sm:size-8">
-      <circle cx="16" cy="16" r="16" className="fill-primary" />
-      <g className="stroke-primary-foreground" fill="none" strokeWidth="1.9" strokeLinecap="round">
+      <circle cx="16" cy="16" r="16" fill="#2459d6" />
+      <g stroke="#fff" fill="none" strokeWidth="1.9" strokeLinecap="round">
         <circle cx="14.7" cy="14.7" r="7.2" />
         <ellipse cx="14.7" cy="14.7" rx="3" ry="7.2" />
         <path d="M7.5 14.7h14.4" />
