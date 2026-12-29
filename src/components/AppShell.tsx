@@ -69,16 +69,16 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   );
 }
 
-/** The site's sign, as in src/app/icon.svg: three places joined up. */
+/** The site's sign, as in src/app/icon.svg: a globe under a magnifier. dn42.aki.sh has joined-up dots and ntp.aki.sh a clock. */
 function Mark() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className="size-7 shrink-0 sm:size-8">
       <circle cx="16" cy="16" r="16" className="fill-primary" />
-      <g className="fill-primary-foreground stroke-primary-foreground" strokeWidth="2">
-        <path d="M16 10.5 10 20.5h12z" fill="none" strokeLinejoin="round" />
-        <circle cx="16" cy="10.5" r="2.5" />
-        <circle cx="10" cy="20.5" r="2.5" />
-        <circle cx="22" cy="20.5" r="2.5" />
+      <g className="stroke-primary-foreground" fill="none" strokeWidth="1.9" strokeLinecap="round">
+        <circle cx="14.7" cy="14.7" r="7.2" />
+        <ellipse cx="14.7" cy="14.7" rx="3" ry="7.2" />
+        <path d="M7.5 14.7h14.4" />
+        <path d="m20.2 20.2 4 4" strokeWidth="2.8" />
       </g>
     </svg>
   );
