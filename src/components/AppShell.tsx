@@ -1,12 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { Languages, Moon, Sun, Wifi, Wrench } from 'lucide-react';
-import { Suspense, useLayoutEffect, type ReactNode } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { cn } from 'cn';
+import { Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
+import { kindOf } from '@/lib/query';
+import { toolsFor } from './lookup/tools';
 import { applyTheme, toggleTheme } from './theme';
+import { useKept } from './useKept';
 
 // Two places only: "your connection" (what the Internet sees of you) and
 // "tools" (look something else up). Keeping them apart is the point.
@@ -24,7 +28,7 @@ function LanguageLink({ locale }: { locale: Locale }) {
   const query = params.toString();
   const other: Locale = locale === 'ja' ? 'en' : 'ja';
   return (
-    <Link href={`/${other}${rest}${query ? `?${query}` : ''}`} hrefLang={other} replace scroll={false} className="-mr-2 inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:bg-accent hover:no-underline">
+    <Link href={`/${other}${rest}${query ? `?${query}` : ''}`} hrefLang={other} replace scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm text-muted-foreground hover:bg-accent hover:no-underline sm:px-3">
       <Languages aria-hidden className="size-4" />
       <span className="max-sm:sr-only">{other === 'ja' ? '日本語' : 'English'}</span>
     </Link>
@@ -35,7 +39,7 @@ function ThemeButton({ label }: { label: string }) {
   // Switching the language rebuilds <html>, and the mark on it is lost.
   useLayoutEffect(applyTheme, []);
   return (
-    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className="inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
+    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className="inline-flex h-10 w-9 sm:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
       <Moon aria-hidden className="size-4 dark:hidden" />
       <Sun aria-hidden className="hidden size-4 dark:block" />
     </button>
@@ -49,13 +53,13 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
     { href: '/lookup', label: nav.tools, icon: Wrench, current: rest.startsWith('/lookup') || rest === '/subnet' || rest === '/mailheader' || rest.startsWith('/guide/') },
   ];
   return (
-    <nav className="flex gap-1 text-sm max-[389px]:order-last max-[389px]:-ml-2.5 max-[389px]:w-full">
+    <nav className="flex text-sm sm:gap-1">
       {items.map(({ icon: Icon, ...item }) => (
         <Link
           key={item.href}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`inline-flex h-10 items-center gap-2 rounded-full px-2.5 hover:no-underline sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`inline-flex h-10 items-center gap-2 rounded-full px-1.5 hover:no-underline min-[350px]:px-2.5 sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
           <Icon aria-hidden className="size-4 max-sm:hidden" />
           {item.label}
@@ -65,17 +69,90 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   );
 }
 
+/** The site's sign, as in src/app/icon.svg: three places joined up. */
+function Mark() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden className="size-7 shrink-0 sm:size-8">
+      <circle cx="16" cy="16" r="16" className="fill-primary" />
+      <g className="fill-primary-foreground stroke-primary-foreground" strokeWidth="2">
+        <path d="M16 10.5 10 20.5h12z" fill="none" strokeLinejoin="round" />
+        <circle cx="16" cy="10.5" r="2.5" />
+        <circle cx="10" cy="20.5" r="2.5" />
+        <circle cx="22" cy="20.5" r="2.5" />
+      </g>
+    </svg>
+  );
+}
+
+/** Look something up from a page that has no search box of its own: opens the first tool for it, or the list of tools. */
+function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
+  const router = useRouter();
+  const box = useRef<HTMLInputElement>(null);
+  const [text, setText] = useKept('quick', '');
+  const [, setFinder] = useKept('finder', '');
+
+  // "/" goes to the box, as on the list of tools.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+      if (!box.current?.offsetParent) return; // not shown on a narrow screen
+      event.preventDefault();
+      box.current.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const query = text.trim();
+        const q = encodeURIComponent(query);
+        const [tool] = toolsFor(query);
+        setText('');
+        if (kindOf(query) === 'cidr') return router.push(`/${locale}/subnet?q=${q}`);
+        if (tool) return router.push(`/${locale}/lookup/${tool}?q=${q}`);
+        setFinder(query);
+        router.push(`/${locale}/lookup`);
+      }}
+      className="relative ml-auto hidden w-72 lg:block"
+    >
+      <Search aria-hidden className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground" />
+      <input
+        ref={box}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder={label}
+        aria-label={label}
+        enterKeyHint="search"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        className="h-10 w-full rounded-full border border-transparent bg-muted pr-4 pl-10 text-sm outline-none placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary"
+      />
+    </form>
+  );
+}
+
 export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
+  const rest = useRest(locale);
+  const hasSearch = /^\/(lookup|subnet|mailheader|guide)(\/|$)/.test(rest);
   return (
     <div className="flex min-h-dvh flex-col">
-      {/* Stays in reach while scrolling, except where it needs two rows. */}
-      <header className="z-30 border-b border-border bg-background min-[390px]:sticky min-[390px]:top-0">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-4 py-2 sm:gap-x-8 sm:px-8">
-          <Link href={`/${locale}`} className="py-2 text-lg font-semibold tracking-tight text-foreground hover:no-underline">
-            net.aki.sh
+      {/* A bar that floats over the page. The ground behind its upper half hides what scrolls past above it. */}
+      <header className="pointer-events-none sticky top-0 z-30 bg-linear-to-b from-background from-60% to-transparent to-60% px-3 pt-2 sm:px-8 sm:pt-3">
+        <div className="pointer-events-auto mx-auto flex h-13 max-w-[68rem] items-center gap-1 rounded-full border border-border bg-card pr-1.5 pl-2.5 whitespace-nowrap sm:h-14 sm:pr-2 sm:pl-3">
+          <Link href={`/${locale}`} aria-label="net.aki.sh" className="flex h-10 items-center gap-2 pr-1 text-[17px] font-semibold tracking-tight text-foreground hover:no-underline sm:gap-2.5 sm:pr-4 sm:text-lg">
+            <Mark />
+            {/* Where the row is too narrow for it, the sign stands alone. */}
+            <span className={locale === 'ja' ? 'max-[374px]:hidden' : 'max-[424px]:hidden'}>net.aki.sh</span>
           </Link>
           <MainNav locale={locale} nav={nav} />
-          <span className="ml-auto flex items-center">
+          {!hasSearch && <QuickSearch locale={locale} label={nav.search} />}
+          <span className={cn('ml-auto flex items-center', !hasSearch && 'lg:ml-1')}>
             <ThemeButton label={nav.theme} />
             <Suspense>
               <LanguageLink locale={locale} />
@@ -84,7 +161,7 @@ export default function AppShell({ locale, nav, footer, children }: { locale: Lo
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-14 sm:px-8 sm:pt-8 sm:pb-20">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-14 sm:px-8 sm:pt-7 sm:pb-20">{children}</main>
 
       {footer}
     </div>

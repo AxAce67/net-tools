@@ -9,6 +9,7 @@ export const en: Dictionary = {
     connection: 'Your connection',
     tools: 'Tools',
     theme: 'Switch between light and dark',
+    search: 'Look up a domain or IP',
     subnet: 'Subnet calculator',
   },
   notFound: { title: 'Page not found', lead: 'There is nothing at this address. It may have moved, or the address may be mistyped.' },

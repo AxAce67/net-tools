@@ -68,7 +68,7 @@
 
 /* What a link or a key press scrolls to must not end up under the header. */
 html {
-  scroll-padding-top: 4.5rem;
+  scroll-padding-top: 5.25rem;
 }
 
 @theme inline {

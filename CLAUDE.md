@@ -115,7 +115,10 @@ by Dokploy from the `Dockerfile` (standalone output); pushing `main` deploys.
   in `src/lib/server/`, never in files the browser loads.
 - Two places, kept apart on purpose: "your connection" (`/`) and "tools"
   (`/lookup`, a plain list; each tool at `/lookup/<tool>` with its own input,
-  plus `/subnet`). The header has just those two links.
+  plus `/subnet`). The header has just those two links, in a floating white bar
+  like the one of the NTP page. On wide screens it also has a search box, only on
+  pages without one of their own (`QuickSearch` in `AppShell.tsx`). It is one row
+  at every width; the sign in it is also `src/app/icon.svg` and `favicon.ico`.
 - `src/components/Frame.tsx` is the page of every tool (`ToolFrame`) and
   connection test (`TestFrame`): name, then the search box or button, then the
   answer. The other tools are in a list beside it on wide screens and behind one

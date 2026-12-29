@@ -8,6 +8,7 @@ export const ja = {
     connection: '自分の接続',
     tools: 'ツール',
     theme: '明るい・暗い画面を切り替える',
+    search: 'ドメインや IP を調べる',
     subnet: 'サブネット計算',
   },
   notFound: { title: 'ページが見つかりません', lead: 'この URL にはページがありません。移動したか、URL が間違っているかもしれません。' },
