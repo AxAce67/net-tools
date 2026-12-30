@@ -2,7 +2,8 @@
 
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
-import { ClockPanel } from '../lookup/results/Insights';
+import Link from 'next/link';
+import { useLocale } from '@/i18n/useLocale';
 import { AGENTS, type Region } from '@/lib/agents';
 import { Checks, Footnote, Hero, Pending, RunButton } from '../ui';
 import WorldMap from '../WorldMap';
@@ -11,6 +12,7 @@ import { useRegionLatency } from './useRegionLatency';
 
 export default function LatencyTest({ t, regions }: { t: Dictionary['me']['latency']; regions: Record<Region, string> }) {
   const { results, measure, msOf, nearest } = useRegionLatency();
+  const locale = useLocale();
   const me = useMyLocation();
   const started = Object.keys(results).length > 0;
   const running = Object.values(results).includes('running');
@@ -35,7 +37,10 @@ export default function LatencyTest({ t, regions }: { t: Dictionary['me']['laten
           <Footnote>{t.note}</Footnote>
         </div>
       )}
-      <div id="clock" className="scroll-mt-24"><ClockPanel/></div>
+      <div id="clock" className="mt-4 flex scroll-mt-24 flex-wrap gap-x-5 text-sm">
+        <Link className="py-2" href={`/${locale}/me/quality`}>{locale === 'ja' ? '回線品質を継続測定' : 'Monitor connection quality'} →</Link>
+        <Link className="py-2" href={`/${locale}/me/clock`}>{locale === 'ja' ? '時刻精度を測る' : 'Check clock accuracy'} →</Link>
+      </div>
       <div className="mt-6">
         <WorldMap
           points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: 'site' as const })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}

@@ -6,6 +6,8 @@ import { pageMetadata } from '@/i18n/metadata';
 import { ME_TESTS, isMeTest } from '@/components/me/tests';
 import WebRtcTest from '@/components/me/WebRtcTest';
 import PortTest from '@/components/me/PortTest';
+import ClockTest from '@/components/me/ClockTest';
+import QualityTest from '@/components/me/QualityTest';
 import LatencyTest from '@/components/me/LatencyTest';
 import SpeedTest from '@/components/me/SpeedTest';
 import DnsLeakTest from '@/components/me/DnsLeakTest';
@@ -33,6 +35,8 @@ export default async function MeTestPage({ params }: Props) {
   return (
     <TestFrame test={test} t={t.me} locale={locale}>
       {test === 'speed' && <SpeedTest t={t.me.speed} regions={t.common.regions} locale={locale} />}
+      {test === 'clock' && <ClockTest />}
+      {test === 'quality' && <QualityTest regions={t.common.regions} />}
       {test === 'latency' && <LatencyTest t={t.me.latency} regions={t.common.regions} />}
       {test === 'conn' && <ConnTest t={t.me.conn} locale={locale} />}
       {test === 'vpn' && <VpnTest t={t.me.vpn} again={t.me.again} locale={locale} />}

@@ -138,12 +138,12 @@ export async function upload(base: string, report: (mbps: number) => void): Prom
  * one sends `count` numbered UDP packets to the other without retries; the
  * share that never arrives is lost on the way out to the relay or back.
  */
-export async function packetLoss(count = 500, intervalMs = 10): Promise<number | null> {
+export async function packetLoss(count = 500, intervalMs = 10, signal?: AbortSignal): Promise<number | null> {
   if (typeof RTCPeerConnection === 'undefined') return null;
-  const credentials = await fetch('/api/turn', { cache: 'no-store' })
+  const credentials = await fetch('/api/turn', { cache: 'no-store', signal })
     .then((r) => (r.ok ? (r.json() as Promise<{ iceServers: RTCIceServer[] }>) : null))
     .catch(() => null);
-  if (!credentials?.iceServers.length) return null;
+  if (signal?.aborted || !credentials?.iceServers.length) return null;
   const config: RTCConfiguration = { iceServers: credentials.iceServers, iceTransportPolicy: 'relay' };
   const sender = new RTCPeerConnection(config);
   const receiver = new RTCPeerConnection(config);
@@ -154,10 +154,17 @@ export async function packetLoss(count = 500, intervalMs = 10): Promise<number |
   receiver.ondatachannel = (e) => {
     e.channel.onmessage = (m) => received.add(Number(m.data));
   };
+  const close = () => {
+    sender.close();
+    receiver.close();
+  };
+  signal?.addEventListener('abort', close, { once: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const opened = new Promise<void>((resolve, reject) => {
       channel.onopen = () => resolve();
-      setTimeout(() => reject(new Error('timeout')), 10_000);
+      channel.onclose = () => reject(new Error('closed'));
+      timer = setTimeout(() => reject(new Error('timeout')), 10_000);
     });
     opened.catch(() => {}); // if a step below fails first, nobody awaits this any more
     await sender.setLocalDescription(await sender.createOffer());
@@ -166,16 +173,19 @@ export async function packetLoss(count = 500, intervalMs = 10): Promise<number |
     await sender.setRemoteDescription(receiver.localDescription!);
     await opened;
     for (let i = 0; i < count; i++) {
+      if (signal?.aborted || channel.readyState !== 'open') return null;
       channel.send(String(i));
       await new Promise((resolve) => setTimeout(resolve, intervalMs));
     }
     // Give the last packets time to arrive.
     await new Promise((resolve) => setTimeout(resolve, 1_000));
+    if (signal?.aborted || channel.readyState !== 'open') return null;
     return ((count - received.size) / count) * 100;
   } catch {
     return null;
   } finally {
-    sender.close();
-    receiver.close();
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', close);
+    close();
   }
 }

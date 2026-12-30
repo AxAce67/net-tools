@@ -1,4 +1,4 @@
-import { Activity, ArrowRightLeft, Ban, Calculator, Cable, DoorOpen, Droplets, EyeOff, Gauge, Globe, GlobeX, IdCard, Inbox, Layers, ListTree, Lock, Mail, MailSearch, MapPin, Network, RefreshCw, Truck, UserSearch, MailWarning, ShieldCheck, Timer, Video, Waypoints, type LucideIcon } from 'lucide-react';
+import { Clock, Activity, ArrowRightLeft, Ban, Calculator, Cable, DoorOpen, Droplets, EyeOff, Gauge, Globe, GlobeX, IdCard, Inbox, Layers, ListTree, Lock, Mail, MailSearch, MapPin, Network, RefreshCw, Truck, UserSearch, MailWarning, ShieldCheck, Timer, Video, Waypoints, type LucideIcon } from 'lucide-react';
 import type { Guide } from './lookup/guides';
 import type { Tool } from './lookup/tools';
 import type { ME_TESTS } from './me/tests';
@@ -28,7 +28,9 @@ export const GUIDE_ICONS: Record<Guide, LucideIcon> = { site: GlobeX, receive: I
 
 export const TEST_ICONS: Record<(typeof ME_TESTS)[number], LucideIcon> = {
   speed: Gauge,
+  quality: Activity,
   latency: Timer,
+  clock: Clock,
   conn: Cable,
   vpn: EyeOff,
   dnsleak: Droplets,

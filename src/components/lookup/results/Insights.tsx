@@ -5,12 +5,11 @@ import { useLocale } from '@/i18n/useLocale';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Insights } from '@/lib/server/insights';
 import { pathChanges } from '@/lib/comparisons';
-import { bestClockReading, clockSample } from '@/lib/measurement';
-import { ErrorBox, Footnote, More, Row, RunButton, Table } from '../../ui';
+import { ErrorBox, Footnote, More, Row, RunButton } from '../../ui';
 import { ToolLink } from './shared';
 
 type Common = Dictionary['common'];
-type Kind = keyof Insights;
+type Kind = Exclude<keyof Insights, 'clock'>;
 
 function Panel<K extends Kind>({
   kind,
@@ -25,31 +24,17 @@ function Panel<K extends Kind>({
   host?: string;
   family?: string;
   note: string;
-  children: (data: Insights[K], start: number, end: number) => ReactNode;
+  children: (data: Insights[K]) => ReactNode;
 }) {
   const ja = useLocale() === 'ja';
-  const [state, setState] = useState<{ data: Insights[K]; start: number; end: number } | 'busy' | 'failed' | null>(null);
+  const [state, setState] = useState<{ data: Insights[K] } | 'busy' | 'failed' | null>(null);
   async function run() {
     setState('busy');
     const signal = AbortSignal.timeout(22000);
-    async function read() {
-      const start = Date.now();
+    try {
       const res = await fetch('/api/insights?' + new URLSearchParams({ kind, q: host, family }), { cache: 'no-store', signal });
       if (!res.ok) throw Error();
-      return { data: (await res.json()) as Insights[K], start, end: Date.now() };
-    }
-    try {
-      const first = await read();
-      if (kind !== 'clock') return setState(first);
-      // Only this branch has server timestamps. Reuse the cached NTP sample.
-      type ClockReading = typeof first & { data: Insights['clock'] };
-      const readings = [first] as ClockReading[];
-      while (readings.length < 3 && readings[0].data.sample) {
-        const next = await read().catch(() => null);
-        if (!next) break;
-        readings.push(next as ClockReading);
-      }
-      setState(bestClockReading(readings) ?? first);
+      setState({ data: await res.json() });
     } catch {
       setState('failed');
     }
@@ -63,7 +48,7 @@ function Panel<K extends Kind>({
       {state === 'failed' ? (
         <ErrorBox message={ja ? '測定できませんでした。' : 'Measurement unavailable.'} />
       ) : (
-        state && state !== 'busy' && children(state.data, state.start, state.end)
+        state && state !== 'busy' && children(state.data)
       )}
     </More>
   );
@@ -258,60 +243,6 @@ export function PathsPanel({ ip }: { ip: string }) {
           ))}
         </>
       )}
-    </Panel>
-  );
-}
-
-export function ClockPanel() {
-  const ja = useLocale() === 'ja';
-  return (
-    <Panel
-      kind="clock"
-      title={ja ? '時刻のずれ・NTP' : 'Clock offset and NTP'}
-      note={
-        ja
-          ? '端末と大阪の時差を最大 3 回測り、往復時間が最短の結果を使います。大阪の時計はシンガポールと米国の NTP サーバーで確認します。'
-          : 'We use the fastest of up to three browser round trips to Osaka. Two NTP servers in Singapore and the US check the Osaka clock.'
-      }
-    >
-      {(r, start, end) => {
-        const local = clockSample(start, r.start, r.end, end);
-        const offset = local && r.sample ? local.offset + r.sample.offset : null;
-        const uncertainty = local && r.sample ? Math.ceil((local.delay + r.sample.delay) / 2) + 2 : 0;
-        const ms = (n: number) => (n > 0 ? '+' : '') + n + ' ms';
-        return (
-          <>
-            <Row label={ja ? '端末の時計のずれ' : 'Device clock offset'}>
-              {offset === null
-                ? ja ? '推定できません' : 'Unavailable'
-                : Math.abs(offset) <= uncertainty
-                  ? ja ? `通信遅延の範囲内（推定 ${ms(-offset)}）` : `Within network uncertainty (estimate ${ms(-offset)})`
-                : ja ? `約 ${Math.abs(offset)} ms ${offset > 0 ? '遅れ' : '進み'}`
-                : `About ${Math.abs(offset)} ms ${offset > 0 ? 'behind' : 'ahead'}`}
-            </Row>
-            <Footnote>
-              {r.conflict
-                ? ja ? '2 台の時刻が通信遅延を考慮しても一致しません。' : 'The two clocks disagree beyond the network delay estimates.'
-                : !r.sample || !local
-                  ? ja ? '有効な測定結果が足りません。再測定してください。' : 'Insufficient valid readings. Try again.'
-                  : ja ? `${r.server} を基準に推定。通信遅延と丸めによる誤差の目安は ±${uncertainty} ms です。`
-                  : `Estimated against ${r.server}. Estimated network and rounding uncertainty ±${uncertainty} ms.`}
-            </Footnote>
-            <Table
-              columns={[ja ? '比較先' : 'Clocks', ja ? '時差' : 'Offset', 'RTT']}
-              rows={[
-                [ja ? '端末 → 大阪' : 'Device → Osaka', local ? ms(local.offset) : '—', local ? local.delay + ' ms' : '—'],
-                ...r.peers.map(({ server, sample }) => [
-                  <span key={server}>{server}<small className="block text-muted-foreground">{sample ? 'Stratum ' + sample.stratum : ja ? '応答なし' : 'No reply'}</small></span>,
-                  sample ? ms(sample.offset) : '—',
-                  sample ? sample.delay + ' ms' : '—',
-                ]),
-              ]}
-            />
-            <Footnote>{ja ? 'NTP の時差は大阪が基準です。プラスは比較先の時計が進んでいることを示します。NTP の測定結果は 15 秒間共有されます。' : 'NTP offsets are relative to Osaka. Positive means the remote clock is ahead. NTP readings are shared for 15 seconds.'}</Footnote>
-          </>
-        );
-      }}
     </Panel>
   );
 }
