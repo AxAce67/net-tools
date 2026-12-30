@@ -1,0 +1,78 @@
+'use client';
+import { useState, useEffect } from 'react';
+import { useLocale } from '@/i18n/useLocale';
+import type { PublicSite } from '@/lib/monitor';
+import { MonitorStatus } from './MonitorStatus';
+
+export default function PublicStatus({ site }: { site: string }) {
+  const locale = useLocale(),
+    ja = locale === 'ja';
+  const [state, set] = useState<{ data?: PublicSite; time: number; missing?: boolean } | null>(null);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/monitor/status?site=' + encodeURIComponent(site), {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(12000),
+        });
+        const data = r.ok ? await r.json() : undefined;
+        if (active) set({ data, time: Date.now(), missing: r.status === 404 });
+      } catch {
+        if (active) set({ time: Date.now() });
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 60000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [site]);
+  const data = state?.data;
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 [overflow-wrap:anywhere]">
+      <h1 className="text-2xl font-semibold tracking-tight">{ja ? '稼働状況' : 'Service status'}</h1>
+      {data && state ? (
+        <>
+          <MonitorStatus site={data} now={state.time} />
+          <section className="rounded-3xl bg-card p-5">
+            <h2 className="mb-2 text-lg font-semibold">{ja ? '障害・復旧履歴' : 'Incident history'}</h2>
+            {!data.events.length && (
+              <p className="text-sm text-muted-foreground">
+                {ja ? '過去90日間に記録された障害はありません。' : 'No incidents recorded in the last 90 days.'}
+              </p>
+            )}
+            {data.events.map((e, i) => (
+              <div key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                <strong className={e.kind === 'down' ? 'text-bad' : 'text-good'}>
+                  {e.kind === 'down' ? (ja ? '障害発生' : 'Outage') : ja ? '復旧' : 'Recovered'}
+                </strong>
+                <time>{new Date(e.at).toLocaleString(locale)}</time>
+              </div>
+            ))}
+          </section>
+          <p className="px-1 text-sm text-muted-foreground">
+            {ja
+              ? '2拠点以上の結果が一致した測定を集計します。2回連続で失敗した場合に障害として記録します。表示は毎分更新されます。'
+              : 'Uptime counts checks with two matching votes. Two consecutive failures open an incident. This page refreshes every minute.'}
+          </p>
+        </>
+      ) : (
+        <p role="status">
+          {!state
+            ? ja
+              ? '読み込み中…'
+              : 'Loading…'
+            : state.missing
+              ? ja
+                ? 'このページは非公開か、リンクが無効です。'
+                : 'This page is private or the link has expired.'
+              : ja
+                ? '稼働状況を取得できません。'
+                : 'Status unavailable.'}
+        </p>
+      )}
+    </div>
+  );
+}

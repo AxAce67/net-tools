@@ -1,25 +1,33 @@
-import { get } from 'node:https';
-import type { TLSSocket } from 'node:tls';
-import { advance, reachable, type Snapshot, type Reading } from '@/lib/monitor';
-import { pinnedLookup, USER_AGENT } from '../safeNet';
+import { advance, quorum, reachable, type Snapshot, type Probe } from '@/lib/monitor';
+import { askAll } from '../agents';
+import { webReply } from '../agentClient';
+import { deliverHooks } from './hooks';
 import { answer, only } from '../doh';
 import { domainRegistration } from '../rdap';
 import { db, configured, send, transaction } from './store';
 
 async function https(host: string) {
-  const start = performance.now();
-  const lookup = await pinnedLookup(host);
-  return new Promise<Pick<Reading, 'status' | 'ms' | 'tls'>>((resolve, reject) => {
-    const req = get(
-      { hostname: host, lookup, agent: false, signal: AbortSignal.timeout(10000), headers: { 'User-Agent': USER_AGENT } },
-      (res) => {
-        const expiry = (res.socket as TLSSocket).getPeerCertificate()?.valid_to;
-        resolve({ status: res.statusCode ?? null, ms: Math.round(performance.now() - start), tls: Date.parse(expiry) || null });
-        res.destroy();
-      },
-    );
-    req.on('error', reject);
+  const rows = await askAll('/measure/web?monitor=1&host=' + encodeURIComponent(host), 12000, (b) => {
+    if (b.monitor !== true) return null;
+    if (b.failed === true) return { status: null, ms: null, tls: null };
+    const web = webReply(b);
+    return web ? { status: web.status, ms: web.ms, tls: Date.parse(web.expires) } : null;
   });
+  const regions: Probe[] = rows.map((r) => ({
+    region: r.region,
+    status: r.status ?? null,
+    ms: r.ms ?? null,
+    available: !r.error || r.error === 'no_address',
+  }));
+  const vote = quorum(regions);
+  const times = regions.flatMap((r) => (r.ms === null ? [] : [r.ms]));
+  const dates = rows.flatMap((r) => (r.tls ? [r.tls] : []));
+  return {
+    regions,
+    ms: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
+    status: vote === null ? null : (regions.find((r) => r.available && reachable(r.status) === vote)?.status ?? null),
+    tls: dates.length ? Math.min(...dates) : null,
+  };
 }
 async function dns(host: string) {
   const records = await Promise.all(
@@ -39,7 +47,7 @@ type Job = { id: string; lease: string; host: string; latest: Snapshot | null; r
 async function check(job: Job) {
   const { host, id, lease } = job;
   const [web, records, domain] = await Promise.all([
-    https(host).catch(() => ({ status: null, ms: null, tls: null })),
+    https(host),
     dns(host).catch(() => null),
     job.renew ? registration(host).catch(() => null) : null,
   ]);
@@ -52,17 +60,25 @@ async function check(job: Job) {
       [id, lease, result.latest, job.renew],
     );
     if (!updated.rowCount) return;
-    await c.query(
-      `insert into daily values($1,(now() at time zone 'UTC')::date,1,$2,$3,$4)
- on conflict(target,date) do update set total=daily.total+1,good=daily.good+$2,elapsed=daily.elapsed+$3,responses=daily.responses+$4`,
-      [id, +reachable(web.status), web.ms ?? 0, +(web.ms !== null)],
-    );
-    for (const e of result.events) {
+    const vote = quorum(web.regions);
+    if (vote !== null)
       await c.query(
+        `insert into daily values($1,(now() at time zone 'UTC')::date,1,$2,$3,$4)
+ on conflict(target,date) do update set total=daily.total+1,good=daily.good+$2,elapsed=daily.elapsed+$3,responses=daily.responses+$4`,
+        [id, +vote, web.ms ?? 0, +(web.ms !== null)],
+      );
+    for (const e of result.events) {
+      const { rows } = await c.query(
         `insert into events(target,kind,detail,retry) values($1,$2,$3,case when $4 and
        ($2::text <> 'dns' or not exists(select 1 from events where target=$1 and kind='dns' and (sent is not null or retry is not null) and at>now()-interval '1 hour'))
-       then now() end)`,
+       then now() end) returning id`,
         [id, e.kind, e.detail, updated.rows[0].notify],
+      );
+      await c.query(
+        `insert into deliveries(endpoint,event) select p.id,$2 from endpoints p where target=$1 and
+       ($3::text <> 'dns' or not exists(select 1 from deliveries d join events e on e.id=d.event
+        where d.endpoint=p.id and e.kind='dns' and e.at>now()-interval '1 hour'))`,
+        [id, rows[0].id, e.kind],
       );
     }
   });
@@ -85,7 +101,7 @@ async function deliver() {
         await send(
           e.email,
           subject,
-          `${subject}\n${e.at.toISOString()}\n${e.detail}\n\n${ja ? '詳細・通知の停止' : 'Details and notification settings'}\n${process.env.MONITOR_ORIGIN}/${e.locale}/monitor/server`,
+          `${subject}\n${e.at.toISOString()}\n${e.detail}\n\n${ja ? '詳細・通知の停止' : 'Details and notification settings'}\n${process.env.MONITOR_ORIGIN}/${e.locale}/monitor`,
           true,
         );
         await db().query('update events set retry=null,sent=now() where id=$1', [e.id]);
@@ -101,11 +117,11 @@ async function deliver() {
 }
 async function poll() {
   const { rows } = await db().query<Job>(`update targets t set lease=gen_random_uuid(),due=now()+interval '3 minutes'
- where id in (select id from targets where not paused and due<=now() order by due limit 5 for update skip locked)
+ where id in (select id from targets where not paused and due<=now() order by due limit 3 for update skip locked)
  returning id,lease,host,latest,registration_due<=now() renew`);
   const checks = await Promise.allSettled(rows.map(check));
   if (checks.some((c) => c.status === 'rejected')) console.error('Monitor check failed');
-  await deliver();
+  await Promise.all([deliver(), deliverHooks()]);
 }
 async function cleanup() {
   await db().query(`delete from sessions where expires<=now();

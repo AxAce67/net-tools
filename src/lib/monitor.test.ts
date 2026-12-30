@@ -36,3 +36,27 @@ test('expiry notices fire once per threshold and reset on renewal', () => {
   assert.equal(renewed.events.length, 0);
   assert.equal(advance(renewed.latest, { ...reading, tls: 220 * day, at: 190 * day }).events.length, 1);
 });
+import { quorum, displayState, type Probe, type PublicSite } from './monitor.ts';
+test('two regions decide and a missing probe never votes down', () => {
+  const up: Probe = { region: 'jp', status: 200, ms: 5, available: true };
+  const down: Probe = { ...up, region: 'us', status: 503 };
+  const gap: Probe = { region: 'sg', status: null, ms: null, available: false };
+  assert.equal(quorum([up, down, gap]), null);
+  assert.equal(quorum([up, down, { ...gap, available: true }]), false);
+  const partial: Probe[] = [up, down, { ...up, region: 'sg' }];
+  assert.equal(quorum(partial), true);
+  const site: PublicSite = {
+    host: 'example.org',
+    minutes: 5,
+    days: [],
+    events: [],
+    paused: false,
+    latest: advance(null, { ...reading, regions: partial }).latest,
+  };
+  assert.equal(displayState(site, reading.at), 'partial');
+  assert.equal(displayState(site, reading.at + day), 'late');
+  const suspect = advance(null, { ...reading, regions: [up, down, { ...gap, available: true }] });
+  const missing = advance(suspect.latest, { ...reading, regions: [up, down, gap] });
+  assert.deepEqual(missing.events, []);
+  assert.equal(missing.latest.health, 'suspect');
+});

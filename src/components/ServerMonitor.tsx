@@ -1,14 +1,16 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, RefreshCw, Mail, Activity } from 'lucide-react';
+import { Plus, RefreshCw, Mail, Activity } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
 import { watches } from '@/lib/watch';
-import { day } from '@/lib/expiry';
+import PageTabs from './PageTabs';
+import { MonitorStatus, StatusBadge } from './MonitorStatus';
+import MonitorQuality from './MonitorQuality';
 import type { Dashboard, Target, EventKind } from '@/lib/monitor';
 import SettingSwitch from './SettingSwitch';
 import Picker from './Picker';
-import { Badge, More, pill } from './ui';
+import { Badge, More, CopyButton } from './ui';
 
 const field = 'h-11 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-base';
 const card = 'rounded-3xl bg-card p-5 sm:p-6';
@@ -27,166 +29,228 @@ function Interval({ value, change }: { value: number; change: (v: number) => voi
   );
 }
 
-function Site({ target: t, run, busy, now }: { target: Target; run: Command; busy: boolean; now: number }) {
-  const locale = useLocale(),
-    ja = locale === 'ja';
-  const s = t.latest;
-  const stale = s && now - s.at > (t.minutes + 3) * 60000;
-  const state = t.paused ? 'paused' : stale ? 'late' : (s?.health ?? 'pending');
-  const label = ja
-    ? { paused: '停止中', late: '更新遅延', pending: '初回測定待ち', up: '正常', suspect: '再確認待ち', down: '障害' }
-    : { paused: 'Paused', late: 'Overdue', pending: 'Pending', up: 'Up', suspect: 'Retry pending', down: 'Down' };
-  const names: Record<EventKind, string> = ja
-    ? { down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
-    : { down: 'Down', recovered: 'Recovered', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
-  const [period, setPeriod] = useState(30);
-  const days = Array.from({ length: period }, (_, i) => {
-    const date = new Date(now - (period - i - 1) * day).toISOString().slice(0, 10);
-    return t.days.find((d) => d.date === date) ?? { date, good: 0, total: 0, ms: null };
-  });
-  const total = days.reduce((n, d) => n + d.total, 0);
-  const good = days.reduce((n, d) => n + d.good, 0);
-  const ratio = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(2) + '%' : '—');
-  const date = (v: number) => new Date(v).toLocaleString(locale);
-  const expiry = (v?: number | null) => (v ? new Date(v).toLocaleDateString(locale) : '—');
-  const id = t.id;
+function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'discord' | 'webhook'; run: Command; busy: boolean }) {
+  const ja = useLocale() === 'ja';
+  const [url, setUrl] = useState('');
+  const [notice, setNotice] = useState('');
+  const connected = target.channels.includes(channel);
+  const name = channel === 'discord' ? 'Discord' : 'Webhook';
+  const id = target.id;
+  const save = async (value: string | null) => {
+    setNotice('');
+    if (await run('channel', { id, channel, url: value })) {
+      setUrl('');
+      setNotice(value ? (ja ? '保存しました。' : 'Saved.') : '');
+    } else setNotice(ja ? '設定を変更できませんでした。' : 'Could not update settings.');
+  };
   return (
-    <section className={card}>
+    <form
+      className="py-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(url.trim());
+      }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{t.host}</h2>
-        <Badge
-          tone={state === 'up' ? 'good' : state === 'down' ? 'bad' : state === 'late' || state === 'suspect' ? 'warn' : 'neutral'}
-        >
-          {label[state]}
-        </Badge>
+        <label className="font-medium" htmlFor={channel}>
+          {name}
+        </label>
+        {connected && <Badge tone="good">{ja ? '設定済み' : 'Connected'}</Badge>}
       </div>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {s
-          ? (ja ? '最終測定 ' : 'Last checked ') + date(s.at)
-          : ja
-            ? '初回の測定結果を待っています。'
-            : 'Waiting for the first reading.'}
-      </p>
-      <div className="my-4 flex flex-wrap gap-2">
-        {[7, 30, 90].map((n) => (
-          <button key={n} aria-pressed={n === period} className={pill(period === n, true)} onClick={() => setPeriod(n)}>
-            {n}
-            {ja ? '日' : ' days'}
-          </button>
-        ))}
-      </div>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[
-          [ja ? '稼働率' : 'Uptime', ratio(good, total)],
-          [ja ? '直近の応答時間' : 'Latest latency', s?.ms != null ? s.ms + ' ms' : '—'],
-          ['HTTPS', s?.status ? 'HTTP ' + s.status : '—'],
-          [ja ? '成功 / 測定回数' : 'Successful / total', good + ' / ' + total],
-          [ja ? '証明書の期限' : 'TLS expiry', expiry(s?.tls)],
-          [ja ? 'ドメインの期限' : 'Domain expiry', expiry(s?.domain)],
-        ].map(([k, v]) => (
-          <div key={k}>
-            <dt className="text-xs text-muted-foreground">{k}</dt>
-            <dd className="font-medium tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="mt-5 flex gap-px" aria-hidden>
-        {days.map((d) => (
-          <span
-            key={d.date}
-            title={d.date + ' · ' + ratio(d.good, d.total)}
-            className={
-              'h-7 min-w-0 flex-1 rounded-sm ' +
-              (!d.total ? 'bg-border' : d.good === d.total ? 'bg-good' : d.good ? 'bg-warn' : 'bg-bad')
-            }
-          />
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
-        <span>{days[0].date}</span>
-        <span>{ja ? '灰色は測定なし' : 'Gray = no data'}</span>
-        <span>{days.at(-1)?.date}</span>
-      </div>
-      <details className="mt-4">
-        <summary className="cursor-pointer py-2 text-sm font-medium text-primary">
-          {ja ? '障害・変更履歴' : 'Incidents and changes'} ({t.events.length})
-        </summary>
-        {!t.events.length && <p className="text-sm text-muted-foreground">{ja ? 'まだ記録はありません。' : 'No events yet.'}</p>}
-        <div className="max-h-72 overflow-auto">
-          {t.events.map((e, i) => (
-            <div key={i} className="py-2 text-sm">
-              <b>{names[e.kind]}</b> · {date(e.at)}
-              <div className="text-xs text-muted-foreground">
-                {
-                  (ja
-                    ? { sent: 'メール送信済み', pending: '送信待ち', failed: '送信失敗', off: '通知なし' }
-                    : { sent: 'Email sent', pending: 'Queued', failed: 'Delivery failed', off: 'No email' })[e.delivery]
-                }
-              </div>
-              <p className="whitespace-pre-wrap text-muted-foreground">{e.detail}</p>
-            </div>
-          ))}
-        </div>
-      </details>
-      <details>
-        <summary className="cursor-pointer py-2 text-sm font-medium text-primary">
-          {ja ? '日別集計・DNS レコード' : 'Daily totals and DNS'}
-        </summary>
-        <p className="mb-3 whitespace-pre-wrap font-mono text-xs">{s?.dns?.join('\n') || '—'}</p>
-        <div className="max-h-56 overflow-auto">
-          <table className="w-full text-left text-xs tabular-nums">
-            <thead>
-              <tr>
-                <th>UTC</th>
-                <th>{ja ? '稼働率' : 'Uptime'}</th>
-                <th>{ja ? '成功 / 全体' : 'Up / total'}</th>
-                <th>{ja ? '平均' : 'Avg'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {days
-                .slice()
-                .reverse()
-                .map((d) => (
-                  <tr key={d.date}>
-                    <td className="py-1">{d.date}</td>
-                    <td>{ratio(d.good, d.total)}</td>
-                    <td>
-                      {d.good} / {d.total}
-                    </td>
-                    <td>{d.ms != null ? d.ms + ' ms' : '—'}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-      <fieldset disabled={busy} className="mt-2 min-w-0">
-        <SettingSwitch
-          label={ja ? 'メール通知' : 'Email alerts'}
-          checked={t.notify}
-          onChange={() => void run('notify', { id, value: !t.notify })}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <Interval value={t.minutes} change={(minutes) => void run('interval', { id, minutes })} />
-          <button className="quiet-action" onClick={() => void run('pause', { id, value: !t.paused })}>
-            {t.paused ? (ja ? '再開' : 'Resume') : ja ? '一時停止' : 'Pause'}
-          </button>
+      {connected ? (
+        <div className="mt-1 flex flex-wrap gap-x-4 text-sm">
           <button
-            className="ml-auto min-h-11 px-2 text-sm text-bad"
-            onClick={() => {
-              if (confirm(t.host + (ja ? ' の監視と履歴を削除しますか？' : ' — remove monitor and history?')))
-                void run('remove', { id });
+            type="button"
+            disabled={busy}
+            className="min-h-11 text-primary"
+            onClick={async () => {
+              setNotice('');
+              const ok = await run('test', { id, channel });
+              setNotice(ok ? (ja ? 'テストを送信しました。' : 'Test sent.') : ja ? '送信できませんでした。' : 'Delivery failed.');
             }}
           >
-            {ja ? '削除' : 'Delete'}
+            {ja ? 'テストを送信' : 'Send test'}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            className="min-h-11 text-bad"
+            onClick={() => {
+              if (confirm(name + (ja ? ' の通知先を削除しますか？' : ' — remove this endpoint?'))) void save(null);
+            }}
+          >
+            {ja ? '解除' : 'Disconnect'}
           </button>
         </div>
-      </fieldset>
-    </section>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input
+            type="password"
+            autoComplete="off"
+            required
+            id={channel}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={channel === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.org/hooks/…'}
+            className={field + ' min-w-36 flex-1'}
+          />
+          <button disabled={busy || !url.trim()} className="quiet-action">
+            {ja ? '保存' : 'Save'}
+          </button>
+        </div>
+      )}
+      <p role="status" className="text-sm text-muted-foreground">
+        {notice}
+      </p>
+    </form>
   );
 }
 
+function Site({ target: t, run, busy, now }: { target: Target; run: Command; busy: boolean; now: number }) {
+  const locale = useLocale(),
+    ja = locale === 'ja';
+  const id = t.id;
+  const [tab, select] = useState('summary');
+  const names: Record<EventKind, string> = ja
+    ? { down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
+    : { down: 'Outage', recovered: 'Recovery', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
+  const expiry = (v?: number | null) => (v ? new Date(v).toLocaleDateString(locale) : '—');
+  const link = '/' + locale + '/status?site=' + t.publication;
+  const delivery: Record<string, string> = ja
+    ? { sent: '送信済み', pending: '送信待ち', failed: '送信失敗', off: '通知なし' }
+    : { sent: 'Sent', pending: 'Queued', failed: 'Failed', off: 'Off' };
+  return (
+    <>
+      <PageTabs
+        label={ja ? '監視メニュー' : 'Monitor sections'}
+        value={tab}
+        onChange={select}
+        items={[
+          { id: 'summary', name: ja ? '概要' : 'Overview' },
+          { id: 'events', name: ja ? '履歴' : 'Events' },
+          { id: 'alerts', name: ja ? '通知' : 'Alerts' },
+          { id: 'settings', name: ja ? '設定' : 'Settings' },
+        ]}
+      />
+      {tab === 'summary' && (
+        <>
+          <MonitorStatus site={t} now={now} />
+          <section className={card}>
+            <h2 className="font-semibold">{ja ? '有効期限と DNS' : 'Expiry and DNS'}</h2>
+            <dl className="my-3 grid grid-cols-2 gap-3">
+              {[
+                [ja ? '証明書' : 'Certificate', expiry(t.latest?.tls)],
+                [ja ? 'ドメイン' : 'Domain', expiry(t.latest?.domain)],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-sm text-muted-foreground">{k}</dt>
+                  <dd className="font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <details>
+              <summary className="cursor-pointer py-2 text-sm font-medium text-primary">{ja ? 'DNS レコード' : 'DNS records'}</summary>
+              <p className="whitespace-pre-wrap font-mono text-xs">{t.latest?.dns?.join('\n') || '—'}</p>
+            </details>
+          </section>
+        </>
+      )}
+      {tab === 'events' && (
+        <section className={card}>
+          <h2 className="mb-3 text-lg font-semibold">{ja ? '障害・変更履歴' : 'Incidents and changes'}</h2>
+          {!t.events.length && <p className="text-sm text-muted-foreground">{ja ? 'まだ記録はありません。' : 'No events yet.'}</p>}
+          {t.events.map((e, i) => (
+            <div key={i} className="py-3">
+              <div className="flex flex-wrap justify-between gap-1 text-sm">
+                <strong>{names[e.kind]}</strong>
+                <time>{new Date(e.at).toLocaleString(locale)}</time>
+              </div>
+              <p className="my-1 whitespace-pre-wrap text-sm">{e.detail}</p>
+              <p className="text-xs text-muted-foreground">
+                {ja ? 'メール' : 'Email'} · {delivery[e.delivery]}
+                {Object.entries(e.channels).map(([ch, status]) => (
+                  <span key={ch} className="ml-3">
+                    {ch === 'discord' ? 'Discord' : 'Webhook'} · {delivery[status]}
+                  </span>
+                ))}
+              </p>
+            </div>
+          ))}
+        </section>
+      )}
+      {tab === 'alerts' && (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">{ja ? '通知先' : 'Notification channels'}</h2>
+          <p className="my-2 text-sm text-muted-foreground">
+            {ja
+              ? '障害・復旧、DNS の変更、期限の通知を送ります。追加した通知先にはドメイン名とイベントの内容が送信されます。管理している HTTPS の URL を登録してください。'
+              : 'Send incidents, DNS changes and expiry reminders. Each destination receives the domain and event details. Only use HTTPS URLs you control.'}
+          </p>
+          <SettingSwitch
+            label={ja ? 'メール通知' : 'Email alerts'}
+            checked={t.notify}
+            disabled={busy}
+            onChange={() => void run('notify', { id, value: !t.notify })}
+          />
+          <Endpoint target={t} channel="discord" busy={busy} run={run} />
+          <Endpoint target={t} channel="webhook" busy={busy} run={run} />
+          <p className="text-xs text-muted-foreground">
+            {ja
+              ? 'URL は暗号化して保存します。汎用 Webhook は JSON を POST します。'
+              : 'URLs are encrypted at rest. Generic webhooks receive JSON via POST.'}
+          </p>
+        </section>
+      )}
+      {tab === 'settings' && (
+        <>
+          <section className={card}>
+            <h2 className="text-lg font-semibold">{ja ? '公開ステータスページ' : 'Public status page'}</h2>
+            <SettingSwitch
+              label={ja ? 'リンクを知っている人に公開' : 'Anyone with the link'}
+              hint={
+                ja
+                  ? 'ドメイン名、拠点別の結果、稼働率、障害と復旧の日時を表示します。非公開にすると以前のリンクは失効します。'
+                  : 'Shares the domain, regional results, uptime and incident times. Turning off sharing revokes this URL.'
+              }
+              checked={!!t.publication}
+              disabled={busy}
+              onChange={() => void run('publish', { id, value: !t.publication })}
+            />
+            {t.publication && (
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <Link className="text-sm" href={link} target="_blank" rel="noreferrer">
+                  {ja ? '公開ページを見る' : 'Open page'} ↗
+                </Link>
+                <CopyButton
+                  text={() => location.origin + link}
+                  labels={{ copy: ja ? 'リンクをコピー' : 'Copy link', copied: ja ? 'コピーしました' : 'Copied' }}
+                />
+              </div>
+            )}
+          </section>
+          <section className={card}>
+            <h2 className="mb-4 font-semibold">{ja ? '監視間隔と停止' : 'Schedule and controls'}</h2>
+            <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
+              <Interval value={t.minutes} change={(minutes) => void run('interval', { id, minutes })} />
+              <button className="quiet-action" onClick={() => void run('pause', { id, value: !t.paused })}>
+                {t.paused ? (ja ? '再開' : 'Resume') : ja ? '一時停止' : 'Pause'}
+              </button>
+              <button
+                className="ml-auto min-h-11 px-2 text-sm text-bad"
+                onClick={() => {
+                  if (confirm(t.host + (ja ? ' の監視と履歴を削除しますか？' : ' — remove monitor and history?')))
+                    void run('remove', { id });
+                }}
+              >
+                {ja ? '削除' : 'Delete'}
+              </button>
+            </fieldset>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
 export default function ServerMonitor() {
   const locale = useLocale(),
     ja = locale === 'ja';
@@ -201,11 +265,17 @@ export default function ServerMonitor() {
     [minutes, setMinutes] = useState(15),
     [notify, setNotify] = useState(true),
     [saved, setSaved] = useState<string[]>([]);
+  const [selection, choose] = useState('');
+  const [adding, add] = useState(false);
+  const current = data?.targets.find((t) => t.id === selection) ?? data?.targets[0];
+  const [legacy, setLegacy] = useState('');
   const serial = useRef(0),
     pending = useRef(false);
   const message = ja ? '接続できません。もう一度お試しください。' : 'Unable to connect. Please try again.';
   const errors: Record<string, string> = ja
     ? {
+        endpoint: '公開 HTTPS URL を確認してください。Discord は公式の Webhook URL を指定してください。',
+        delivery: '送信先に接続できませんでした。',
         email: 'メールアドレスを確認してください。',
         limit: '時間をおいて再度お試しください。',
         code: 'コードが違うか、有効期限が切れています。',
@@ -215,6 +285,8 @@ export default function ServerMonitor() {
         mail: 'メールを送信できませんでした。',
       }
     : {
+        endpoint: 'Check the HTTPS URL. Discord requires an official webhook URL.',
+        delivery: 'Could not deliver the test.',
         email: 'Check your email address.',
         limit: 'Please wait before retrying.',
         code: 'Incorrect or expired code.',
@@ -257,7 +329,16 @@ export default function ServerMonitor() {
         setSent(false);
         setCode('');
         if (!v.email) setEmail('');
-        if (action === 'add') setHost('');
+        if (action === 'add') {
+          choose(v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id))?.id ?? '');
+          add(false);
+          setHost('');
+        }
+        if (!v.email) {
+          choose('');
+          add(false);
+          setHost('');
+        }
       }
       return true;
     } catch {
@@ -290,7 +371,9 @@ export default function ServerMonitor() {
       }
     };
     try {
-      setSaved(watches(localStorage.getItem('net.watch.1')).map((w) => w.host));
+      const rows = watches(localStorage.getItem('net.watch.1'));
+      setSaved(rows.map((w) => w.host));
+      if (rows.length) setLegacy(JSON.stringify(rows, null, 2));
     } catch {
       /* Private browsing can disable local storage. */
     }
@@ -310,15 +393,11 @@ export default function ServerMonitor() {
   }, [message]);
   return (
     <div className="mx-auto max-w-3xl space-y-3 [overflow-wrap:anywhere]">
-      <Link className="inline-flex min-h-10 items-center gap-1 text-sm" href={'/' + locale + '/monitor'}>
-        <ChevronLeft className="size-4" />
-        {ja ? 'モニター' : 'Monitor'}
-      </Link>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{ja ? '常時監視' : 'Continuous monitoring'}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{ja ? 'モニター' : 'Monitor'}</h1>
         <button
           disabled={busy}
-          className="quiet-action"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
           aria-label={ja ? '表示を更新' : 'Refresh'}
           onClick={() => void run('refresh')}
         >
@@ -334,11 +413,11 @@ export default function ServerMonitor() {
       {data && !data.email && (
         <section className={card}>
           <Activity className="mb-3 size-7 text-primary" />
-          <h2 className="text-xl font-semibold">{ja ? 'サイトの障害と復旧をメールでお知らせ' : 'Get outage and recovery emails'}</h2>
+          <h2 className="text-xl font-semibold">{ja ? '3拠点からサイトの稼働状況を監視' : 'Monitor uptime from three regions'}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {ja
-              ? 'ブラウザを閉じても、最大5件の公開ドメインを5・15・60分間隔で確認します。稼働率は最長90日分を比較できます。'
-              : 'Monitor up to five public domains every 5, 15 or 60 minutes, even with the browser closed. Compare up to 90 days of uptime.'}
+              ? '大阪・フェニックス・シンガポールから最大5件を定期測定。障害と復旧をメール、Discord、Webhook でお知らせします。'
+              : 'Track five domains from Osaka, Phoenix and Singapore. Get alerts by email, Discord or webhook.'}
           </p>
           <form
             className="mt-5"
@@ -410,16 +489,49 @@ export default function ServerMonitor() {
       )}
       {data?.email && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>{data.email}</span>
-            <button className="min-h-10 text-primary" disabled={busy} onClick={() => void run('logout')}>
-              {ja ? 'ログアウト' : 'Sign out'}
-            </button>
-          </div>
-          {data.targets.map((t) => (
-            <Site key={t.id} target={t} run={run} busy={busy} now={now} />
-          ))}
-          {data.targets.length < 5 && (
+          {!!current && (
+            <div className="flex flex-wrap items-center gap-2">
+              {data.targets.length > 1 ? (
+                data.targets.map((t) => (
+                  <button
+                    key={t.id}
+                    className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-card px-3 py-2 text-sm hover:bg-accent aria-pressed:bg-secondary"
+                    aria-pressed={!adding && t.id === current.id}
+                    onClick={() => {
+                      choose(t.id);
+                      add(false);
+                    }}
+                  >
+                    <span className="min-w-0 text-left">{t.host}</span>
+                    <StatusBadge site={t} now={now} />
+                  </button>
+                ))
+              ) : (
+                <>
+                  <h2 className="text-lg font-semibold tracking-tight">{current.host}</h2>
+                  <StatusBadge site={current} now={now} />
+                </>
+              )}
+              {data.targets.length < 5 && (
+                <button className="quiet-action ml-auto" onClick={() => add(!adding)}>
+                  {adding ? (
+                    ja ? (
+                      '閉じる'
+                    ) : (
+                      'Close'
+                    )
+                  ) : (
+                    <>
+                      <Plus className="size-4" />
+                      {ja ? '追加' : 'Add'}
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+          {current && !adding && <Site key={current.id} target={current} run={run} busy={busy} now={now} />}
+          {(!current || adding) && data.targets.length < 5 && (
             <form
               className={card}
               onSubmit={(e) => {
@@ -463,30 +575,67 @@ export default function ServerMonitor() {
           )}
         </>
       )}
+      {legacy && (
+        <More label={ja ? '以前の端末内データ' : 'Previous local data'}>
+          <p className="mb-3 text-sm">
+            {ja
+              ? '登録先はログイン後の追加フォームで選択できます。以前の履歴は端末に残り、自動送信されません。'
+              : 'Pick a saved domain in the add form after sign-in. Previous readings stay on this device.'}
+          </p>
+          <button
+            className="quiet-action"
+            onClick={() => {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([legacy], { type: 'application/json' }));
+              a.download = 'monitor-history.json';
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            }}
+          >
+            {ja ? '履歴を保存' : 'Export history'} · JSON
+          </button>
+          <button
+            className="ml-2 min-h-11 text-sm text-bad"
+            onClick={() => {
+              if (confirm(ja ? '以前の端末内データを削除しますか？' : 'Clear previous local monitor data?')) {
+                localStorage.removeItem('net.watch.1');
+                setLegacy('');
+                setSaved([]);
+              }
+            }}
+          >
+            {ja ? '端末から削除' : 'Clear device data'}
+          </button>
+        </More>
+      )}
+      <More label={ja ? '回線品質・測定拠点' : 'Connection quality and regions'}>
+        <MonitorQuality />
+      </More>
       <More label={ja ? '監視方法と通知条件' : 'Checks and alerts'}>
         <div className="space-y-2 text-sm text-muted-foreground">
           {ja ? (
             <>
               <p>
-                大阪から HTTPS でトップページを確認します。転送先はたどらず、HTTP 200〜399
+                大阪・フェニックス・シンガポールから HTTPS
+                でトップページを確認します。2拠点以上の判定が一致した回だけを集計します。転送先はたどらず、HTTP 200〜399
                 を成功とします。稼働率は測定回数に対する成功の割合です。未測定の時間は含みません。
               </p>
               <p>
                 2回連続で失敗すると障害、次の成功で復旧を通知します。DNS
-                の変更（通知は1時間に1通まで）と、証明書・ドメインの期限まで30日・7日・1日・当日にも通知します。ドメイン登録情報は1日ごとに確認し、取得できない値は前回の情報を表示します。
+                の変更（通知は各通知先に1時間1通まで）と、証明書・ドメインの期限まで30日・7日・1日・当日にも通知します。ドメイン登録情報は1日ごとに確認し、取得できない値は前回の情報を表示します。
               </p>
               <p>日別集計は UTC 基準で90日間、イベントは90日以内の最新50件を表示します。</p>
             </>
           ) : (
             <>
               <p>
-                We check the HTTPS root from Osaka. HTTP 200–399 counts as success without following redirects. Uptime is the share of
-                successful checks, excluding gaps.
+                We check the HTTPS root from Osaka, Phoenix and Singapore. Only rounds with two matching votes count. HTTP 200–399
+                counts as success without following redirects. Uptime is the share of successful checks, excluding gaps.
               </p>
               <p>
                 Two consecutive failures trigger an incident. The next success triggers recovery. Alerts also cover DNS changes (one
-                email per hour) and TLS or domain expiry at 30, 7, 1 and 0 days. Registration is checked daily. Missing DNS and expiry
-                values retain the last reading.
+                alert per channel per hour) and TLS or domain expiry at 30, 7, 1 and 0 days. Registration is checked daily. Missing DNS
+                and expiry values retain the last reading.
               </p>
               <p>Daily totals use UTC. View 90 days and the latest 50 events within this period.</p>
             </>
@@ -495,16 +644,24 @@ export default function ServerMonitor() {
         </div>
       </More>
       {data?.email && (
-        <button
-          disabled={busy}
-          className="min-h-11 px-2 text-sm text-bad"
-          onClick={() => {
-            if (confirm(ja ? 'アカウントとすべての常時監視データを削除しますか？' : 'Delete this account and all monitoring data?'))
-              void run('erase');
-          }}
-        >
-          {ja ? 'アカウントを削除' : 'Delete account'}
-        </button>
+        <More label={ja ? 'アカウント' : 'Account'}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>{data.email}</span>
+            <button className="min-h-10 text-primary" disabled={busy} onClick={() => void run('logout')}>
+              {ja ? 'ログアウト' : 'Sign out'}
+            </button>
+          </div>
+          <button
+            disabled={busy}
+            className="min-h-11 px-2 text-sm text-bad"
+            onClick={() => {
+              if (confirm(ja ? 'アカウントとすべての常時監視データを削除しますか？' : 'Delete this account and all monitoring data?'))
+                void run('erase');
+            }}
+          >
+            {ja ? 'アカウントを削除' : 'Delete account'}
+          </button>
+        </More>
       )}
     </div>
   );

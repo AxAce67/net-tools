@@ -202,11 +202,11 @@ async function sizes(target) {
 }
 
 // Measure one TLS-verified HEAD at the root, without following redirects.
-function web(target, name) {
+function web(target, name, method = 'HEAD') {
   const start = performance.now();
   return new Promise((resolve, reject) => {
     const req = httpsRequest({
-      hostname: target.address, servername: name, method: 'HEAD', agent: false,
+      hostname: target.address, servername: name, method, agent: false,
       headers: { Host: name, 'User-Agent': 'net.aki.sh/1.0' }, signal: AbortSignal.timeout(8000),
     });
     let tls;
@@ -241,6 +241,10 @@ async function measure(req, res, url) {
     if (kind === 'web') {
       const name = url.searchParams.get('host');
       if (!/^[a-z0-9.-]+$/i.test(name) || isIP(name)) throw new Error('invalid');
+      if (url.searchParams.get('monitor') === '1') {
+        const reading = await web(target, name, 'GET').catch(() => ({ failed: true }));
+        return send(res, 200, { region: REGION, ...reading, monitor: true });
+      }
       return send(res, 200, { region: REGION, ...(await web(target, name)) });
     }
     if (kind === 'ping') return send(res, 200, { region: REGION, ...(await ping(target)) });

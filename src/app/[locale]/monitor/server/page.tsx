@@ -1,11 +1,5 @@
-import ServerMonitor from '@/components/ServerMonitor';
+import { redirect } from 'next/navigation';
 import { pageLocale } from '@/i18n/pageLocale';
-import { pageMetadata } from '@/i18n/metadata';
-
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const l = await pageLocale(params);
-  return pageMetadata(l, '/monitor/server', l === 'ja' ? '常時監視' : 'Continuous monitoring', 'HTTPS · DNS · TLS · WHOIS');
-}
-export default function Page() {
-  return <ServerMonitor />;
+export default async function Page({ params }: { params: Promise<{ locale: string }> }) {
+  redirect('/' + (await pageLocale(params)) + '/monitor');
 }

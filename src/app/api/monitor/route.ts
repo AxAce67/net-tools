@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { randomBytes, randomInt } from 'node:crypto';
 import { rateLimited, fail, ok } from '@/lib/server/guard';
 import { configured, db, digest, send, dashboard, transaction } from '@/lib/server/monitor/store';
+import { destination, seal } from '@/lib/notifications';
+import { post } from '@/lib/server/monitor/hooks';
 import { domainName } from '@/lib/expiry';
 import { assertPublic } from '@/lib/server/safeNet';
 
@@ -107,7 +109,55 @@ export async function POST(req: NextRequest) {
       if (!added.rowCount) return fail('duplicate', 409);
     } else {
       if (typeof id !== 'string' || !/^[-a-f0-9]{36}$/.test(id)) return fail('invalid');
-      if (action === 'remove') await db().query('delete from targets where email=$1 and id=$2', [email, id]);
+      if (action === 'publish' && typeof b.value === 'boolean') {
+        await db().query(
+          'update targets set publication=case when $3 then coalesce(publication,gen_random_uuid()) end where email=$1 and id=$2',
+          [email, id, b.value],
+        );
+      } else if (action === 'channel' || action === 'test') {
+        const channel = b.channel;
+        if (channel !== 'discord' && channel !== 'webhook') return fail('invalid');
+        const { rows } = await db().query(
+          'select host,p.destination from targets t left join endpoints p on p.target=t.id and p.channel=$3 where t.email=$1 and t.id=$2',
+          [email, id, channel],
+        );
+        if (!rows.length) return fail('missing', 404);
+        if (action === 'test') {
+          if (!rows[0].destination) return fail('missing', 404);
+          if (rateLimited(req, { name: 'monitor-test', limit: 3, windowMs: 600000 })) return fail('limit', 429);
+          try {
+            await post(channel, rows[0].destination, id, {
+              id: crypto.randomUUID(),
+              event: 'test',
+              host: rows[0].host,
+              time: new Date().toISOString(),
+              detail: 'net.aki.sh Monitor',
+            });
+          } catch {
+            return fail('delivery', 422);
+          }
+        } else if (b.url === null) {
+          await db().query('delete from endpoints where target=$1 and channel=$2', [id, channel]);
+        } else {
+          if (typeof b.url !== 'string') return fail('endpoint');
+          let url: URL;
+          try {
+            url = destination(b.url, channel);
+            await assertPublic(url.hostname);
+          } catch {
+            return fail('endpoint');
+          }
+          await transaction(async (c) => {
+            await c.query('select id from targets where id=$1 for update', [id]);
+            await c.query('delete from endpoints where target=$1 and channel=$2', [id, channel]);
+            await c.query('insert into endpoints(target,channel,destination) values($1,$2,$3)', [
+              id,
+              channel,
+              seal(url.href, id + ':' + channel, process.env.MONITOR_SECRET!),
+            ]);
+          });
+        }
+      } else if (action === 'remove') await db().query('delete from targets where email=$1 and id=$2', [email, id]);
       else if (action === 'pause' && typeof b.value === 'boolean')
         await db().query('update targets set paused=$3,lease=null,due=now() where email=$1 and id=$2', [email, id, b.value]);
       else if (action === 'interval' && [5, 15, 60].includes(b.minutes))

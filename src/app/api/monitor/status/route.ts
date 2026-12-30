@@ -1,0 +1,28 @@
+import type { NextRequest } from 'next/server';
+import { fail, ok, rateLimited } from '@/lib/server/guard';
+import { db } from '@/lib/server/monitor/store';
+
+export async function GET(req: NextRequest) {
+  if (rateLimited(req, { name: 'monitor-public', limit: 120, windowMs: 60000 })) return fail('limit', 429);
+  const id = req.nextUrl.searchParams.get('site');
+  if (!id || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return fail('missing', 404);
+  try {
+    // A separate projection keeps DNS, certificate details, owners and delivery settings private.
+    const { rows } = await db().query(
+      `select host,minutes,paused,
+ case when latest is not null then json_build_object('at',latest->'at','status',latest->'status','ms',latest->'ms',
+ 'health',latest->'health','regions',latest->'regions') end latest,
+ coalesce((select json_agg(d order by d.date) from
+ (select date,total,good,round(elapsed::numeric/nullif(responses,0))::int ms from daily
+ where target=t.id and date>=(now() at time zone 'UTC')::date-89) d),'[]') days,
+ coalesce((select json_agg(e order by e.at desc) from
+ (select floor(extract(epoch from at)*1000)::bigint as "at",kind from events
+ where target=t.id and kind in ('down','recovered') and at>now()-interval '90 days' order by at desc limit 50) e),'[]') events
+ from targets t where publication=$1`,
+      [id],
+    );
+    return rows.length ? ok(rows[0]) : fail('missing', 404);
+  } catch {
+    return fail('unavailable', 503);
+  }
+}

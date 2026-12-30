@@ -253,9 +253,7 @@ handle 429 and wait at least one minute before trying again.
 
 In Settings, save the offline pack for the current language while connected.
 Open Tools for cached calculators, local parsers and saved history.
-Refresh the pack after updates. Browser scheduling runs only on Monitor,
-every 15 minutes while the tab can run timers. Notification permission is
-optional. DNS answers can rotate. A change is not proof of an incident.
+Refresh the pack after updates. Previous local monitor readings can be exported or cleared in Monitor. DNS answers can rotate. A change is not proof of an incident.
 Missing expiry dates may reflect registry policy.
 
 For unattended checks, run the optional client on your own server with
@@ -273,7 +271,7 @@ text. Remove the cron entry to stop, then remove the host file to forget it.
 
 ### Continuous monitoring
 
-Open `/{locale}/monitor/server` to sign in by email. Local monitor data
+Open `/{locale}/monitor` to sign in by email. Local monitor data
 stays in the browser until you select and submit a domain. Each account
 can schedule five HTTPS root checks at 5, 15 or 60 minute intervals.
 HTTP 200–399 counts as success, including redirects without following
@@ -283,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql` once as the owner. Set these server
+`netwatch`. Run `scripts/monitor.sql` and then `scripts/monitor-v2.sql` as the owner. Existing installs only need the second script. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -298,3 +296,17 @@ mail submissions up to five attempts. Email submission does not guarantee
 inbox delivery. Daily UTC aggregates and events expire after 90 days.
 Check the server log for scheduler errors and review overdue targets after
 an outage. Back up the database excluding session and code rows.
+
+Deploy the private measurement agents in Osaka, Phoenix and Singapore
+before enabling the scheduler. Two agreeing HTTPS results decide each
+round. Unavailable agents do not vote. A lone failed site check shows
+partial degradation if the other two succeed. Registration and DNS are
+checked centrally. The TLS date is the earliest observed expiry.
+
+Alerts can also go to Discord and one generic HTTPS webhook per domain.
+Each channel retries independently. The generic JSON body contains
+`id`, `event`, `host`, `time` (UTC) and `detail`. Deduplicate retries by ID.
+The application pins public addresses and never follows callback redirects.
+Keep MONITOR_SECRET stable, as it also protects stored notification URLs.
+Public status links are opt-in per domain. Disabling sharing revokes the
+link and a new link is generated on the next publication.
