@@ -75,7 +75,7 @@ function MainNav({ locale, nav, menu = false }: { locale: Locale; nav: Nav; menu
         rest === '/mailheader' ||
         rest.startsWith('/guide/'),
     },
-    { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest === '/monitor' },
+    { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest.startsWith('/monitor') },
     { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest.startsWith('/developers') },
     { href: '/settings', label: locale === 'ja' ? '設定' : 'Settings', icon: Settings, current: rest === '/settings' },
   ];

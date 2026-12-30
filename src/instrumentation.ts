@@ -17,6 +17,8 @@ export async function register() {
     if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build') {
       startRefreshing();
       startSelfChecks();
+      const { startMonitoring } = await import('./lib/server/monitor/worker');
+      startMonitoring();
     }
   }
 }

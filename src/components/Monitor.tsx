@@ -297,6 +297,16 @@ export default function Monitor() {
           say('');
         }}
       />
+      {overview && (
+        <Link href={`/${locale}/monitor/server`} className="mb-3 flex items-center gap-3 rounded-3xl bg-secondary px-5 py-4 text-secondary-foreground hover:no-underline sm:px-6">
+          <Activity className="size-5 shrink-0" />
+          <div className="flex-1">
+            <strong className="font-semibold">{ja ? '常時監視' : 'Continuous monitoring'}</strong>
+            <p className="text-sm">{ja ? 'ブラウザを閉じても監視を続け、障害や復旧をメールで通知します。' : 'Keep checking while you’re away and receive outage and recovery emails.'}</p>
+          </div>
+          <ChevronRight className="size-5 shrink-0" />
+        </Link>
+      )}
       {domains && adding && (
         <Card title={ja ? 'ドメインを追加' : 'Add a domain'}>
           <form

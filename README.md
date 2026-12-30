@@ -270,3 +270,31 @@ on stdout including failures, recoveries and 30/7/0 day thresholds.
 Route stdout through your own alert service or cron mail. It installs
 no schedules and sends no email itself. Treat event data as untrusted
 text. Remove the cron entry to stop, then remove the host file to forget it.
+
+### Continuous monitoring
+
+Open `/{locale}/monitor/server` to sign in by email. Local monitor data
+stays in the browser until you select and submit a domain. Each account
+can schedule five HTTPS root checks at 5, 15 or 60 minute intervals.
+HTTP 200–399 counts as success, including redirects without following
+them. Uptime is successes divided by completed checks. Missing intervals
+are excluded. Two consecutive failures open an incident and the next
+success closes it. DNS change emails are limited to one per host per hour.
+Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
+
+Provision a dedicated PostgreSQL database with a non-owner login named
+`netwatch`. Run `scripts/monitor.sql` once as the owner. Set these server
+environment variables at runtime only:
+
+- `MONITOR_URL` — PostgreSQL connection string for the application login
+- `MONITOR_SECRET` — independent random secret for code and session digests
+- `MONITOR_ORIGIN` — canonical HTTPS origin without a trailing slash
+- `MONITOR_SMTP_PASSWORD` — password for the transactional sender in
+  `src/lib/server/monitor/store.ts`. Forks should configure their own sender.
+
+Run the production Node server continuously. Its scheduler leases due jobs
+in PostgreSQL, polls every 15 seconds after a batch, and retries failed
+mail submissions up to five attempts. Email submission does not guarantee
+inbox delivery. Daily UTC aggregates and events expire after 90 days.
+Check the server log for scheduler errors and review overdue targets after
+an outage. Back up the database excluding session and code rows.
