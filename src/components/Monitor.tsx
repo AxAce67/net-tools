@@ -36,11 +36,8 @@ async function measure(host: string, last?: Sample) {
   const [dns, whois, ssl] = await Promise.all([fetchTool('dns', host), fetchTool('whois', host), fetchTool('ssl', host)]);
   return sample(dns.ok ? dns.data : null, whois.ok ? whois.data : null, ssl.ok ? ssl.data : null, last);
 }
-function SiteName({ id }: { id: string }) {
-  const ja = useLocale() === 'ja';
-  return (
-    <>{id === 'jp' ? (ja ? '大阪' : 'Osaka') : id === 'us' ? (ja ? 'フェニックス' : 'Phoenix') : ja ? 'シンガポール' : 'Singapore'}</>
-  );
+function siteName(id: string, ja: boolean) {
+  return id === 'jp' ? (ja ? '大阪' : 'Osaka') : id === 'us' ? (ja ? 'フェニックス' : 'Phoenix') : ja ? 'シンガポール' : 'Singapore';
 }
 function Trends() {
   const [unit] = useKept('speed:unit', 'Mbps');
@@ -48,7 +45,11 @@ function Trends() {
   const { entries } = useHistory();
   const [preferred] = useKept('default:region', 'jp');
   const [selection, choose] = useState('');
-  const saved = entries.filter((e) => e.tool === 'speed' || e.tool === 'quality');
+  const saved = entries.filter((e) => {
+    if (e.tool !== 'speed' && e.tool !== 'quality') return false;
+    const data = e.data as Record<string, unknown>;
+    return (e.tool === 'speed' ? ['down', 'up'] : ['median']).some((field) => Number.isFinite(data[field]));
+  });
   const sites = ['jp', 'us', 'sg'].filter((id) => saved.some((e) => e.query === id));
   const region = [selection, preferred].find((r) => sites.includes(r)) || sites[0];
   const [chosen, select] = useState('down');
@@ -91,24 +92,32 @@ function Trends() {
     .sort((a, b) => a.at - b.at);
   return (
     <Card title={ja ? '保存した回線測定' : 'Saved connection tests'}>
-      <div className="flex flex-wrap gap-1">
-        {sites.map((r) => (
-          <button key={r} aria-pressed={r === region} className={pill(r === region, true)} onClick={() => choose(r)}>
-            <SiteName id={r} />
-          </button>
-        ))}
-      </div>
-      <div className="my-2 flex flex-wrap gap-2">
-        {fields.map((k) => (
-          <button key={k} aria-pressed={field === k} className={pill(field === k, true)} onClick={() => select(k)}>
-            {k === 'median' ? 'RTT' : (k === 'down' ? '↓ ' : '↑ ') + unit}
-          </button>
-        ))}
-      </div>
+      {sites.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-1">
+          {sites.map((r) => (
+            <button key={r} aria-pressed={r === region} className={pill(r === region, true)} onClick={() => choose(r)}>
+              {siteName(r, ja)}
+            </button>
+          ))}
+        </div>
+      )}
+      {fields.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {fields.map((k) => (
+            <button key={k} aria-pressed={field === k} className={pill(field === k, true)} onClick={() => select(k)}>
+              {k === 'median' ? 'RTT' : (k === 'down' ? '↓ ' : '↑ ') + unit}
+            </button>
+          ))}
+        </div>
+      )}
       {points.length ? (
         <Trend
           key={region + field}
-          title={region.toUpperCase() + ' · ' + points.length}
+          title={[
+            siteName(region, ja),
+            field === 'median' ? 'RTT' : field === 'down' ? (ja ? '下り' : 'Download') : ja ? '上り' : 'Upload',
+            points.length + (ja ? ' 件' : ' tests'),
+          ].join(' · ')}
           points={points}
           unit={field === 'median' ? 'ms' : unit}
         />
@@ -117,7 +126,7 @@ function Trends() {
           {ja ? '測定後に「診断履歴に保存」を押すと、ここで比較できます。' : 'Save results after a test to compare them here.'}
         </p>
       )}
-      {links}
+      <div className="mt-4">{links}</div>
     </Card>
   );
 }
@@ -502,9 +511,7 @@ export default function Monitor() {
                   <div key={r.region} className="flex items-center gap-3">
                     <Icon className={ok ? 'size-5 text-good' : 'size-5 text-warn'} />
                     <div className="flex flex-1 items-center justify-between gap-2 sm:block">
-                      <strong className="text-sm font-medium">
-                        <SiteName id={r.region} />
-                      </strong>
+                      <strong className="text-sm font-medium">{siteName(r.region, ja)}</strong>
                       <p className="text-[13px] text-muted-foreground">
                         {ok
                           ? ja
