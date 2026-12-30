@@ -1,8 +1,9 @@
 // Explicit offline packs. Do not store API responses, query strings or user input.
-const version = 'net-tools-4-1';
+const version = 'net-tools-5-1';
 const pages = [
   'lookup',
   'monitor',
+  'settings',
   'subnet',
   'transfer',
   'certificate',

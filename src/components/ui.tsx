@@ -54,7 +54,7 @@ export function Card({ title, aside, children }: { title?: ReactNode; aside?: Re
           {aside && <div className="flex items-center gap-2 text-[13px] text-muted-foreground">{aside}</div>}
         </header>
       )}
-      <Surface>{children}</Surface>
+      <Surface className="py-4 sm:py-5">{children}</Surface>
     </section>
   );
 }

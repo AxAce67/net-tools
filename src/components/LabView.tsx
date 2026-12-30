@@ -100,7 +100,7 @@ export default function LabView({ tool }: { tool: Lab }) {
         socket: 'wss://',
         dnscompare: 'Domain A · Domain B',
       } as Record<string, string>
-    )[tool] || (online ? 'Domain' : ja ? '入力' : 'Input');
+    )[tool] || (online ? (ja ? 'ドメイン' : 'Domain') : ja ? '入力' : 'Input');
   function change(v: string) {
     set(v);
     fail('');
@@ -131,23 +131,38 @@ export default function LabView({ tool }: { tool: Lab }) {
         >
           <label className="block text-sm font-medium">
             {label}
-            <textarea
-              className="mt-2 block w-full rounded-2xl border bg-background p-3 font-mono text-base"
-              required
-              disabled={busy}
-              maxLength={online ? 1024 : 500000}
-              spellCheck={false}
-              rows={online || ['ipformat', 'vlsm', 'mss', 'bdp'].includes(tool) ? 2 : 5}
-              placeholder={examples[tool]}
-              value={value}
-              onChange={(e) => change(e.target.value)}
-            />
+            {online || ['ipformat', 'vlsm', 'mss', 'bdp'].includes(tool) ? (
+              <input
+                className="mt-2 block h-12 w-full rounded-2xl border border-input bg-background px-4 font-mono text-base"
+                required
+                disabled={busy}
+                maxLength={1024}
+                autoCapitalize="off"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={examples[tool]}
+                value={value}
+                onChange={(e) => change(e.target.value)}
+              />
+            ) : (
+              <textarea
+                className="mt-2 block w-full rounded-2xl border bg-background p-3 font-mono text-base"
+                required
+                disabled={busy}
+                maxLength={online ? 1024 : 500000}
+                spellCheck={false}
+                rows={6}
+                placeholder={examples[tool]}
+                value={value}
+                onChange={(e) => change(e.target.value)}
+              />
+            )}
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <button disabled={busy || !value.trim()} className={pill(true)}>
+            <button disabled={busy || !value.trim()} className="primary-action">
               {busy ? '…' : online ? (ja ? '確認する' : 'Check') : ja ? '実行' : 'Run'}
             </button>
-            <button className={pill(false)} type="button" disabled={busy} onClick={() => change(examples[tool])}>
+            <button className={pill(false, true)} type="button" disabled={busy} onClick={() => change(examples[tool])}>
               {ja ? '例を入力' : 'Use example'}
             </button>
             {value && (
@@ -161,7 +176,11 @@ export default function LabView({ tool }: { tool: Lab }) {
               {ja ? '入力はこのブラウザ内で処理します。' : 'Input stays in this browser.'}
             </p>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <p className="text-sm text-bad" role="alert">
+              {error}
+            </p>
+          )}
         </form>
       </Card>
       {rows.length > 0 && (

@@ -15,6 +15,9 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
       links: [
         { href: `/${locale}`, label: t.nav.connection },
         { href: `/${locale}/lookup`, label: t.nav.tools },
+        { href: '/' + locale + '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor' },
+        { href: '/' + locale + '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers' },
+        { href: '/' + locale + '/settings', label: locale === 'ja' ? '設定' : 'Settings' },
         { href: `/${locale}/dns`, label: t.dns.link },
       ],
     },
@@ -35,7 +38,10 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
             <p className="text-base font-semibold tracking-tight text-foreground">net.aki.sh</p>
             <p className="mt-1.5 max-w-md">{f.lead}</p>
             <p className="mt-3">
-              {f.terminal} <code className="whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">curl net.aki.sh/help</code>
+              {f.terminal}{' '}
+              <code className="whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">
+                curl net.aki.sh/help
+              </code>
             </p>
           </div>
           <div className="grid grid-cols-2 gap-x-6 sm:gap-x-16">
@@ -46,9 +52,13 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
                   {group.links.map(({ href, label }) => (
                     <li key={href}>
                       {href.startsWith('/') ? (
-                        <Link href={href} className={LINK}>{label}</Link>
+                        <Link href={href} className={LINK}>
+                          {label}
+                        </Link>
                       ) : (
-                        <a href={href} rel="noopener" className={LINK}>{label}</a>
+                        <a href={href} rel="noopener" className={LINK}>
+                          {label}
+                        </a>
                       )}
                     </li>
                   ))}
@@ -59,10 +69,15 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
         </div>
         <p className="mt-7 border-t border-border pt-5 text-[13px] leading-relaxed">
           {f.geo}
-          <a href="https://db-ip.com" rel="noopener">IP Geolocation by DB-IP</a> (CC BY 4.0)
+          <a href="https://db-ip.com" rel="noopener">
+            IP Geolocation by DB-IP
+          </a>{' '}
+          (CC BY 4.0)
           {' · '}
           This product includes GeoLite Data created by MaxMind, available from{' '}
-          <a href="https://www.maxmind.com" rel="noopener">maxmind.com</a>
+          <a href="https://www.maxmind.com" rel="noopener">
+            maxmind.com
+          </a>
         </p>
       </div>
     </footer>

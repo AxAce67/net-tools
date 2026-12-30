@@ -251,7 +251,7 @@ GET endpoints share a sliding 30 requests/minute budget per IP per process.
 The underlying tools retain their own limits. API and CLI clients should
 handle 429 and wait at least one minute before trying again.
 
-On Monitor, save the offline pack for the current language while connected.
+In Settings, save the offline pack for the current language while connected.
 Open Tools for cached calculators, local parsers and saved history.
 Refresh the pack after updates. Browser scheduling runs only on Monitor,
 every 15 minutes while the tab can run timers. Notification permission is

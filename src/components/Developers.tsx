@@ -1,141 +1,342 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { useLocale } from '@/i18n/useLocale';
 import { methods, quota, apiUrl, type Method } from '@/lib/publicApi';
-import { Card, CopyButton, pill } from './ui';
+import { docs } from '@/lib/apiDocs';
+import { Card, PageHeader } from './ui';
+import { CodeSample } from './CodeSample';
 import Picker from './Picker';
-export default function Developers() {
+import { ChevronRight, BookOpen, Terminal, Play, Clock, History, FileJson } from 'lucide-react';
+const keys = Object.keys(methods) as Method[];
+function Playground({ endpoint }: { endpoint?: Method }) {
   const ja = useLocale() === 'ja';
-  const [method, select] = useState<Method>('dns'),
-    [q, set] = useState<string>('aki.sh'),
-    [asn, origin] = useState(''),
-    [result, show] = useState(''),
+  const [method, choose] = useState<Method>(endpoint ?? 'dns');
+  const [q, set] = useState<string>(methods[method][1]),
+    [asn, origin] = useState('');
+  const [result, show] = useState<{ status: string; body?: unknown } | null>(null),
     [busy, wait] = useState(false),
-    [lang, choose] = useState('curl');
+    [lang, language] = useState('curl');
   const path = apiUrl(method, q, asn),
-    url = 'https://net.aki.sh' + path.replaceAll("'", '%27');
+    url = 'https://net.aki.sh' + path;
   const code =
     lang === 'curl'
       ? "curl -sS '" + url + "'"
       : lang === 'Python'
-        ? 'import requests\nprint(requests.get("' + url + '", timeout=30).json())'
+        ? 'import requests\nresponse = requests.get("' + url + '", timeout=30)\nprint(response.json())'
         : 'const response = await fetch("' + url + '");\nconsole.log(await response.json());';
+  const prefix = method === 'rpki' && q.includes('/');
+  const field = 'h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-base';
   return (
-    <div className="mx-auto max-w-3xl space-y-4 [overflow-wrap:anywhere]">
-      <h1 className="text-2xl font-semibold">{ja ? '開発者向け' : 'Developers'}</h1>
-      <p>
-        {ja ? 'API キー不要。診断結果を JSON で取得できます。' : 'JSON diagnostics without an API key.'}{' '}
-        <a href="/api/v1/openapi.json">OpenAPI 3.1 ↗</a>
-      </p>
-      <Card title="API Playground">
+    <section id="playground">
+      <h2 className="section-heading">API Playground</h2>
+      <div className="rounded-3xl bg-card p-4 sm:p-6">
         <form
-          className="space-y-3"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (busy) return;
             wait(true);
-            show('');
+            show(null);
             try {
               const r = await fetch(path, { signal: AbortSignal.timeout(30000) });
-              show(
-                'HTTP ' +
-                  r.status +
-                  ' · ' +
-                  (ja ? '残り ' : 'Remaining ') +
-                  r.headers.get('X-RateLimit-Remaining') +
-                  '\n' +
-                  JSON.stringify(await r.json(), null, 2),
-              );
+              show({
+                status: 'HTTP ' + r.status + ' · ' + (ja ? '残り ' : 'Remaining ') + r.headers.get('X-RateLimit-Remaining'),
+                body: await r.json(),
+              });
             } catch {
-              show(ja ? '通信に失敗しました。再実行してください。' : 'Request failed. Try again.');
+              show({ status: ja ? '通信に失敗しました。再実行してください。' : 'Request failed. Try again.' });
             } finally {
               wait(false);
             }
           }}
         >
-          <fieldset disabled={busy} className="flex min-w-0 flex-wrap gap-2">
-            <Picker
-              label="API"
-              value={method}
-              items={Object.keys(methods).map((value) => ({ value, label: 'GET /' + value }))}
-              onChange={(v) => {
-                if (busy) return;
-                const m = v as Method;
-                select(m);
-                set(methods[m][1]);
-                origin('');
-                show('');
-              }}
-            />
+          <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-center gap-2">
+            {endpoint ? (
+              <code className="flex h-11 items-center gap-2 text-sm">
+                <span className="font-semibold text-good">GET</span>/api/v1/{method}
+              </code>
+            ) : (
+              <Picker
+                label="API"
+                value={method}
+                items={keys.map((value) => ({ value, label: 'GET /' + value }))}
+                onChange={(v) => {
+                  if (busy) return;
+                  const m = v as Method;
+                  choose(m);
+                  set(methods[m][1]);
+                  origin('');
+                  show(null);
+                }}
+              />
+            )}
             {method !== 'ip' && (
               <input
+                className={field + ' min-w-32 flex-1 max-sm:order-3 max-sm:basis-full'}
                 required
-                aria-label="q"
-                className="min-w-32 flex-1 rounded-xl border bg-background px-3 py-2"
-                placeholder={methods[method][0]}
                 value={q}
+                aria-label={'q · ' + docs[method][ja ? 4 : 5]}
+                placeholder={docs[method][ja ? 4 : 5]}
                 onChange={(e) => {
                   set(e.target.value);
-                  show('');
+                  if (!e.target.value.includes('/')) origin('');
+                  show(null);
                 }}
+                spellCheck={false}
+                autoCapitalize="off"
               />
             )}
-            {method === 'rpki' && (
+            {prefix && (
               <input
-                aria-label="ASN"
-                placeholder="ASN"
-                className="w-24 rounded-xl border bg-background px-2"
+                className={field + ' w-28 max-sm:order-4 max-sm:w-full'}
                 value={asn}
+                placeholder="ASN"
+                required
+                aria-label="ASN"
                 onChange={(e) => {
                   origin(e.target.value);
-                  show('');
+                  show(null);
                 }}
               />
             )}
-            <button className={pill(true)}>{busy ? '…' : ja ? '実行' : 'Run'}</button>
+            <button className="primary-action ml-auto" disabled={busy}>
+              <Play className="size-4" />
+              {busy ? (ja ? '実行中' : 'Running') : ja ? '実行' : 'Run'}
+            </button>
           </fieldset>
-          <div className="flex flex-wrap items-center gap-1">
-            {['curl', 'JavaScript', 'Python'].map((v) => (
-              <button type="button" className={pill(v === lang)} key={v} onClick={() => choose(v)}>
-                {v}
-              </button>
+        </form>
+        {method === 'rpki' && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {ja ? 'CIDR を入力すると起点 AS の入力欄が表示されます。' : 'Enter a CIDR to specify the origin AS.'}
+          </p>
+        )}
+        <div className="page-tabs my-3" role="group" aria-label={ja ? 'コード例' : 'Examples'}>
+          {['curl', 'JavaScript', 'Python'].map((v) => (
+            <button key={v} aria-pressed={v === lang} onClick={() => language(v)}>
+              {v}
+            </button>
+          ))}
+        </div>
+        <CodeSample title={ja ? 'リクエスト' : 'Request'} code={code} />
+        <div aria-live="polite">
+          {result && (
+            <div className="mt-3">
+              {result.body === undefined ? (
+                <p className="text-bad">{result.status}</p>
+              ) : (
+                <CodeSample title={result.status} code={JSON.stringify(result.body, null, 2)} json={result.body} />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+export default function Developers({ method }: { method?: Method }) {
+  const locale = useLocale(),
+    ja = locale === 'ja';
+  const root = '/' + locale + '/developers';
+  const reference = ja ? 'API リファレンス' : 'API reference';
+  const intro = ja ? 'はじめに' : 'Introduction';
+  const limits = ja ? '利用制限とエラー' : 'Limits and errors';
+  const history = ja ? '変更履歴' : 'Changelog';
+  const title = ja ? '開発者向け' : 'Developers';
+  const link =
+    'flex min-h-10 items-center gap-3 rounded-2xl px-3 text-sm text-foreground hover:bg-accent hover:no-underline aria-[current=page]:bg-secondary aria-[current=page]:font-medium aria-[current=page]:text-secondary-foreground';
+  const destinations = [
+    { id: 'cli', name: 'CLI', icon: Terminal },
+    { id: 'limits', name: limits, icon: Clock },
+    { id: 'changelog', name: history, icon: History },
+  ];
+  const info = method ? docs[method] : null;
+  return (
+    <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+      <nav
+        aria-label={title}
+        className="sticky top-20 -ml-3 max-h-[calc(100dvh-6rem)] self-start overflow-y-auto pb-3 [scrollbar-width:thin] max-lg:hidden"
+      >
+        <Link className={link} href={root} aria-current={!method ? 'page' : undefined}>
+          <BookOpen className="size-4" />
+          {intro}
+        </Link>
+        <Link className={link} href="#playground">
+          <Play className="size-4" />
+          API Playground
+        </Link>
+        <p className="mt-4 mb-1 px-3 text-[13px] font-medium text-muted-foreground">{reference}</p>
+        {keys.map((k) => (
+          <Link key={k} href={root + '/' + k} aria-current={k === method ? 'page' : undefined} className={link}>
+            <span className="text-[11px] font-semibold text-good">GET</span>
+            {docs[k][ja ? 0 : 1]}
+          </Link>
+        ))}
+        <div className="mt-3">
+          {destinations.map(({ id, name, icon: Icon }) => (
+            <Link className={link} key={id} href={root + '#' + id}>
+              <Icon className="size-4" />
+              {name}
+            </Link>
+          ))}
+        </div>
+      </nav>
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <details className="group mb-4 rounded-2xl bg-card p-3 text-sm lg:hidden">
+          <summary className="cursor-pointer list-none px-1 font-medium flex items-center justify-between [&::-webkit-details-marker]:hidden">
+            {ja ? '開発者メニュー' : 'Developer menu'}
+            <ChevronRight className="size-4 rotate-90 text-muted-foreground group-open:rotate-270" />
+          </summary>
+          <div
+            onClick={(e) => {
+              if ((e.target as Element).closest('a')) e.currentTarget.closest('details')?.removeAttribute('open');
+            }}
+            className="mt-2 grid grid-cols-2"
+          >
+            <Link className={link} href={root}>
+              {intro}
+            </Link>
+            <Link className={link} href="#playground">
+              Playground
+            </Link>
+            {keys.map((k) => (
+              <Link key={k} href={root + '/' + k} className={link} aria-current={method === k ? 'page' : undefined}>
+                {docs[k][ja ? 0 : 1]}
+              </Link>
+            ))}
+            {destinations.map((x) => (
+              <Link className={link} key={x.id} href={root + '#' + x.id}>
+                {x.name}
+              </Link>
             ))}
           </div>
-          <pre className="rounded-2xl bg-background p-4 text-sm whitespace-pre-wrap">{code}</pre>
-          <CopyButton text={code} labels={{ copy: ja ? 'コピー' : 'Copy', copied: ja ? 'コピー済み' : 'Copied' }} />
-          {result && (
-            <pre tabIndex={0} className="max-h-96 overflow-auto rounded-xl bg-background p-3 text-xs">
-              {result}
-            </pre>
-          )}
-        </form>
-      </Card>
-      <Card title={ja ? 'API リファレンス' : 'API reference'}>
-        {Object.entries(methods).map(([k, [title, ex]]) => (
-          <div key={k} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-            <code>/api/v1/{k}</code>
-            <span>
-              {title} {ex && ' · q=' + ex}
-            </span>
+        </details>
+        {method && (
+          <Link className="mb-2 inline-block text-sm" href={root}>
+            {title} / {reference}
+          </Link>
+        )}
+        <PageHeader
+          title={info ? info[ja ? 0 : 1] + ' API' : title}
+          lead={
+            info
+              ? info[ja ? 2 : 3]
+              : ja
+                ? 'API キーなしで、9 種類のネットワーク診断を JSON で取得できます。'
+                : 'Get JSON results from nine network diagnostics without an API key.'
+          }
+        />
+        {method && info && (
+          <div className="mb-5 rounded-3xl bg-card p-5 sm:p-6">
+            <h2 className="mb-2 font-semibold">{ja ? 'パラメーター' : 'Parameters'}</h2>
+            {method === 'ip' ? (
+              <p>{ja ? 'パラメーターは不要です。' : 'No parameters required.'}</p>
+            ) : (
+              <p>
+                <code className="mr-2 font-semibold text-primary">q</code>
+                {info[ja ? 4 : 5]} <span className="text-sm text-muted-foreground">({ja ? '必須' : 'required'})</span> ·{' '}
+                <code>{methods[method][1]}</code>
+              </p>
+            )}
+            {method === 'rpki' && (
+              <p className="mt-2">
+                <code className="mr-2 font-semibold text-primary">asn</code>
+                {ja ? 'CIDR のときのみ必須。例 13335' : 'Required only with a CIDR, e.g. 13335'}
+              </p>
+            )}
           </div>
-        ))}
-        <p className="my-3 text-sm">
-          {ja
-            ? 'RPKI でプレフィックスを指定する場合は asn も指定してください。成功時は ok と data、失敗時は ok と error を返します。'
-            : 'Supply asn for RPKI prefixes. Responses contain ok and either data or error.'}
-        </p>
-        <p className="text-sm">
-          {quota}
-          {ja
-            ? ' 回 / 分（IP・プロセス単位）。DNSSEC は 12 回 / 分。既存の診断上限も適用。残数は X-RateLimit-Remaining。400 は入力を確認、429 は 1 分待って再実行してください。'
-            : ' calls/min per IP per process. DNSSEC 12/min. Underlying limits also apply. Check X-RateLimit-Remaining. For 400 check parameters, for 429 wait a minute.'}
-        </p>
-      </Card>
-      <Card title="CLI">
-        <pre className="text-sm whitespace-pre-wrap">{'curl https://net.aki.sh/help\ncurl https://net.aki.sh/dns/aki.sh'}</pre>
-      </Card>
-      <p className="text-sm text-muted-foreground">
-        {ja ? '変更履歴 · v1.0　9 種類の照会と OpenAPI を公開' : 'Changelog · v1.0　Nine endpoints and OpenAPI'}
-      </p>
+        )}
+        <Playground key={method ?? 'index'} endpoint={method} />
+        {!method && (
+          <section className="mt-6">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+              <h2 className="text-lg font-semibold">{reference}</h2>
+              <a className="inline-flex items-center gap-2 text-sm" href="/api/v1/openapi.json">
+                <FileJson className="size-4" />
+                OpenAPI 3.1
+              </a>
+            </div>
+            <div className="rounded-3xl bg-card p-2">
+              {keys.map((k) => (
+                <Link
+                  key={k}
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-2xl px-3 py-3 text-sm hover:bg-accent hover:no-underline sm:grid-cols-[10rem_1fr_auto] sm:px-4"
+                  href={root + '/' + k}
+                >
+                  <code className="text-foreground">/api/v1/{k}</code>
+                  <span className="mt-1 text-muted-foreground sm:mt-0">{docs[k][ja ? 2 : 3]}</span>
+                  <ChevronRight className="col-start-2 row-start-1 row-end-3 size-4 sm:col-start-3 sm:row-end-2" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+        {info && (
+          <Card title={ja ? 'レスポンス例' : 'Example response'}>
+            <CodeSample
+              title={ja ? 'HTTP 200 · 抜粋' : 'HTTP 200 · excerpt'}
+              code={JSON.stringify({ ok: true, data: info[6] }, null, 2)}
+            />
+          </Card>
+        )}
+        {!method && (
+          <section id="cli" className="mt-6">
+            <Card title="CLI">
+              <p className="mb-3 text-sm">
+                {ja ? 'ターミナルからテキスト形式で結果を確認できます。' : 'Get plain text results in your terminal.'}
+              </p>
+              <CodeSample title="curl" code={'curl https://net.aki.sh/help\ncurl https://net.aki.sh/dns/aki.sh'} />
+            </Card>
+          </section>
+        )}
+        <section id="limits" className="mt-6">
+          <Card title={limits}>
+            <p className="text-sm">
+              {ja
+                ? 'IP ごとに 1 プロセスあたり毎分 ' + quota + ' 回まで。DNSSEC は毎分 12 回までです。各診断の上限も適用されます。'
+                : 'Up to ' +
+                  quota +
+                  ' calls per minute per IP per process. DNSSEC allows 12 per minute. Underlying limits also apply.'}
+            </p>
+            <p className="my-3 text-sm">
+              {ja ? '共通枠の残り回数は ' : 'Read the remaining shared quota from '}
+              <code>X-RateLimit-Remaining</code>
+              {ja
+                ? ' で確認できます。エラー時は ok が false になり、error に理由が入ります。'
+                : '. Errors return ok=false and a reason in error.'}
+            </p>
+            {['400', '404', '422', '429', '500'].map((k, i) => (
+              <p className="flex gap-4 py-1 text-sm" key={k}>
+                <code>{k}</code>
+                {
+                  (ja
+                    ? [
+                        '入力値と必須項目を確認してください。',
+                        '対象または API が見つかりません。',
+                        '名前解決や接続などの診断に失敗しました。',
+                        '上限に達しました。1 分待って再試行してください。',
+                        'サーバーエラーです。時間をおいて再試行してください。',
+                      ]
+                    : [
+                        'Check input and required parameters.',
+                        'Target or API not found.',
+                        'DNS, connection or other diagnostic failure.',
+                        'Limit reached. Wait one minute before retrying.',
+                        'Server error. Try again later.',
+                      ])[i]
+                }
+              </p>
+            ))}
+          </Card>
+        </section>
+        {!method && (
+          <section id="changelog" className="mt-6">
+            <h2 className="section-heading">{history}</h2>
+            <p className="px-1 text-sm text-muted-foreground">
+              {ja ? 'v1.0　9 種類の照会と OpenAPI を公開' : 'v1.0 · Nine endpoints and OpenAPI'}
+            </p>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

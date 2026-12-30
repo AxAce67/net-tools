@@ -5,8 +5,8 @@ import { useFavorites } from './lookup/Favorite';
 import { useHistory } from './lookup/HistoryPanel';
 import { historyHref } from './lookup/history';
 import Link from 'next/link';
-import { cn } from 'cn';
-import { Activity, Code, Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
+import { Dialog } from 'radix-ui';
+import { Activity, Code, EllipsisVertical, Menu, Settings, X, Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
 import { Suspense, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
@@ -59,7 +59,7 @@ function ThemeButton({ label }: { label: string }) {
   );
 }
 
-function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
+function MainNav({ locale, nav, menu = false }: { locale: Locale; nav: Nav; menu?: boolean }) {
   const rest = useRest(locale);
   const items = [
     { href: '', label: nav.connection, icon: Wifi, current: rest === '' || rest.startsWith('/me/') },
@@ -76,20 +76,21 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
         rest.startsWith('/guide/'),
     },
     { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest === '/monitor' },
-    { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest === '/developers' },
+    { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest.startsWith('/developers') },
+    { href: '/settings', label: locale === 'ja' ? '設定' : 'Settings', icon: Settings, current: rest === '/settings' },
   ];
   return (
-    <nav className="flex text-sm sm:gap-1">
-      {items.map(({ icon: Icon, ...item }) => (
+    <nav className={menu ? 'grid gap-1 text-sm' : 'hidden md:flex text-sm gap-1'}>
+      {(menu ? items : items.slice(0, 3)).map(({ icon: Icon, ...item }) => (
         <Link
           key={item.href}
           title={item.label}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`inline-flex h-10 items-center gap-1.5 rounded-full justify-center max-md:w-10 md:px-2 lg:px-3 hover:no-underline ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`inline-flex items-center rounded-full hover:no-underline ${menu ? 'h-12 gap-3 px-4' : 'h-10 gap-2 px-2 lg:px-4'} ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
           <Icon aria-hidden className="size-[18px]" />
-          <span className="max-md:sr-only">{item.label}</span>
+          {item.label}
         </Link>
       ))}
     </nav>
@@ -112,40 +113,35 @@ function Mark() {
 }
 
 /** Look something up from a page that has no search box of its own: opens the first tool for it, or the list of tools. */
-function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry>; locale: Locale; label: string }) {
+function QuickSearch({
+  locale,
+  label,
+  entries,
+  close,
+}: {
+  close: () => void;
+  entries: Record<string, Entry>;
+  locale: Locale;
+  label: string;
+}) {
   const router = useRouter();
-  const box = useRef<HTMLInputElement>(null);
+
   const [text, setText] = useKept('quick', '');
   const [active, choose] = useState(-1);
   const [focused, focus] = useState(false);
+  useEffect(() => {
+    if (active >= 0) document.getElementById('quick-' + active)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
   const options = focused ? suggestions(entries, text.trim(), locale).slice(0, 6) : [];
   function visit(href: string) {
     setText('');
     choose(-1);
     focus(false);
+    close();
     router.push(href);
   }
   const [, setView] = useKept('finder:view', 'all');
   const [, setFinder] = useKept('finder', '');
-
-  // "/" goes to the box, as on the list of tools.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (
-        event.key !== '/' ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')
-      )
-        return;
-      if (!box.current?.offsetParent) return; // not shown on a narrow screen
-      event.preventDefault();
-      box.current.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
 
   return (
     <form
@@ -158,13 +154,14 @@ function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry
         setText('');
         setView('all');
         setFinder(query);
+        close();
         router.push(`/${locale}/lookup`);
       }}
-      className="relative ml-auto hidden w-48 xl:block"
+      className="relative min-w-0 flex-1"
     >
       <Search aria-hidden className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground" />
       <input
-        ref={box}
+        autoFocus
         value={text}
         role="combobox"
         aria-autocomplete="list"
@@ -199,15 +196,9 @@ function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
-        className="h-10 w-full rounded-full border border-transparent bg-muted pr-4 pl-10 text-sm outline-none placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary"
+        className="h-11 w-full rounded-full border border-transparent bg-muted pr-4 pl-10 text-base outline-none placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary"
       />
-      <ul
-        role="listbox"
-        aria-label={label}
-        id="quick-options"
-        hidden={!options.length}
-        className="absolute inset-x-0 top-12 rounded-2xl border bg-card p-2 shadow-lg"
-      >
+      <ul role="listbox" aria-label={label} id="quick-options" hidden={!options.length} className="mt-2 max-h-[50dvh] overflow-auto">
         {options.map((item, i) => (
           <li
             role="option"
@@ -222,6 +213,19 @@ function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry
           </li>
         ))}
       </ul>
+      {!text.trim() && (
+        <button
+          type="button"
+          className="mt-2 w-full rounded-xl px-4 py-3 text-left text-sm text-primary hover:bg-accent"
+          onClick={() => {
+            setFinder('');
+            setView('all');
+            visit('/' + locale + '/lookup');
+          }}
+        >
+          {locale === 'ja' ? 'すべてのツールを見る' : 'Browse all tools'} →
+        </button>
+      )}
     </form>
   );
 }
@@ -240,54 +244,111 @@ export default function AppShell({
   children: ReactNode;
 }) {
   const rest = useRest(locale);
-  const router = useRouter();
-  const [, view] = useKept('finder:view', 'all');
+  const ja = locale === 'ja';
+  const [panel, open] = useState<'search' | 'menu' | null>(null);
+  const back = useRef<HTMLElement | null>(null);
+  function launch(mode: 'search' | 'menu') {
+    back.current = document.activeElement as HTMLElement;
+    open(mode);
+  }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.altKey) {
+      if (panel || e.isComposing || e.altKey) return;
+      if (
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') ||
+        (e.key === '/' && rest !== '/lookup' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? ''))
+      ) {
         e.preventDefault();
-        const quick = document.querySelector<HTMLInputElement>('#quick-options')?.parentElement?.querySelector('input');
-        if (quick?.offsetParent) {
-          quick.focus();
-          quick.select();
-          return;
-        }
-        view('all');
-        if (rest !== '/lookup') router.push('/' + locale + '/lookup#finder');
-        else document.getElementById('finder')?.focus();
+        launch('search');
       }
     }
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
-  }, [locale, rest, router, view]);
+  }, [panel, rest]);
+  const menuLabel = ja ? 'メニュー' : 'Menu';
+  const icon = 'inline-flex size-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent';
   const pins = useFavorites();
   const recent = useHistory().entries.slice(0, 3);
-  const hasSearch = /^\/(tools|lookup|dnssec|rpki|certificate|transfer|subnet|mailheader|guide)(\/|$)/.test(rest);
   return (
     <div className="flex min-h-dvh flex-col">
       {/* A bar that floats over the page. The ground behind its upper half hides what scrolls past above it. */}
       <header className="pointer-events-none sticky top-0 z-30 bg-linear-to-b from-background from-60% to-transparent to-60% px-3 pt-2 sm:px-8 sm:pt-3">
-        <div className="pointer-events-auto mx-auto flex h-13 max-w-[68rem] items-center gap-1 rounded-full border border-border bg-card pr-1.5 pl-2.5 whitespace-nowrap sm:h-14 sm:pr-2 sm:pl-3">
+        <div className="pointer-events-auto mx-auto flex h-13 max-w-[68rem] items-center gap-0 rounded-full border border-border bg-card pr-1.5 pl-2.5 whitespace-nowrap sm:h-14 sm:pr-2 sm:pl-3">
           <Link
             href={`/${locale}`}
             aria-label="net.aki.sh"
-            className="flex h-10 items-center gap-2 pr-1 text-[17px] font-semibold tracking-tight text-foreground hover:no-underline sm:gap-2.5 sm:pr-4 sm:text-lg"
+            className="flex h-10 items-center gap-1.5 pr-1 text-base font-semibold tracking-tight text-foreground hover:no-underline sm:gap-2.5 sm:pr-4 sm:text-lg"
           >
             <Mark />
-            {/* Where the row is too narrow for it, the sign stands alone. */}
-            <span className="max-[466px]:hidden">net.aki.sh</span>
+            <span className="max-[340px]:text-sm">net.aki.sh</span>
           </Link>
           <MainNav locale={locale} nav={nav} />
-          {!hasSearch && <QuickSearch entries={entries} locale={locale} label={nav.search} />}
-          <span className={cn('ml-auto flex items-center', !hasSearch && 'xl:ml-1')}>
+          <div className="ml-auto flex items-center">
+            <button
+              type="button"
+              aria-label={nav.search}
+              title={nav.search + ' (Ctrl / ⌘ K)'}
+              className={icon}
+              onClick={() => launch('search')}
+            >
+              <Search className="size-[18px]" />
+            </button>
             <ThemeButton label={nav.theme} />
             <Suspense>
               <LanguageLink locale={locale} />
             </Suspense>
-          </span>
+            <button
+              type="button"
+              className={icon}
+              onClick={() => launch('menu')}
+              aria-expanded={panel === 'menu'}
+              aria-label={menuLabel}
+            >
+              <Menu className="size-5 md:hidden" />
+              <EllipsisVertical className="hidden size-5 md:block" />
+            </button>
+          </div>
         </div>
       </header>
-
+      <Dialog.Root
+        open={panel !== null}
+        onOpenChange={(v) => {
+          if (!v) open(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/35" />
+          <Dialog.Content
+            aria-describedby={undefined}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              back.current?.focus({ preventScroll: true });
+            }}
+            className={
+              'fixed top-[4.75rem] z-50 max-h-[80dvh] overflow-y-auto rounded-3xl bg-card p-3 shadow-xl ' +
+              (panel === 'menu' ? 'right-[max(0.75rem,calc(50%-34rem))] w-64' : 'inset-x-3 mx-auto max-w-xl')
+            }
+          >
+            <div className="mb-1 flex items-center justify-between pl-3">
+              <Dialog.Title className="font-semibold">{panel === 'menu' ? menuLabel : nav.search}</Dialog.Title>
+              <Dialog.Close aria-label={ja ? '閉じる' : 'Close'} className={icon}>
+                <X className="size-5" />
+              </Dialog.Close>
+            </div>
+            {panel === 'menu' ? (
+              <div
+                onClick={(e) => {
+                  if ((e.target as Element).closest('a')) open(null);
+                }}
+              >
+                <MainNav locale={locale} nav={nav} menu />
+              </div>
+            ) : (
+              <QuickSearch label={nav.search} locale={locale} entries={entries} close={() => open(null)} />
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <Runtime />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16">
         {rest === '' && (pins.length > 0 || recent.length > 0) && (
