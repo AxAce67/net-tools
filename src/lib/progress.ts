@@ -2,7 +2,7 @@ import type { Region } from './agents.ts';
 export type Progress = {
   region: Region;
   error?: string;
-  medianMs?: number | null;
+  meanMs?: number | null;
   lossPct?: number;
   values?: string[];
   rcode?: string;

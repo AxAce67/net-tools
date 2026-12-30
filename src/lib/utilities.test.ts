@@ -61,3 +61,9 @@ test('history does not render malformed objects and retains zero readings', () =
   const item = { tool: 'http' as const, query: 'a', parameters: {}, receivedAt: '', data: { final: { status: {} }, totalMs: 0 } };
   assert.equal(highlights(item, true), '0 ms');
 });
+
+test('saved ping uses the same mean as the main table and labels each site', () => {
+  const data = { results: [{ region:'jp', times:[1,1,4], medianMs:1, lossPct:0 }, {region:'us',times:[],lossPct:100}] };
+  assert.equal(highlights({tool:'ping',data,receivedAt:'',parameters:{},query:'example.org'},true,{jp:'大阪',us:'フェニックス'}),
+    '大阪  2.00 ms · 損失 0%\nフェニックス  — · 損失 100%');
+});

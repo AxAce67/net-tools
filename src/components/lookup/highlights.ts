@@ -1,7 +1,8 @@
+import {average} from '../../lib/routeMap.ts';
 import type { Entry } from './history.ts';
 
 // Older entries and hand-edited storage must remain readable without a schema migration.
-export function highlights(item: Entry, ja: boolean) {
+export function highlights(item: Entry, ja: boolean, regions?:Record<string,string>) {
   function get(path: string): unknown {
     let v = item.data;
     for (const key of path.split('.')) {
@@ -30,17 +31,21 @@ export function highlights(item: Entry, ja: boolean) {
           const root = 'results.' + i + '.';
           const region = get(root + 'region') ?? get(root + 'resolver');
           if (typeof region !== 'string') return;
-          const label = region.slice(0, 16) + ' ';
+          const label = (regions && Object.hasOwn(regions,region)?regions[region]:region.slice(0,16))+'  ';
           if (get(root + 'error')) parts.push(label + '—');
           else if (item.tool === 'ping') {
-            add(root + 'medianMs', label, ' ms');
-            add(root + 'lossPct', get(root + 'medianMs') == null ? label : '', '%');
+            const ms=average(list(root+'times').filter(Number.isFinite));
+            const loss=get(root+'lossPct');
+            parts.push(label+(ms===null?'—':ms.toFixed(2)+' ms')+(typeof loss==='number'?' · '+(ja?'損失 ':'loss ')+loss+'%':''));
           } else if (item.tool === 'resolvers') {
             if (get(root + 'median') === null) parts.push(label + '—');
             else add(root + 'median', label, ' ms');
-          } else add(root + (list(root + 'values').length ? 'values.0' : 'rcode'), label);
+          } else {
+            const values=list(root+'values');
+            add(root+(values.length?'values.0':'rcode'),label,values.length>1?' (+'+(values.length-1)+')':'');
+          }
         });
-      break;
+      return parts.join('\n');
     case 'speed':
       add('down', '↓ ', ' Mbps');
       add('up', '↑ ', ' Mbps');

@@ -28,7 +28,7 @@ export default function RegionProgress({
                     : r.hops != null
                       ? r.hops + ' hops'
                       : r.lossPct != null
-                        ? (r.medianMs ?? '—') + ' ms · ' + r.lossPct + '%'
+                        ? (r.meanMs == null ? '—' : r.meanMs.toFixed(2) + ' ms') + ' · ' + r.lossPct + '%'
                         : r.values?.join(', ') || r.rcode || t.measure.none}
               </span>
             </Row>
