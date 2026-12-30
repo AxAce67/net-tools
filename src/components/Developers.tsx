@@ -1,4 +1,5 @@
 'use client';
+import PageTabs from './PageTabs';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale } from '@/i18n/useLocale';
@@ -39,8 +40,9 @@ function Playground({ endpoint }: { endpoint?: Method }) {
             show(null);
             try {
               const r = await fetch(path, { signal: AbortSignal.timeout(30000) });
+              const remaining = r.headers.get('X-RateLimit-Remaining');
               show({
-                status: 'HTTP ' + r.status + ' · ' + (ja ? '残り ' : 'Remaining ') + r.headers.get('X-RateLimit-Remaining'),
+                status: 'HTTP ' + r.status + (remaining === null ? '' : (ja ? ' · 残り ' : ' · Remaining ') + remaining),
                 body: await r.json(),
               });
             } catch {
@@ -72,7 +74,7 @@ function Playground({ endpoint }: { endpoint?: Method }) {
             )}
             {method !== 'ip' && (
               <input
-                className={field + ' min-w-32 flex-1 max-sm:order-3 max-sm:basis-full'}
+                className={field + ' min-w-32 flex-1' + (prefix || endpoint ? ' max-sm:basis-full' : '')}
                 required
                 value={q}
                 aria-label={'q · ' + docs[method][ja ? 4 : 5]}
@@ -88,7 +90,7 @@ function Playground({ endpoint }: { endpoint?: Method }) {
             )}
             {prefix && (
               <input
-                className={field + ' w-28 max-sm:order-4 max-sm:w-full'}
+                className={field + ' w-28 shrink-0 max-sm:w-full'}
                 value={asn}
                 placeholder="ASN"
                 required
@@ -99,7 +101,7 @@ function Playground({ endpoint }: { endpoint?: Method }) {
                 }}
               />
             )}
-            <button className="primary-action ml-auto" disabled={busy}>
+            <button className={'primary-action ml-auto' + (method === 'ip' ? '' : ' max-sm:w-full')} disabled={busy}>
               <Play className="size-4" />
               {busy ? (ja ? '実行中' : 'Running') : ja ? '実行' : 'Run'}
             </button>
@@ -110,13 +112,13 @@ function Playground({ endpoint }: { endpoint?: Method }) {
             {ja ? 'CIDR を入力すると起点 AS の入力欄が表示されます。' : 'Enter a CIDR to specify the origin AS.'}
           </p>
         )}
-        <div className="page-tabs my-3" role="group" aria-label={ja ? 'コード例' : 'Examples'}>
-          {['curl', 'JavaScript', 'Python'].map((v) => (
-            <button key={v} aria-pressed={v === lang} onClick={() => language(v)}>
-              {v}
-            </button>
-          ))}
-        </div>
+        <PageTabs
+          className="my-3"
+          label={ja ? 'コード例' : 'Examples'}
+          items={['curl', 'JavaScript', 'Python'].map((id) => ({ id, name: id }))}
+          value={lang}
+          onChange={language}
+        />
         <CodeSample title={ja ? 'リクエスト' : 'Request'} code={code} />
         <div aria-live="polite">
           {result && (

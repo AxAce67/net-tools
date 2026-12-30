@@ -131,8 +131,14 @@ html {
     text-decoration: underline;
   }
 
-  button {
+  button:enabled {
     cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :where(button, a, summary, input, textarea) {
+      transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
   }
 
   :focus-visible {
@@ -150,15 +156,21 @@ html {
   }
 }
 
-.compact main .rounded-3xl { padding-block: .5rem; }
-.compact main nav li a { min-height: 2rem; padding-block: .25rem; }
+@media (prefers-reduced-motion: reduce) {
+  :is(button, a, summary, input, textarea) { transition: none; }
+}
+
+.compact main .rounded-3xl.bg-card:not(details) { padding-block: .5rem; }
+@media (pointer: fine) {
+  .compact main nav li a { min-height: 2rem; padding-block: .25rem; }
+}
 
 @layer components {
   .primary-action, .quiet-action {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors hover:no-underline;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap hover:no-underline;
   }
   .primary-action {
-    @apply bg-primary text-primary-foreground hover:brightness-95;
+    @apply bg-primary text-primary-foreground enabled:hover:brightness-95 enabled:active:brightness-90;
   }
   .quiet-action {
     @apply bg-secondary text-secondary-foreground hover:bg-accent;
@@ -167,17 +179,25 @@ html {
     @apply cursor-default opacity-55;
   }
   .page-tabs {
-    @apply flex gap-1 overflow-x-auto [scrollbar-width:none] sm:gap-4;
+    @apply flex gap-1 overflow-x-auto pb-1.5 [scrollbar-width:none] sm:gap-2;
   }
   .page-tabs > button {
-    @apply relative min-h-11 flex-1 whitespace-nowrap rounded-t-xl px-1 text-sm font-medium text-muted-foreground hover:bg-accent focus-visible:-outline-offset-2 sm:flex-none sm:px-4;
+    @apply relative min-h-11 flex-1 whitespace-nowrap rounded-full px-1 text-sm font-medium text-muted-foreground focus-visible:-outline-offset-2 sm:flex-none sm:px-4;
+  }
+  @media (hover: hover) {
+    .page-tabs > button:hover {
+      @apply bg-foreground/[0.06] text-foreground;
+    }
+  }
+  .page-tabs > button:active {
+    @apply bg-foreground/[0.10];
   }
   .page-tabs > button[aria-pressed=true] {
     @apply text-primary;
   }
   .page-tabs > button[aria-pressed=true]::after {
     content: '';
-    @apply absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-primary;
+    @apply absolute inset-x-2 -bottom-1.5 h-[3px] rounded-full bg-primary;
   }
   .section-heading {
     @apply mb-3 px-1 text-lg font-semibold tracking-tight;

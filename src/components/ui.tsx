@@ -217,7 +217,7 @@ export function ScoreRing({ score, tone }: { score: number | null; tone: Tone })
 /** The look of one pill in a row of choices; `inCard` when it sits on a white card. */
 export function pill(current: boolean, inCard = false) {
   return cn(
-    'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm hover:no-underline',
+    'inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm hover:no-underline',
     current ? 'bg-primary font-medium text-primary-foreground' : ['text-foreground hover:bg-secondary', inCard ? 'bg-muted' : 'bg-card'],
   );
 }

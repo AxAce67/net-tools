@@ -128,15 +128,13 @@ function QuickSearch({
 
   const [text, setText] = useKept('quick', '');
   const [active, choose] = useState(-1);
-  const [focused, focus] = useState(false);
   useEffect(() => {
     if (active >= 0) document.getElementById('quick-' + active)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
-  const options = focused ? suggestions(entries, text.trim(), locale).slice(0, 6) : [];
+  const options = suggestions(entries, text.trim(), locale).slice(0, 6);
   function visit(href: string) {
     setText('');
     choose(-1);
-    focus(false);
     close();
     router.push(href);
   }
@@ -159,7 +157,7 @@ function QuickSearch({
       }}
       className="relative min-w-0 flex-1"
     >
-      <Search aria-hidden className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground" />
+      <Search aria-hidden className="pointer-events-none absolute top-3.5 left-3.5 size-4 text-muted-foreground" />
       <input
         autoFocus
         value={text}
@@ -168,22 +166,13 @@ function QuickSearch({
         aria-expanded={!!options.length}
         aria-controls="quick-options"
         aria-activedescendant={options[active] ? 'quick-' + active : undefined}
-        onFocus={() => focus(true)}
-        onBlur={() => {
-          focus(false);
-          choose(-1);
-        }}
+        onBlur={() => choose(-1)}
         onChange={(event) => {
           setText(event.target.value);
           choose(-1);
-          focus(true);
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
-          if (e.key === 'Escape') {
-            focus(false);
-            choose(-1);
-          }
           if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             e.preventDefault();
             choose(e.key === 'ArrowDown' ? (active + 1) % options.length : active <= 0 ? options.length - 1 : active - 1);
@@ -207,13 +196,18 @@ function QuickSearch({
             id={'quick-' + i}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => visit(item.href)}
-            className="cursor-pointer truncate rounded-xl px-3 py-2 text-sm hover:bg-accent aria-selected:bg-secondary"
+            className="flex min-h-11 cursor-pointer items-center rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere] hover:bg-accent aria-selected:bg-secondary"
           >
             {item.name}
           </li>
         ))}
       </ul>
-      {!text.trim() && (
+      {!!text.trim() && !options.length && (
+        <p role="status" className="px-3 pt-3 text-sm text-muted-foreground">
+          {locale === 'ja' ? '一致するツールがありません。' : 'No matching tools.'}
+        </p>
+      )}
+      {!options.length && (
         <button
           type="button"
           className="mt-2 w-full rounded-xl px-4 py-3 text-left text-sm text-primary hover:bg-accent"
@@ -325,7 +319,7 @@ export default function AppShell({
               back.current?.focus({ preventScroll: true });
             }}
             className={
-              'fixed top-[4.75rem] z-50 max-h-[80dvh] overflow-y-auto rounded-3xl bg-card p-3 shadow-xl ' +
+              'fixed top-[4.75rem] z-50 max-h-[calc(100dvh-5.5rem)] overflow-y-auto rounded-3xl bg-card p-3 shadow-xl ' +
               (panel === 'menu' ? 'right-[max(0.75rem,calc(50%-34rem))] w-64' : 'inset-x-3 mx-auto max-w-xl')
             }
           >

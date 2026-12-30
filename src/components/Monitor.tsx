@@ -1,4 +1,5 @@
 'use client';
+import PageTabs from './PageTabs';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale } from '@/i18n/useLocale';
@@ -280,21 +281,22 @@ export default function Monitor() {
         <h1 className="text-2xl font-semibold tracking-tight">{ja ? 'モニター' : 'Monitor'}</h1>
         {!!list.length && domains && !adding && list.length < 5 && addButton}
       </div>
-      <div className="page-tabs mt-2 mb-5" role="group" aria-label={ja ? '表示項目' : 'View'}>
-        {['overview', 'domains', 'quality', 'log'].map((id, i) => (
-          <button
-            key={id}
-            aria-pressed={tab === id}
-            onClick={() => {
-              selectTab(id);
-              add(false);
-              say('');
-            }}
-          >
-            {(ja ? ['概要', 'ドメイン', '回線品質', '履歴'] : ['Overview', 'Domains', 'Quality', 'History'])[i]}
-          </button>
-        ))}
-      </div>
+      <PageTabs
+        className="mt-2 mb-4"
+        label={ja ? '表示項目' : 'View'}
+        items={[
+          { id: 'overview', name: ja ? '概要' : 'Overview' },
+          { id: 'domains', name: ja ? 'ドメイン' : 'Domains' },
+          { id: 'quality', name: ja ? '回線品質' : 'Quality' },
+          { id: 'log', name: ja ? '履歴' : 'History' },
+        ]}
+        value={tab}
+        onChange={(id) => {
+          selectTab(id);
+          add(false);
+          say('');
+        }}
+      />
       {domains && adding && (
         <Card title={ja ? 'ドメインを追加' : 'Add a domain'}>
           <form
@@ -315,6 +317,8 @@ export default function Monitor() {
                 className="h-11 min-w-36 flex-1 rounded-full border border-input bg-background px-4 text-base"
                 aria-label={ja ? 'ドメイン名' : 'Domain'}
                 placeholder="example.org"
+                spellCheck={false}
+                autoCorrect="off"
                 autoFocus
                 required
                 autoCapitalize="off"
@@ -323,7 +327,7 @@ export default function Monitor() {
                 disabled={busy}
               />
               <button className="primary-action" disabled={busy}>
-                {busy ? '…' : ja ? '登録・確認' : 'Check'}
+                {busy ? (ja ? '確認中…' : 'Checking…') : ja ? '登録・確認' : 'Check'}
               </button>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 text-sm text-primary">

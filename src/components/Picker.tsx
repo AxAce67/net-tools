@@ -17,11 +17,11 @@ export default function Picker({
     <Select.Root value={value} onValueChange={onChange}>
       <Select.Trigger
         aria-label={label}
-        className="inline-flex h-11 max-w-full shrink-0 items-center justify-between gap-3 rounded-xl border border-input bg-background pl-4 pr-3 text-sm font-medium text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary data-[state=open]:border-primary"
+        className="inline-flex h-11 max-w-full shrink-0 items-center justify-between gap-3 rounded-xl border border-input bg-background pl-4 pr-3 text-sm font-medium text-foreground hover:bg-accent focus-visible:border-primary data-[state=open]:border-primary"
       >
         <Select.Value />
         <Select.Icon>
-          <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
+          <ChevronDown aria-hidden className="size-4 text-muted-foreground motion-safe:transition-transform [[data-state=open]_&]:rotate-180" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -40,7 +40,7 @@ export default function Picker({
               <Select.Item
                 key={item.value}
                 value={item.value}
-                className="flex min-h-10 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
+                className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
               >
                 <Select.ItemText>{item.label}</Select.ItemText>
                 <Select.ItemIndicator>
