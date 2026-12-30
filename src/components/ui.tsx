@@ -140,19 +140,26 @@ export function Note({ children }: { children: ReactNode }) {
 
 export function CopyButton({ text, labels, small = false }: { text: string | (() => string); labels: { copy: string; copied: string }; /** The icon alone, for a list of values. */ small?: boolean }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const ja = useLocale() === 'ja';
   return (
     <button
       type="button"
-      onClick={() => {
-        void navigator.clipboard.writeText(typeof text === 'string' ? text : text()).then(() => {
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(typeof text === 'string' ? text : text());
+          setFailed(false);
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
-        });
+        } catch {
+          setFailed(true);
+          setTimeout(() => setFailed(false), 2000);
+        }
       }}
       className="-my-2 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-primary hover:bg-accent"
     >
       {copied ? <CheckIcon aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
-      <span className={small ? 'sr-only' : undefined}>{copied ? labels.copied : labels.copy}</span>
+      <span aria-live="polite" className={small && !failed ? 'sr-only' : undefined}>{failed ? (ja ? 'コピーできません' : 'Copy failed') : copied ? labels.copied : labels.copy}</span>
     </button>
   );
 }

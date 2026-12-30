@@ -1,5 +1,7 @@
 'use client';
 
+import Picker from './Picker';
+
 import { useEffect, useMemo, type ReactNode } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
@@ -135,17 +137,7 @@ export default function SubnetCalculator({
               aside={
                 <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
                   {t.split.prefix}
-                  <select
-                    value={effectiveSplit}
-                    onChange={(event) => setSplitPrefix(Number(event.target.value))}
-                    className="h-9 rounded-full border border-input bg-card px-3 text-sm text-foreground"
-                  >
-                    {Array.from({ length: maxSplit - cidr.prefix }, (_, i) => cidr.prefix + 1 + i).map((p) => (
-                      <option key={p} value={p}>
-                        /{p}
-                      </option>
-                    ))}
-                  </select>
+                  <Picker label={t.split.prefix} value={String(effectiveSplit)} items={Array.from({length:maxSplit-cidr.prefix},(_,i)=>{const value=String(cidr.prefix+i+1);return {value,label:'/'+value}})} onChange={v=>setSplitPrefix(Number(v))}/>
                 </label>
               }
             >

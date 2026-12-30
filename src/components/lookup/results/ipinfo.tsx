@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import {TOOL_ICONS} from '../../icons';
 import { useEffect } from 'react';
 import { listText } from '@/i18n/text';
 import { bitsOf, expandAddress, parseAddress, reverseLabels } from '@/lib/ip';
@@ -122,11 +124,12 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
       {!judged && data.addresses.some((info) => info.location) && <Loading label={x.measuring} />}
       {judged && located.length > 0 && <WorldMap points={places.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: (info.location!.sure && cityName(info.location, locale)) || undefined, radius: info.location!.radius }))} />}
       {(!judged || located.length > 0) && <Footnote>{x.approx} {judged && places.filter((p) => p.location?.radius).map((p) => <span className="block break-all" key={p.ip}>{p.ip} · ±{p.location!.radius} km</span>)}</Footnote>}
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 px-1 text-sm">
-        {(['ping', 'bgp', 'whois'] as const).map((tool) => (
-          <ToolLink key={tool} tool={tool} q={data.domain || data.addresses[0].ip}>{t.tools[tool].name} →</ToolLink>
-        ))}
-      </div>
+      <nav aria-label={locale==='ja'?'関連する診断':'Related checks'} className="my-4 flex flex-wrap gap-2">
+        {(['ping', 'bgp', 'whois'] as const).map((tool) => {
+          const Icon=TOOL_ICONS[tool];
+          return <Link className="inline-flex min-h-10 items-center gap-2 rounded-full bg-card px-4 text-sm font-medium hover:bg-accent hover:no-underline" key={tool} href={`/${locale}/lookup/${tool}?q=${encodeURIComponent(data.domain || data.addresses[0].ip)}`}><Icon className="size-4" aria-hidden/>{t.tools[tool].name}</Link>;
+        })}
+      </nav>
       <More label={x.forms}>{data.addresses.map(forms)}</More>
     </>
   );

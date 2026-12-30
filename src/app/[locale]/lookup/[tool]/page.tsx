@@ -1,3 +1,4 @@
+import { toolNames } from '@/i18n/toolNames';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
@@ -26,7 +27,7 @@ export default async function ToolPage({ params }: Props) {
   const t = getDictionary(locale);
   return (
     <Suspense>
-      <LookupTool tool={tool} locale={locale} t={t.lookup} common={t.common} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet, transfer: t.nav.transfer }} />
+      <LookupTool tool={tool} locale={locale} t={t.lookup} common={t.common} names={toolNames(t)} />
     </Suspense>
   );
 }

@@ -74,6 +74,7 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
         })}
       />
       {data.addresses.filter(r=>r.announced).map(r=><PathsPanel ip={r.ip} key={r.ip}/>)}
+      {data.addresses.map(r=><Link key={r.ip} className="my-2 block break-all text-sm" href={`/${locale}/rpki?q=${encodeURIComponent(r.ip)}`}>RPKI · {r.ip} →</Link>)}
       {data.addresses.map(r=>r.origins.flatMap(origin=>origin.roas.length?[<More key={r.ip+':'+origin.asn} label={'ROA · AS'+origin.asn+' · '+r.ip} aside={origin.roas.length}>
         <Table columns={['Origin',b.prefix,'maxLength',b.rpki]} rows={origin.roas.map(roa=>[roa.origin,roa.prefix,roa.max_length,roa.validity])} stack/>
       </More>]:[]))}

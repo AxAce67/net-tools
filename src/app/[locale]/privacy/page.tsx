@@ -25,13 +25,17 @@ export default async function PrivacyPage({ params }: Props) {
             ['世界測定', 'サーバー', '指定した対象', 'Globalping（実行時のみ）'],
             ['時刻', '大阪', 'NTP の時刻情報', 'シンガポール・米国'],
             ['WebRTC / VPN', 'ブラウザ', '接続元 IP', 'Cloudflare・Google'],
-            ['転送時間・ヘッダー解析', 'ブラウザ', '入力内容', '端末内で処理'],
+            ['DNSSEC', 'サーバー', '照会する名前と上位の名前', 'Google Public DNS'],
+            ['RPKI', 'サーバー', 'IP または CIDR と AS 番号', 'RIPEstat'],
+            ['証明書ビューア・転送時間・ヘッダー解析', 'ブラウザ', '入力内容', '端末内で処理'],
           ] : [
             ['DNS', 'Server', 'Query name', 'Cloudflare, Google, NextDNS, Quad9 and others'],
             ['Worldwide tests', 'Server', 'Target', 'Globalping (on request)'],
             ['Clock', 'Osaka', 'NTP timestamps', 'Singapore and US'],
             ['WebRTC / VPN', 'Browser', 'Source IP', 'Cloudflare and Google'],
-            ['Transfer time / headers', 'Browser', 'Input', 'Processed locally'],
+            ['DNSSEC', 'Server', 'Domain and ancestor names', 'Google Public DNS'],
+            ['RPKI', 'Server', 'IP or prefix and origin AS', 'RIPEstat'],
+            ['Certificates / transfer time / headers', 'Browser', 'Input', 'Processed locally'],
           ]} />
       </Card>
       <TextSections sections={t.sections} />

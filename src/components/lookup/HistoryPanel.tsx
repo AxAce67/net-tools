@@ -1,5 +1,7 @@
 'use client';
 
+import Picker from '../Picker';
+
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, History } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -107,9 +109,7 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
         {current && <button className={action} disabled={saved || raw === undefined} onClick={() => edit((items) => addEntry(items, current))}>{saved ? h.saved : h.save}</button>}
         {current && baseline && <>
           <label className="flex flex-wrap items-center gap-2 font-medium">{h.compare}
-            <select className="max-w-full bg-background py-2" value={entryId(baseline)} onChange={(e) => setSelected(e.target.value)}>
-              {matches.map((item) => <option key={entryId(item)} value={entryId(item)}>{date(item)}</option>)}
-            </select>
+            <Picker label={h.compare} value={entryId(baseline)} items={matches.map(item=>({value:entryId(item),label:date(item)}))} onChange={setSelected}/>
           </label>
           <Comparison saved={baseline} current={current} h={h} regions={regions} />
         </>}

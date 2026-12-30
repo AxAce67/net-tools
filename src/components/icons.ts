@@ -1,10 +1,10 @@
 import { Clock, Activity, ArrowRightLeft, Ban, Calculator, Cable, DoorOpen, Droplets, EyeOff, Gauge, Globe, GlobeX, IdCard, Inbox, Layers, ListTree, Lock, Mail, MailSearch, MapPin, Network, RefreshCw, Truck, UserSearch, MailWarning, ShieldCheck, Timer, Video, Waypoints, type LucideIcon } from 'lucide-react';
 import type { Guide } from './lookup/guides';
-import type { Tool } from './lookup/tools';
+import type { Tool, ExtraTool } from './lookup/tools';
 import type { ME_TESTS } from './me/tests';
 
 /** One icon per tool and per test of the visitor's connection. */
-export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet' | 'transfer', LucideIcon> = {
+export const TOOL_ICONS: Record<Tool | ExtraTool, LucideIcon> = {
   check: ShieldCheck,
   stack: Layers,
   ipinfo: MapPin,
@@ -22,6 +22,9 @@ export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet' | 'transfer', Luc
   mailheader: MailSearch,
   subnet: Calculator,
   transfer: Timer,
+  certificate: IdCard,
+  dnssec: ShieldCheck,
+  rpki: Waypoints,
 };
 
 export const GUIDE_ICONS: Record<Guide, LucideIcon> = { site: GlobeX, receive: Inbox, junk: MailWarning, moved: Truck, owner: UserSearch };

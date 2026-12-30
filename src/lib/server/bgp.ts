@@ -86,3 +86,16 @@ export async function routeOfDomain(domain: string) {
 
 type Route = Awaited<ReturnType<typeof routeOfIp>>;
 export type BgpData = ({ kind: 'asn' } & Awaited<ReturnType<typeof routeOfAsn>>) | { kind: 'ip'; addresses: Route[] } | { kind: 'domain'; domain: string; addresses: Route[] };
+
+/** Check an intended announcement even if the prefix isn't visible in BGP yet. */
+export async function validateOrigin(prefix:string,asn:number){
+ const result=await stat<RpkiValidation>('rpki-validation',{resource:'AS'+asn,prefix});
+ return {asn,rpki:result.status,roas:result.validating_roas??[]};
+}
+
+export async function rpki(input:{mode:'ip';ip:string}|{mode:'prefix';prefix:string;asn:number}){
+ if(input.mode==='prefix')return {kind:'rpki' as const,ip:null,prefix:input.prefix,origins:[await validateOrigin(input.prefix,input.asn)]};
+ const route=await routeOfIp(input.ip);
+ return {kind:'rpki' as const,ip:route.ip,prefix:route.prefix,origins:route.origins};
+}
+export type OriginReport=Awaited<ReturnType<typeof rpki>>;

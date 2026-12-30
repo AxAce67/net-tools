@@ -30,6 +30,9 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
   const target = encodeURIComponent(text);
 
   const fitting = kindOf(text) === 'cidr' ? [{ ...entries.subnet, href: `/${locale}/subnet?q=${target}` }] : toolsFor(text).map((tool) => ({ ...entries[tool], href: `/${locale}/lookup/${tool}?q=${target}` }));
+  const kind=kindOf(text);
+  const extra=kind==='domain'?'dnssec':kind==='ip'||kind==='cidr'?'rpki':null;
+  if(extra) fitting.push({...entries[extra],href:`/${locale}/${extra}?q=${target}`});
   const named = text && !fitting.length ? Object.values(entries).filter((entry) => `${entry.id} ${entry.name} ${entry.description}`.toLowerCase().includes(text.toLowerCase())) : [];
   const shown = fitting.length ? fitting : named;
 

@@ -6,6 +6,12 @@ export const en: Dictionary = {
     description: 'IP address, IPv6 readiness, browser details, subnet calculator and other tools for looking at networks.',
   },
   nav: {
+    dnssec: 'DNSSEC',
+    dnssecLead: 'Follow signed delegations and keys from the root to a domain.',
+    rpki: 'RPKI',
+    rpkiLead: 'Check the observed origins of an IP or validate a prefix and origin AS.',
+    certificate: 'Certificate viewer',
+    certificateLead: 'Inspect issuers, dates and names in PEM or DER certificates in your browser.',
     transfer: 'Transfer time',
     transferLead: 'Estimate upload or download time from file size and speed.',
     connection: 'Your connection',

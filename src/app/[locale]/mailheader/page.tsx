@@ -1,3 +1,4 @@
+import { toolNames } from '@/i18n/toolNames';
 import type { Metadata } from 'next';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
@@ -17,7 +18,7 @@ export default async function MailHeaderPage({ params }: Props) {
   const locale = await pageLocale(params);
   const t = getDictionary(locale);
   return (
-    <ToolFrame tool="mailheader" title={t.mailheader.title} lead={t.mailheader.description} t={t.lookup} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet, transfer: t.nav.transfer }} locale={locale}>
+    <ToolFrame tool="mailheader" title={t.mailheader.title} lead={t.mailheader.description} t={t.lookup} names={toolNames(t)} locale={locale}>
       <MailHeaderTool t={t.mailheader} locale={locale} />
     </ToolFrame>
   );

@@ -20,11 +20,16 @@ export function toolsFor(query: string): Tool[] {
 }
 
 /** How the list of tools is divided. The local tools have pages of their own. */
-export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | 'mailheader' | 'subnet' | 'transfer')[] }[] = [
+export const EXTRA_TOOLS = ['mailheader','subnet','transfer','dnssec','rpki','certificate'] as const;
+export type ExtraTool = typeof EXTRA_TOOLS[number];
+export function isExtraTool(id: Tool | ExtraTool): id is ExtraTool {
+  return EXTRA_TOOLS.some(tool=>tool===id);
+}
+export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | ExtraTool)[] }[] = [
   { id: 'overview', tools: ['check', 'stack'] },
-  { id: 'server', tools: ['ssl', 'http'] },
-  { id: 'name', tools: ['dns', 'propagation', 'whois', 'subdomains'] },
-  { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'ipv6'] },
+  { id: 'server', tools: ['ssl', 'http', 'certificate'] },
+  { id: 'name', tools: ['dns', 'dnssec', 'propagation', 'whois', 'subdomains'] },
+  { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'rpki', 'ipv6'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },
   { id: 'calc', tools: ['subnet', 'transfer'] },
 ];

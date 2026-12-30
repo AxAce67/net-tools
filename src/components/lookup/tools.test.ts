@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOOL_GROUPS, TOOLS, toolsFor } from './tools.ts';
+import { EXTRA_TOOLS, TOOL_GROUPS, TOOLS, toolsFor } from './tools.ts';
 
 test('the best tool comes first, and only fitting ones follow', () => {
   assert.equal(toolsFor('github.com')[0], 'check');
@@ -14,6 +14,6 @@ test('the best tool comes first, and only fitting ones follow', () => {
 });
 
 test('every tool is in exactly one group', () => {
-  const grouped = TOOL_GROUPS.flatMap((g) => g.tools).filter((x) => x !== 'mailheader' && x !== 'subnet' && x !== 'transfer');
-  assert.deepEqual([...grouped].sort(), [...TOOLS].sort());
+  const grouped = TOOL_GROUPS.flatMap((g) => g.tools);
+  assert.deepEqual([...grouped].sort(), [...TOOLS,...EXTRA_TOOLS].sort());
 });

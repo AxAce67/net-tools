@@ -1,3 +1,4 @@
+import { toolNames } from '@/i18n/toolNames';
 import type { Metadata } from 'next';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
@@ -22,7 +23,7 @@ export default async function TransferPage({ params }: Props) {
       title={t.nav.transfer}
       lead={t.nav.transferLead}
       t={t.lookup}
-      names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet, transfer: t.nav.transfer }}
+      names={toolNames(t)}
       locale={locale}
     >
       <TransferCalculator />

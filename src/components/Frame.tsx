@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import {kindOf} from '@/lib/query';
 import { useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { ChevronDown, type LucideIcon } from 'lucide-react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
-import { TOOL_GROUPS, toolsFor } from './lookup/tools';
+import { TOOL_GROUPS, toolsFor, isExtraTool, type ExtraTool } from './lookup/tools';
 import { ME_TESTS } from './me/tests';
 
 // The frame of a tool's or test's page: its name on top, and the way to the
@@ -76,19 +77,22 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
 }
 
 type AnyTool = keyof typeof TOOL_ICONS;
-export type ToolNames = Record<'mailheader' | 'subnet' | 'transfer', string>;
+export type ToolNames = Record<ExtraTool, string>;
 
 /** A tool's page. The other tools keep the same target where they can look it up; the order never changes. */
 export function ToolFrame({ tool, query = '', title, lead, t, names, locale, children }: { tool: AnyTool; query?: string; title: string; lead: string; t: Dictionary['lookup']; names: ToolNames; locale: Locale; children: ReactNode }) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
+  const kind = kindOf(query);
+  if (kind === 'domain') fitting.push('dnssec');
+  if (kind === 'ip' || kind === 'cidr') fitting.push('rpki');
   const groups = TOOL_GROUPS.map((group) => ({
     key: group.id,
     title: t.finder.groups[group.id],
     items: group.tools.map((id) => ({
       key: id,
-      label: id === 'mailheader' || id === 'subnet' || id === 'transfer' ? names[id] : t.tools[id].name,
+      label: isExtraTool(id) ? names[id] : t.tools[id].name,
       icon: TOOL_ICONS[id],
-      href: id === 'mailheader' || id === 'subnet' || id === 'transfer' ? `/${locale}/${id}` : `/${locale}/lookup/${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
+      href: `/${locale}/${isExtraTool(id) ? '' : 'lookup/'}${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
       current: id === tool,
       faded: !!query && !fitting.includes(id),
     })),

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { kindOf } from '@/lib/query';
 
 import { RegionalWeb } from './Insights';
@@ -56,6 +58,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}
       />
+      <Link className="my-2 inline-block text-sm" href={`/${locale}/certificate`}>{locale==='ja'?'手元の証明書を開く':'Open a local certificate'} →</Link>
       <More label={s.chain} aside={data.chain.length} open={tone !== 'good' || data.chain.some((cert) => cert.link === 'mismatch' || cert.validity !== 'current')}>
         <ol className="ml-3">
           {data.chain.map((cert, i) => (

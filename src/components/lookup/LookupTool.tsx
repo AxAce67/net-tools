@@ -10,7 +10,8 @@ import { DIAGNOSTICS, diagnosticUrl, type DiagnosticData } from '@/lib/diagnosti
 import { resultCache } from '@/lib/resultCache';
 import { curlFor } from '@/lib/cli/commands';
 import { ToolFrame, type ToolNames } from '../Frame';
-import { CopyButton, ErrorBox, Waiting } from '../ui';
+import { ResultActions } from '../ResultActions';
+import { ErrorBox, Waiting } from '../ui';
 import HistoryPanel from './HistoryPanel';
 import SearchBox from '../SearchBox';
 import { fill } from '@/i18n/text';
@@ -166,22 +167,15 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
               </div>
             )}
             <Result key={key} result={state.result} t={t} common={common} locale={locale} />
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-muted-foreground">
-              <span title={t.cacheNote}>
+            <ResultActions api={key} command={curlFor(tool,query,locale,extras)}
+              json={()=>JSON.stringify({query, parameters:extras,...state.result},null,2)}
+              meta={<span title={t.cacheNote}>
                 {t.received} <time dateTime={state.result.receivedAt}>{new Date(state.result.receivedAt).toLocaleString(locale)}</time>
                 {' · '}{state.result.elapsedMs} ms
                 {state.result.cache === 'hit' && ` · ${t.cacheHit}`}
                 {state.result.cache === 'shared' && ` · ${t.sharedRequest}`}
-              </span>
-              <CopyButton text={() => JSON.stringify({ query, parameters: extras, ...state.result }, null, 2)} labels={{ copy: t.copyResult, copied: common.copied }} />
-            </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2 text-[13px] text-muted-foreground">
-              <CopyButton text={() => location.href} labels={{ copy: t.share, copied: common.copied }} />
-              <a href={key} className="inline-flex h-9 items-center px-3 text-muted-foreground">
-                JSON
-              </a>
-              <CopyButton text={curlFor(tool, query, locale, extras)} labels={{ copy: t.cli.copy, copied: common.copied }} />
-            </p>
+              </span>}
+            />
           </>
         )}
         {isGuide(guide) && (state?.status === 'error' || state?.status === 'done') && (

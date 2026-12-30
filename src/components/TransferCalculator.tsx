@@ -1,5 +1,7 @@
 'use client';
 
+import Picker from './Picker';
+
 import Link from 'next/link';
 import { rates, sizes, transferSeconds } from '@/lib/transfer';
 import { useKept } from './useKept';
@@ -45,16 +47,7 @@ export default function TransferCalculator() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <select
-                aria-label={ja ? '容量の単位' : 'Size unit'}
-                className={control}
-                value={unit}
-                onChange={(e) => setUnit(e.target.value as keyof typeof sizes)}
-              >
-                {Object.keys(sizes).map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
+              <Picker label={ja?'容量の単位':'Size unit'} value={unit} items={Object.keys(sizes).map(value=>({value,label:value}))} onChange={v=>setUnit(v as keyof typeof sizes)}/>
             </div>
           </div>
           <div>
@@ -72,16 +65,7 @@ export default function TransferCalculator() {
                 value={rate}
                 onChange={(e) => setRate(e.target.value)}
               />
-              <select
-                aria-label={ja ? '速度の単位' : 'Rate unit'}
-                className={control}
-                value={speed}
-                onChange={(e) => setSpeed(e.target.value as keyof typeof rates)}
-              >
-                {Object.keys(rates).map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
+              <Picker label={ja?'速度の単位':'Rate unit'} value={speed} items={Object.keys(rates).map(value=>({value,label:value}))} onChange={v=>setSpeed(v as keyof typeof rates)}/>
             </div>
           </div>
         </div>

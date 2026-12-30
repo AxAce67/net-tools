@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { ResolverPanel } from './Insights';
 
 import { answerGroups } from '@/lib/comparisons';
@@ -166,6 +168,7 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
         </ol>
         <Note>{d.delegationNote} {data.delegation.truncated && d.limited}</Note>
       </More>
+      <Link className="my-2 inline-block text-sm" href={`/${locale}/dnssec?q=${encodeURIComponent(data.domain)}`}>{locale==='ja'?'DNSSEC の信頼の連鎖を見る':'View DNSSEC chain'} →</Link>
       <ResolverPanel host={data.domain}/>
       <More label={d.compare}>
         <Table

@@ -21,6 +21,7 @@ export default async function ToolsPage({ params }: Props) {
     ([
       ...TOOLS.map((tool) => ({ id: tool, href: `/${locale}/lookup/${tool}`, name: t.lookup.tools[tool].name, description: t.lookup.tools[tool].description })),
       { id: 'mailheader', href: `/${locale}/mailheader`, name: t.mailheader.title, description: t.mailheader.description },
+      ...(['certificate','dnssec','rpki'] as const).map(id=>({id,href:`/${locale}/${id}`,name:t.nav[id],description:t.nav[`${id}Lead`]})),
       { id: 'transfer', href: `/${locale}/transfer`, name: t.nav.transfer, description: t.nav.transferLead },
       { id: 'subnet', href: `/${locale}/subnet`, name: t.nav.subnet, description: t.subnet.short },
     ] satisfies Entry[]).map((entry) => [entry.id, entry]),

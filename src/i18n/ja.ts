@@ -5,6 +5,12 @@ export const ja = {
     description: 'IP アドレス、IPv6 の対応状況、ブラウザの情報、サブネット計算など、ネットワークを調べる道具。',
   },
   nav: {
+    dnssec: 'DNSSEC',
+    dnssecLead: 'ルートから対象まで、署名鍵と親ゾーンの委任を確認します。',
+    rpki: 'RPKI',
+    rpkiLead: 'IP の広告元、またはプレフィックスと AS 番号の組み合わせを確認します。',
+    certificate: '証明書ビューア',
+    certificateLead: 'PEM・DER 証明書の発行者、有効期間、対象名をブラウザ内で確認します。',
     transfer: '転送時間計算',
     transferLead: 'ファイルサイズと速度から、送受信にかかる時間を計算します。',
     connection: '自分の接続',
