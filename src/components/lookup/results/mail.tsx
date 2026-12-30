@@ -91,6 +91,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         {data.spf ? (
           <>
             <Row label="TXT" mono>{data.spf.record}</Row>
+            {data.spf.record.split(/\s+/).filter(tag=>/^include:|^redirect=/i.test(tag)).map((tag,i)=><Row key={i} label={tag.split(/[:=]/)[0]} mono>{tag.slice(tag.search(/[:=]/)+1)}</Row>)}
             {data.spf.count > 1 && (
               <Row label="!">
                 <Status ok={false}>{fill(m.spfMultiple, { count: data.spf.count })}</Status>
@@ -117,6 +118,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         {data.dmarc ? (
           <>
             <Row label="TXT" mono>{data.dmarc.record}</Row>
+            {['adkim','aspf','sp','pct','ruf'].map(tag=>data.dmarc?.tags[tag] && <Row key={tag} label={tag} mono>{data.dmarc.tags[tag]}</Row>)}
             {data.dmarc.from !== data.domain && <Row label="">{fill(m.dmarcInherited, { domain: data.dmarc.from })}</Row>}
             <Row label={m.policy}>{m.policies[policy ?? ''] ?? policy ?? '—'}</Row>
             {data.dmarc.tags.rua && <Row label={m.reports} mono>{data.dmarc.tags.rua}</Row>}
@@ -129,9 +131,10 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
       <More label={m.dkim} aside={<Badge tone={tones.dkim}>{label(tones.dkim)}</Badge>}>
         {data.dkim.found.length ? (
           <Table
-            columns={[t.cols.selector, 'TXT']}
+            columns={[t.cols.selector, 'k=', 'TXT']}
             rows={data.dkim.found.map((k) => [
               `${k.selector}._domainkey`,
+              /(?:^|;)\s*k=([^;]+)/i.exec(k.record)?.[1] ?? 'rsa',
               <span key="r" className="break-all">
                 {k.record}
               </span>,

@@ -1,4 +1,5 @@
-import { discard, isAllowedUrl, readLimited, safeFetch } from './safeNet';
+import { isAllowedUrl } from './diagnosticInput';
+import { discard, readLimited, safeFetch } from './safeNet';
 
 // The start of a web page, for the "what is behind this site" check: its
 // headers, the names (only) of the cookies it sets, and up to 256 KB of HTML.

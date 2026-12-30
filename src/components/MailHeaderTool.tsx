@@ -61,7 +61,7 @@ export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheade
             rows={10}
             spellCheck={false}
             placeholder={t.placeholder}
-            className="block w-full rounded-3xl border border-input bg-card p-5 pr-11 font-mono text-[13px] text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+            className="block w-full rounded-lg border border-input bg-card p-5 pr-11 font-mono text-[13px] text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
           />
           <span className="absolute right-1.5 top-1.5 block size-10">
             <ClearButton

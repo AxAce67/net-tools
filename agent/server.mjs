@@ -6,6 +6,7 @@
 //   lookups from this region, for the net.aki.sh server on jp. Requests from
 //   anywhere but jp's Tailscale address (or its local containers) are refused,
 //   and only public destinations are measured.
+import { request as httpsRequest } from 'node:https';
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import dgram from 'node:dgram';
@@ -188,6 +189,40 @@ async function dnsQuery(name, type) {
   }
 }
 
+// Fixed sizes include IP and ICMP headers. A missing echo is inconclusive.
+async function sizes(target) {
+  const v6 = target.family === 6;
+  const replies = [];
+  for (const bytes of [1280, 1400, 1492, 1500]) {
+    const out = await run('ping', [v6 ? '-6' : '-4', '-M', 'do', '-s', String(bytes - (v6 ? 48 : 28)), '-c', '1', '-W', '1', '-n', target.address], 2500).catch(() => '');
+    if (/1 (?:packets )?received/.test(out)) replies.push(bytes);
+  }
+  return { address: target.address, replies };
+}
+
+// Measure one TLS-verified HEAD at the root, without following redirects.
+function web(target, name) {
+  const start = performance.now();
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest({
+      hostname: target.address, servername: name, method: 'HEAD', agent: false,
+      headers: { Host: name, 'User-Agent': 'net.aki.sh/1.0' }, signal: AbortSignal.timeout(8000),
+    });
+    let tls;
+    let expires;
+    req.once('socket', (s) => s.once('secureConnect', () => {
+      tls = s.getProtocol();
+      expires = s.getPeerCertificate().valid_to;
+    }));
+    req.once('error', reject);
+    req.once('response', (res) => {
+      res.destroy();
+      resolve({ address: target.address, tls, expires, status: res.statusCode, ms: Math.round(performance.now() - start) });
+    });
+    req.end();
+  });
+}
+
 async function measure(req, res, url) {
   if (!callerAllowed(req)) return send(res, 403, { error: 'forbidden' });
   if (running >= 4) return send(res, 429, { error: 'busy' });
@@ -200,6 +235,12 @@ async function measure(req, res, url) {
       return send(res, 200, { resolvers: entry ? [...entry.resolvers].map(([ip, count]) => ({ ip, count })) : [] });
     }
     const target = await publicTarget(url.searchParams.get('host'), url.searchParams.get('family'));
+    if (kind === 'mtu') return send(res, 200, { region: REGION, ...(await sizes(target)) });
+    if (kind === 'web') {
+      const name = url.searchParams.get('host');
+      if (!/^[a-z0-9.-]+$/i.test(name) || isIP(name)) throw new Error('invalid');
+      return send(res, 200, { region: REGION, ...(await web(target, name)) });
+    }
     if (kind === 'ping') return send(res, 200, { region: REGION, ...(await ping(target)) });
     if (kind === 'route') return send(res, 200, { region: REGION, ...(await route(target)) });
     return send(res, 404, { error: 'not_found' });

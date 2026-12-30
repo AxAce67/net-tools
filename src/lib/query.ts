@@ -1,7 +1,7 @@
 import { parseAddress, parseCidr } from './ip.ts';
 
 // What did the visitor type? Only to pick a tool in the browser; the server
-// parses the input again, strictly (src/lib/server/guard.ts).
+// parses the input again, strictly (src/lib/server/diagnosticInput.ts).
 
 export type QueryKind = 'domain' | 'ip' | 'asn' | 'url' | 'cidr';
 

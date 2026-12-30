@@ -68,14 +68,14 @@ export function routeMap(ping: PingData['results'], route: RouteData['results'] 
     return { targets, hops: [] as Place[], lines, dropped };
   }
 
-  const hops: Place[] = [];
+  const hops: (Place & { label?: string })[] = [];
   const lines = AGENTS.flatMap((agent) => {
     const path: LonLat[] = [[agent.lon, agent.lat]];
     // The reply from the target came back in `total` ms, so a router on the
     // way can't be further off than that time allows (agent → router → target).
     const total = timeFrom(agent.region);
     const target = targetOf.get(agent.region);
-    for (const { location, loss, avg } of route.find((r) => r.region === agent.region)?.hubs ?? []) {
+    for (const { location, loss, avg, hop, asn } of route.find((r) => r.region === agent.region)?.hubs ?? []) {
       if (!location || loss === 100) continue;
       const out = distanceKm(agent, location);
       const detour = target && total !== null && !plausible(out + distanceKm(location, target), total);
@@ -83,7 +83,7 @@ export function routeMap(ping: PingData['results'], route: RouteData['results'] 
         dropped = true;
         continue;
       }
-      hops.push({ lat: location.lat, lon: location.lon });
+      hops.push({ lat: location.lat, lon: location.lon, label: '#' + hop + (asn ? ' AS' + asn.number : '') });
       const [lon, lat] = path[path.length - 1];
       if (Math.abs(lon - location.lon) > 0.01 || Math.abs(lat - location.lat) > 0.01) path.push([location.lon, location.lat]);
     }

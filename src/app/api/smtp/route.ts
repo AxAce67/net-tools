@@ -1,6 +1,6 @@
-import { lookupRoute } from '@/lib/server/guard';
+import { diagnosticRoute } from '@/lib/server/diagnosticRoute';
 import { checkSmtp } from '@/lib/server/smtp';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = lookupRoute(['domain'], ({ domain }) => checkSmtp(domain));
+export const GET = diagnosticRoute('smtp', ({ query }) => checkSmtp(query.domain));

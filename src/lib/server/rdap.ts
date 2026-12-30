@@ -1,7 +1,7 @@
 import { connect } from 'node:net';
 import { cidrContains, parseCidr, type Address } from '@/lib/ip';
 import { parseWhois, whoisVerdict, type WhoisFields } from '@/lib/whoisText';
-import { cached } from './guard';
+import { cached } from './cache';
 import { safeLookup } from './safeNet';
 
 // Registration data: RDAP (JSON, the modern WHOIS) through IANA's bootstrap

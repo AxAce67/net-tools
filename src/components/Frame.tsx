@@ -30,7 +30,7 @@ function Groups({ groups, className }: { groups: Group[]; className?: string }) 
                   href={item.href}
                   aria-current={item.current ? 'page' : undefined}
                   className={cn(
-                    'flex h-10 items-center gap-2.5 rounded-full px-3 text-sm hover:no-underline lg:h-[34px]',
+                    'flex h-10 items-center gap-2.5 rounded-md px-3 text-sm hover:no-underline lg:h-[34px]',
                     item.current ? 'bg-secondary font-semibold text-secondary-foreground' : ['hover:bg-accent', item.faded ? 'text-muted-foreground' : 'text-foreground'],
                   )}
                 >
@@ -56,8 +56,8 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
       <div className="min-w-0">
         <div className="mb-4">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 text-2xl font-semibold tracking-tight">{title}</h1>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-card pl-4 pr-3 text-sm hover:bg-secondary lg:hidden">
+            <h1 className="min-w-0 text-balance text-xl sm:text-2xl font-semibold tracking-tight">{title}</h1>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-secondary lg:hidden">
               {menu}
               <ChevronDown aria-hidden className={cn('size-4 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
             </button>
@@ -65,7 +65,7 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
           <p className={cn('mt-1 text-[15px] text-muted-foreground', answering && 'max-lg:hidden')}>{lead}</p>
         </div>
         {open && (
-          <nav aria-label={menu} className="mb-4 rounded-3xl bg-card p-3 lg:hidden">
+          <nav aria-label={menu} className="mb-4 rounded-lg border bg-card p-3 lg:hidden">
             <Groups groups={groups} className="columns-2 gap-2 sm:columns-3" />
           </nav>
         )}

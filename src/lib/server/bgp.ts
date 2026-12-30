@@ -1,4 +1,4 @@
-import { cached } from './guard';
+import { cached } from './cache';
 import { allAddresses, mustWork } from './dns';
 
 // Routing data from RIPEstat (https://stat.ripe.net), which collects BGP
@@ -18,6 +18,11 @@ async function stat<T>(call: string, params: Record<string, string>): Promise<T>
 
 type PrefixOverview = { resource: string; announced: boolean; asns: { asn: number; holder: string }[]; block?: { resource: string; desc: string } };
 type RpkiValidation = { status: string; validating_roas: { origin: string; prefix: string; max_length: number; validity: string }[] };
+
+export async function announcedPrefix(ip:string) {
+  const overview = await stat<PrefixOverview>('prefix-overview', {resource: ip});
+  return overview.announced ? overview.resource : null;
+}
 
 export async function routeOfIp(ip: string) {
   const overview = await stat<PrefixOverview>('prefix-overview', { resource: ip });

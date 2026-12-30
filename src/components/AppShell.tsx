@@ -59,7 +59,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
           key={item.href}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`inline-flex h-10 items-center gap-2 rounded-full px-1.5 hover:no-underline min-[350px]:px-2.5 sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`inline-flex h-10 items-center gap-2 rounded-full px-1.5 hover:no-underline min-[390px]:px-2.5 sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
           <Icon aria-hidden className="size-4 max-sm:hidden" />
           {item.label}

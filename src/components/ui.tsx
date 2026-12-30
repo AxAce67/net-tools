@@ -179,11 +179,13 @@ const VERDICT_COLOUR: Record<Tone, string> = { good: 'text-good', warn: 'text-wa
 export function Hero({ children, note, tone = 'neutral', extra }: { children: ReactNode; note?: ReactNode; tone?: Tone; /** Under the answer, across the card (a bar). */ extra?: ReactNode }) {
   const Icon = VERDICT_ICON[tone];
   return (
-    <div className={cn('mb-3 flex gap-3 rounded-3xl p-5 text-foreground sm:gap-4 sm:p-6', tone === 'neutral' ? 'bg-card' : { good: 'bg-good-soft', warn: 'bg-warn-soft', bad: 'bg-bad-soft' }[tone])}>
-      {Icon && <Icon aria-hidden className={cn('mt-0.5 size-7 shrink-0 sm:size-8', VERDICT_COLOUR[tone])} />}
+    <div className={cn('mb-3 flex gap-2.5 rounded-3xl p-5 text-foreground sm:gap-3 sm:p-6',
+      tone === 'neutral' ? 'bg-card' : { good: 'bg-good-soft', warn: 'bg-warn-soft', bad: 'bg-bad-soft' }[tone],
+    )}>
+      {Icon && <Icon aria-hidden className={cn('mt-1 size-6 shrink-0 sm:size-7', VERDICT_COLOUR[tone])} />}
       <div className="min-w-0 flex-1">
-        <p className="text-[22px] font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-[26px]">{children}</p>
-        {note && <p className={cn('mt-1 text-[15px] [overflow-wrap:anywhere]', tone === 'neutral' && 'text-muted-foreground')}>{note}</p>}
+        <p className="text-balance text-[21px] font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-[26px]">{children}</p>
+        {note && <p className={cn('mt-1 text-[15px] [overflow-wrap:anywhere]', (tone === 'neutral' || tone === 'good') && 'text-muted-foreground')}>{note}</p>}
         {extra}
       </div>
     </div>
@@ -216,13 +218,14 @@ export function pill(current: boolean, inCard = false) {
 /** Headed bullet lists: the privacy page and the small print of the DNS page. */
 export function TextSections({ sections }: { sections: { h: string; p: string[] }[] }) {
   return sections.map((section) => (
-    <Card key={section.h} title={section.h}>
-      <ul className="mt-3 space-y-2 text-[15px] leading-relaxed">
+    <section key={section.h} className="mt-3 max-w-3xl rounded-3xl bg-card p-5 sm:p-6">
+      <h2 className="text-lg font-semibold">{section.h}</h2>
+      <ul className="mt-2 space-y-2 text-[15px] leading-7">
         {section.p.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-    </Card>
+    </section>
   ));
 }
 
@@ -230,7 +233,7 @@ export function TextSections({ sections }: { sections: { h: string; p: string[] 
 export function PageHeader({ title, lead }: { title: ReactNode; lead?: ReactNode }) {
   return (
     <div className="mb-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-balance text-2xl font-semibold tracking-tight">{title}</h1>
       {lead && <p className="mt-1 text-[15px] text-muted-foreground">{lead}</p>}
     </div>
   );
@@ -292,7 +295,7 @@ export function Checks({ items }: { items: Check[] }) {
 /** One topic of supporting detail, closed by default. One `More` per topic, so that its label says exactly what opens. */
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="group mt-2 rounded-3xl bg-card">
+    <details open={open} className="group mt-3 rounded-3xl bg-card">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl px-5 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">{label}</span>
         {aside !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{aside}</span>}
@@ -400,12 +403,12 @@ export function LinkList({ items, className }: { items: LinkItem[]; className?: 
     <ul className={className}>
       {items.map(({ href, name, description, icon: Icon }) => (
         <li key={href}>
-          <Link href={href} className="flex min-h-14 items-center gap-3 rounded-2xl px-3 py-2 text-foreground hover:bg-accent hover:no-underline">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+          <Link href={href} className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2.5 text-foreground hover:bg-accent hover:no-underline">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
               <Icon aria-hidden className="size-[18px]" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[15px] font-semibold leading-snug">{name}</span>
+              <span className="block text-[15px] font-medium leading-snug">{name}</span>
               <span className="block text-[13px] leading-snug text-muted-foreground">{description}</span>
             </span>
           </Link>

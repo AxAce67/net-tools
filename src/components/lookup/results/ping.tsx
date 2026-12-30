@@ -1,11 +1,16 @@
 'use client';
 
+import { MtuPanel } from './Insights';
+import { DualStack, Series } from './Series';
+
 import { useSearchParams } from 'next/navigation';
 import { fill } from '@/i18n/text';
+import { pingStats, pingVerdict } from '@/lib/verdicts';
+import RegionStatusPanel from './RegionStatusPanel';
 import { AGENTS } from '@/lib/agents';
 import { average, routeMap } from '@/lib/routeMap';
 import type { PingData, RouteData } from '@/lib/server/measure';
-import { Card, Checks, ErrorBox, Footnote, Hero, Loading, RunButton, Table } from '../../ui';
+import { Card, ErrorBox, Footnote, Hero, Loading, More, RunButton, Table } from '../../ui';
 import WorldMap from '../../WorldMap';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
@@ -22,7 +27,7 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
 
   async function loadRoute() {
     setRoute({ status: 'loading' });
-    const result = await fetchTool<RouteData>('/api/measure?kind=route', data.host, family ? { family } : {});
+    const result = await fetchTool('route', data.host, family ? { family } : {});
     setRoute(result.ok ? { status: 'done', results: result.data.results } : { status: 'error', error: result.error });
   }
 
@@ -30,44 +35,57 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
   const map = routeMap(data.results, traced);
   const addresses = [...new Set(data.results.flatMap((r) => (r.address ? [r.address] : [])))];
 
-  const replies = data.results.flatMap((r) => {
-    const avg = average(r.times);
-    return avg === null ? [] : [{ avg, region: r.region }];
-  });
-  const measured = data.results.filter((r) => !r.error).length;
-  const fastest = replies.length ? replies.reduce((a, b) => (b.avg < a.avg ? b : a)) : null;
+  const averages = data.results.map((r) => average(r.times));
+  const scale = Math.max(...averages.map((ms) => ms ?? 0));
+  const verdict = pingVerdict(data.results, m, common.regions);
 
   return (
     <>
       <Choice name="family" current={family} options={[{ value: '', label: m.auto }, { value: '4', label: 'IPv4' }, { value: '6', label: 'IPv6' }]} />
-      {measured ? (
-        <Hero
-          tone={!replies.length ? 'bad' : replies.length < measured ? 'warn' : 'good'}
-          note={fastest ? fill(m.fastest, { region: common.regions[fastest.region], ms: fastest.avg.toFixed(1) }) : m.silent}
-        >
-          {!replies.length ? m.reachNone : replies.length < measured ? m.reachSome : replies.length < AGENTS.length ? m.reachMeasured : m.reachAll}
-        </Hero>
-      ) : (
-        <Hero tone="warn">{m.failed}</Hero>
+      <Hero tone={verdict.tone} note={verdict.note}>{verdict.headline}</Hero>
+      <Card>
+        <div className="flex justify-between gap-2 pt-3 text-xs text-muted-foreground">
+          <span>{m.mean}</span><span>{m.loss}</span>
+        </div>
+        <ul className="divide-y divide-border">
+          {data.results.map((r, i) => {
+            const avg = averages[i];
+            return (
+              <li key={r.region} className="py-3 text-sm tabular-nums">
+                <div className="flex items-baseline justify-between gap-2">
+                  <strong className="font-medium">{common.regions[r.region]}</strong>
+                  {r.error ? <span className="text-muted-foreground">{t.errors[r.error] ?? m.failed}</span> : <>
+                    <span className="ml-auto font-mono">{avg === null ? m.noReply : avg.toFixed(2) + ' ms'}</span>
+                    <span className={`w-14 text-right ${r.lossPct ? 'font-semibold text-warn' : 'text-muted-foreground'}`}>{r.lossPct}%</span>
+                  </>}
+                </div>
+                {avg !== null && (
+                  <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: scale ? 100 * avg / scale + '%' : '0%' }} />
+                  </div>
+                )}
+                {addresses.length > 1 && r.address && <span className="mt-1 block text-xs"><ToolLink tool="ipinfo" q={r.address} /></span>}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+      {data.results.some((r) => !r.error) && (
+        <More label={m.samples}>
+          {data.results.map((r) => !r.error && (
+            <div key={r.region} className="border-b border-border py-3 text-sm last:border-0">
+              <strong>{common.regions[r.region]}</strong>
+              {!!r.times?.length && <p className="my-1 font-mono text-xs">{r.times.join(' · ')} ms</p>}
+              <p className="text-muted-foreground">{pingStats(r, m).join(common.sep)}</p>
+            </div>
+          ))}
+          <Footnote>{m.jitterNote}</Footnote>
+        </More>
       )}
-      <Checks
-        items={data.results.map((r) => {
-          const avg = average(r.times);
-          return {
-            ok: r.error ? ('info' as const) : r.received === r.sent ? true : r.received ? null : false,
-            label: common.regions[r.region],
-            value: r.error ? (t.errors[r.error] ?? m.failed) : avg === null ? m.noReply : (
-              <>
-                <span className="font-mono">{avg.toFixed(1)} ms</span>
-                <span className="block text-sm text-muted-foreground">
-                  {addresses.length > 1 && r.address && <span className="block"><ToolLink tool="ipinfo" q={r.address} /></span>}
-                  {[`${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].join(' / ')}
-                </span>
-              </>
-            ),
-          };
-        })}
-      />
+      <Series key={family+data.host} host={data.host} family={family} common={common} onRoute={(r)=>setRoute({status:'done',results:r.results})}/>
+      <DualStack host={data.host} common={common}/>
+      <MtuPanel host={data.host} family={family} common={common}/>
+      <RegionStatusPanel t={t} common={common} locale={locale} />
       {addresses.length > 1 ? (
         <Footnote>{m.targets}</Footnote>
       ) : addresses.length === 1 && (
@@ -78,7 +96,7 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
       )}
 
       <div className="mt-4">
-        {(route.status === 'idle' || route.status === 'error') && (
+        {(route.status === 'idle' || route.status === 'error' || traced?.some((r) => r.error)) && (
           <RunButton extra onClick={loadRoute} running={false} label={m.showRoute} />
         )}
         {route.status === 'error' && (
@@ -113,10 +131,10 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
               <p className="py-2 text-sm">{t.errors[r.error ?? ''] ?? m.failed}</p>
             ) : (
               <Table
-                columns={['#', m.hopHost, m.loss, 'ms']}
-                rows={r.hubs.map((h) => [String(h.hop), h.host ? <ToolLink key="h" tool="ipinfo" q={h.host} /> : '???', `${Math.round(h.loss)}%`, h.loss === 100 ? '—' : h.avg.toFixed(1)])}
+                columns={['#', m.hopHost, 'ASN / ISP', m.loss, 'ms', m.min, m.max]}
+                rows={r.hubs.map((h) => [String(h.hop), h.host ? <ToolLink key="h" tool="ipinfo" q={h.host} /> : '???', h.asn ? <span key="as"><ToolLink tool="bgp" q={'AS'+h.asn.number}/> {h.asn.org}</span> : '—', `${Math.round(h.loss)}%`, h.loss === 100 ? '—' : h.avg.toFixed(1), h.loss === 100 ? '—' : h.best, h.loss === 100 ? '—' : h.worst])}
                 mono={[1]}
-                nowrap={[0, 2, 3]}
+                nowrap={[0, 3, 4]}
               />
             )}
           </Card>

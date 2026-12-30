@@ -1,3 +1,5 @@
+import { AGENTS } from './agents.ts';
+
 // Lookups whose answer is known, one or more per outside source this site
 // depends on. src/lib/server/selfCheck.ts runs them once a day, so that a
 // registry changing its layout or a service going away is noticed before a
@@ -10,7 +12,7 @@ type Answer = any;
 export type Case = { name: string; /** Path below /api/ */ path: string; status?: number; /** Null when right, else what is wrong. */ check: (data: Answer) => string | null };
 
 const expect = (right: unknown, wrong: string) => (right ? null : wrong);
-const REGIONS = ['jp', 'us', 'sg'];
+const REGIONS = AGENTS.map((a) => a.region);
 
 /** A name that nobody would register: "free" must be told from "registered", per kind of registry. */
 const FREE = 'aki-selfcheck-7f3k2q';
@@ -31,6 +33,7 @@ export const CASES: Case[] = [
     path: 'dns?q=one.one.one.one',
     check: (d) => expect(d.records.A.some((r: Answer) => r.data === '1.1.1.1') && d.dnssec.validated, 'A record or DNSSEC') ?? expect(d.compare.length >= 3 && d.compare.every((r: Answer) => r.a?.includes('1.1.1.1')), 'a resolver differs or is silent'),
   },
+  { name: 'Regional endpoints', path: 'regions', check: (d) => regions(d, (r) => r.publicPing?.ok && r.control?.ok && r.measurement?.ok) },
   { name: 'DNS from the regions', path: 'propagation?q=one.one.one.one&type=A', check: (d) => regions(d, (r) => r.values?.includes('1.1.1.1')) },
   { name: 'Ping from the regions', path: 'measure?kind=ping&q=1.1.1.1', check: (d) => regions(d, (r) => r.received > 0) },
   { name: 'SSL', path: 'ssl?q=aki.sh', check: (d) => expect(d.authorized && d.chain.length > 1, 'a good certificate is not accepted') },
@@ -48,14 +51,20 @@ export const CASES: Case[] = [
 ];
 
 function regions(data: Answer, works: (result: Answer) => unknown) {
-  const down = REGIONS.filter((region) => !works(data.results.find((r: Answer) => r.region === region) ?? {}));
+  const down = REGIONS.flatMap((region) => {
+    const row = data.results.find((r: Answer) => r?.region === region);
+    if (row && !row.error && works(row)) return [];
+    const reason = row?.error ?? row?.control?.error ?? row?.measurement?.error ?? row?.publicPing?.error;
+    return [reason ? `${region} (${reason})` : region];
+  });
   return down.length ? `${down.join(', ')} did not answer` : null;
 }
 
 /** What is wrong with this answer, or null. Never throws: an answer of another shape is itself a finding. */
-export function judge({ status = 200, check }: Case, answered: number, data: unknown): string | null {
-  if (answered !== status) return `HTTP ${answered}${(data as Answer)?.error ? ` (${(data as Answer).error})` : ''}`;
+export function judge({ path, status = 200, check }: Case, answered: number, data: unknown): string | null {
   try {
+    if (path === 'regions' && answered === 503 && Array.isArray((data as Answer)?.results)) return check(data) ?? 'HTTP 503';
+    if (answered !== status) return `HTTP ${answered}${(data as Answer)?.error ? ` (${(data as Answer).error})` : ''}`;
     return check(data);
   } catch (error) {
     return `answer has another shape: ${(error as Error).message}`;

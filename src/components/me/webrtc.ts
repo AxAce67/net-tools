@@ -1,3 +1,4 @@
+import { mappingChanged } from '@/lib/measurement';
 import { fetchMyIp, IPV4_URL, IPV6_URL } from '@/lib/myIp';
 
 // Browsers can reveal addresses through WebRTC: the STUN server sees the
@@ -34,7 +35,7 @@ export async function siteAddresses(): Promise<string[]> {
 }
 
 /** What WebRTC reveals: public addresses (from STUN) and local ones; null if WebRTC is off. */
-export async function webrtcAddresses(): Promise<{ publicIps: string[]; localIps: string[]; mdns: boolean } | null> {
+export async function webrtcAddresses(): Promise<{ publicIps: string[]; localIps: string[]; mdns: boolean; changed: boolean } | null> {
   if (typeof RTCPeerConnection === 'undefined') return null;
   const candidates = await gather().catch(() => []);
   if (!candidates.length) return null;
@@ -50,5 +51,5 @@ export async function webrtcAddresses(): Promise<{ publicIps: string[]; localIps
     else if (type === 'srflx') publicIps.add(address);
     else if (type === 'host') localIps.add(address);
   }
-  return { publicIps: [...publicIps], localIps: [...localIps], mdns };
+  return { publicIps: [...publicIps], localIps: [...localIps], changed:mappingChanged(candidates), mdns };
 }

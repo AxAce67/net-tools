@@ -28,8 +28,8 @@ export default function GuideView({ guide, t, common, locale, mailheader }: { gu
             const Icon = TOOL_ICONS[step];
             return (
               <li key={step}>
-                <Link href={stepHref(locale, guide, step, text)} className="flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2 text-foreground hover:bg-accent hover:no-underline">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-[15px] font-semibold text-secondary-foreground">{i + 1}</span>
+                <Link href={stepHref(locale, guide, step, text)} className="flex min-h-16 items-center gap-3 rounded-md px-2 py-2 text-foreground hover:bg-accent hover:no-underline">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium text-secondary-foreground">{i + 1}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-semibold leading-snug">{g.steps[i]}</span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">

@@ -2,7 +2,8 @@ import { X509Certificate } from 'node:crypto';
 import { isIP } from 'node:net';
 import { connect, type DetailedPeerCertificate, type PeerCertificate, type TLSSocket } from 'node:tls';
 import { crlUrls, isRevoked } from '@/lib/der';
-import { cached } from './guard';
+import { certificateLink } from './certPath';
+import { diagnosticRequest } from './cache';
 import { assertPublic, discard, readBytes, safeFetch, safeLookup } from './safeNet';
 
 // Opens a TLS connection the way a browser would (SNI = the host name) and
@@ -11,6 +12,8 @@ import { assertPublic, discard, readBytes, safeFetch, safeLookup } from './safeN
 
 type Cert = {
   subject: string;
+  link: ReturnType<typeof certificateLink>;
+  validity: 'future' | 'expired' | 'current';
   issuer: string;
   /** The company behind the issuer: "Let's Encrypt" for "YE1". */
   authority: string | null;
@@ -59,18 +62,20 @@ async function revoked(cert: PeerCertificate): Promise<boolean | null> {
   }
 }
 
-function describeCert(cert: PeerCertificate): Cert {
+function describeCert(cert: DetailedPeerCertificate, now: number): Cert {
   const [from, to] = [new Date(cert.valid_from).getTime(), new Date(cert.valid_to).getTime()];
   const name = (part: Record<string, string | string[]> | undefined) => (part ? String(part.CN ?? part.O ?? Object.values(part)[0] ?? '') : '');
   const key = cert as PeerCertificate & { asn1Curve?: string; bits?: number; pubkey?: Buffer };
   return {
+    link: certificateLink(cert.raw, cert.issuerCertificate?.fingerprint256 === cert.fingerprint256 ? undefined : cert.issuerCertificate?.raw),
+    validity: now < from ? 'future' : now > to ? 'expired' : 'current',
     subject: name(cert.subject as unknown as Record<string, string>),
     issuer: name(cert.issuer as unknown as Record<string, string>),
     authority: one(cert.issuer?.O),
     validFrom: new Date(from).toISOString(),
     validTo: new Date(to).toISOString(),
-    daysLeft: Math.floor((to - Date.now()) / 86_400_000),
-    endsSoon: to - Date.now() < Math.min(14 * 86_400_000, (to - from) / 4),
+    daysLeft: Math.floor((to - now) / 86_400_000),
+    endsSoon: to - now < Math.min(14 * 86_400_000, (to - from) / 4),
     san: (cert.subjectaltname ?? '').split(', ').filter(Boolean).map((s) => s.replace(/^DNS:/, '')),
     serial: cert.serialNumber,
     fingerprint256: cert.fingerprint256,
@@ -87,6 +92,8 @@ type TlsVersion = (typeof TLS_VERSIONS)[number];
 /** Key exchange that a future quantum computer could not undo. */
 const POST_QUANTUM = 'X25519MLKEM768';
 
+const stapled = new WeakSet<TLSSocket>();
+
 function handshake(host: string, port: number, version?: TlsVersion, ecdhCurve?: string) {
   return new Promise<TLSSocket>((resolve, reject) => {
     const socket = connect({
@@ -95,12 +102,14 @@ function handshake(host: string, port: number, version?: TlsVersion, ecdhCurve?:
       // SNI carries names only; for an IP address Node checks the certificate against `host`.
       ...(isIP(host) ? {} : { servername: host }),
       lookup: safeLookup,
+      ...(!version ? { requestOCSP: true } : {}),
       rejectUnauthorized: false,
       ALPNProtocols: ['h2', 'http/1.1'],
       timeout: 8_000,
       ...(ecdhCurve ? { ecdhCurve } : {}),
       ...(version ? { minVersion: version, maxVersion: version, ciphers: 'DEFAULT@SECLEVEL=0' } : {}),
     });
+    socket.once('OCSPResponse', (response) => { if (response?.length) stapled.add(socket); });
     socket.once('secureConnect', () => resolve(socket));
     socket.once('timeout', () => socket.destroy(new Error('timeout')));
     socket.once('error', reject);
@@ -131,7 +140,8 @@ async function postQuantum(host: string, port: number): Promise<boolean | null> 
   }
 }
 
-async function inspect(host: string, port = 443) {
+export async function inspectTls(host: string) {
+  const port = 443;
   await assertPublic(host);
   // Some servers drop a connection now and then: one more try before calling it down.
   const socket = await handshake(host, port).catch(() => handshake(host, port));
@@ -139,9 +149,10 @@ async function inspect(host: string, port = 443) {
     const leaf = socket.getPeerCertificate(true) as DetailedPeerCertificate;
     const chain: Cert[] = [];
     const seen = new Set<string>();
+    const now = Date.now();
     for (let cert: DetailedPeerCertificate | undefined = leaf; cert && !seen.has(cert.fingerprint256); cert = cert.issuerCertificate) {
       seen.add(cert.fingerprint256);
-      chain.push(describeCert(cert));
+      chain.push(describeCert(cert, now));
     }
     const cipher = socket.getCipher();
     const exchange = socket.getEphemeralKeyInfo() as { name?: string; type?: string } | null;
@@ -150,6 +161,7 @@ async function inspect(host: string, port = 443) {
       port,
       address: socket.remoteAddress ?? null,
       authorized: socket.authorized,
+      ocspStapled: stapled.has(socket),
       authorizationError: socket.authorized ? null : String(socket.authorizationError ?? ''),
       protocol: socket.getProtocol(),
       cipher: cipher?.standardName ?? cipher?.name ?? null,
@@ -176,9 +188,9 @@ async function inspect(host: string, port = 443) {
   }
 }
 
-/** The SSL tool, the domain check and the site stack all ask this, often one after another: keep it for a minute. */
-export function inspectTls(host: string) {
-  return cached(`ssl:${host}`, 60_000, () => inspect(host));
-}
+export type SslData = Awaited<ReturnType<typeof inspectTls>>;
 
-export type SslData = Awaited<ReturnType<typeof inspect>>;
+/** Composite checks reuse the same domain result as the standalone SSL tool. */
+export function domainTls(domain: string): Promise<SslData> {
+  return diagnosticRequest('ssl', { query: { kind: 'domain', domain }, target: domain, options: {} }, () => inspectTls(domain)).result;
+}

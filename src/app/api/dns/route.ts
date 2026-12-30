@@ -1,8 +1,6 @@
-import { cached, lookupRoute } from '@/lib/server/guard';
+import { diagnosticRoute } from '@/lib/server/diagnosticRoute';
 import { checkDns, checkPtr } from '@/lib/server/dnsCheck';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = lookupRoute(['domain', 'ip'], (query) =>
-  query.kind === 'ip' ? cached(`dns:ptr:${query.ip}`, 60_000, () => checkPtr(query.address)) : cached(`dns:${query.domain}`, 60_000, () => checkDns(query.domain)),
-);
+export const GET = diagnosticRoute('dns', ({ query }) => query.kind === 'ip' ? checkPtr(query.address) : checkDns(query.domain));

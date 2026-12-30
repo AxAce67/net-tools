@@ -10,6 +10,11 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build && sh scripts/fetch-dbip.sh data
 
+FROM golang:1.27-alpine AS probe
+WORKDIR /probe
+COPY agent/web-probe/ ./
+RUN CGO_ENABLED=0 go build -o /web-probe .
+
 FROM node:24-alpine
 WORKDIR /app
 # The container has no IPv6 route. Node tries each address for only 250 ms
@@ -26,6 +31,7 @@ COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public
 # Writable by the app: geoDatabases.ts replaces the databases each month.
 COPY --from=build --chown=app:app /app/data ./data
+COPY --from=probe /web-probe /usr/local/bin/net-web-probe
 USER app
 EXPOSE 3000
 CMD ["node", "server.js"]

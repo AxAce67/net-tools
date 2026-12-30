@@ -3,7 +3,7 @@ import { checkUrl } from './httpCheck';
 import { addressesOf, allAddresses, hostsOf, mustWork, mxOf, txt, zoneOf } from './dns';
 import { describeLookedUp } from './lookup';
 import { fetchPage } from './page';
-import { inspectTls } from './tls';
+import { domainTls } from './tls';
 import { CLOUDS, CNAME_HOSTS, DNS_PROVIDERS, isOwn, MAIL_PROVIDERS, provider, RENTED, RULES, serviceOfTxt, type Category } from './stackRules';
 
 // "What is behind this site": who serves it (CDN, hosting, network), the
@@ -62,7 +62,7 @@ export async function inspectStack(domain: string) {
       // the site does not answer over HTTPS; the DNS findings still stand
     }
   }
-  const tls = a.length || aaaa.length ? await inspectTls(domain).catch(() => null) : null;
+  const tls = a.length || aaaa.length ? await domainTls(domain).catch(() => null) : null;
 
   const findings: Finding[] = [];
   const seen = new Set<string>();

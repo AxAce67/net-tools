@@ -1,5 +1,5 @@
 import { doh, mustWork, mxOf, only } from './dns';
-import { cached } from './guard';
+import { cached } from './cache';
 import { resolvePublic } from './safeNet';
 
 // Asks a domain's mail servers whether they encrypt, the way another mail

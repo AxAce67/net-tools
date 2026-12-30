@@ -1,11 +1,13 @@
 'use client';
 
+import { DualStack } from './Series';
+
 import { fill } from '@/i18n/text';
 import type { Ipv6Data } from '@/lib/server/ipv6Check';
 import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, type ResultProps } from './shared';
 
-export function Ipv6Result({ data, t }: ResultProps<Ipv6Data>) {
+export function Ipv6Result({ data, t, common }: ResultProps<Ipv6Data>) {
   const x = t.ipv6;
   const group = (hosts: Ipv6Data['mx']) => {
     const n = hosts.filter((h) => h.aaaa.length).length;
@@ -27,6 +29,7 @@ export function Ipv6Result({ data, t }: ResultProps<Ipv6Data>) {
         {good === counted.length ? x.all : good ? x.part : x.nothing}
       </Hero>
       <Checks items={items} />
+      <DualStack host={data.domain} common={common}/>
       <Footnote>{x.note}</Footnote>
       <More label={x.aaaa}>
           <Table

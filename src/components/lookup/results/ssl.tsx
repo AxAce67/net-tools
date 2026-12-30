@@ -1,11 +1,15 @@
 'use client';
 
+import { kindOf } from '@/lib/query';
+
+import { RegionalWeb } from './Insights';
+
 import type { Locale } from '@/i18n/locales';
 import { fill, withNote } from '@/i18n/text';
 import type { SslData } from '@/lib/server/tls';
 import { issuerName } from '@/lib/verdicts';
 import { Progress } from '../../shadcn/progress';
-import { Checks, Hero, More, Row, Table, type Tone } from '../../ui';
+import { Badge, Checks, CopyButton, Hero, More, Note, Row, type Tone } from '../../ui';
 import FilterList from './FilterList';
 import { date, HostLink, Mono, ToolLink, type ResultProps } from './shared';
 
@@ -52,7 +56,38 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}
       />
+      <More label={s.chain} aside={data.chain.length} open>
+        <ol className="ml-3">
+          {data.chain.map((cert, i) => (
+            <li key={cert.fingerprint256} className="relative pb-5 pl-6 last:pb-0">
+              {i + 1 < data.chain.length && (
+                <span aria-hidden className={`absolute top-5 bottom-0 left-0 border-l-2 ${cert.link === 'verified' ? 'border-good/60' : cert.link === 'mismatch' ? 'border-dashed border-bad' : 'border-dashed border-border'}`} />
+              )}
+              <span aria-hidden className="absolute -left-3 top-0 grid size-6 place-items-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground">{i + 1}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="break-all text-base">{cert.subject}</strong>
+                <Badge tone={cert.validity === 'current' ? cert.endsSoon ? 'warn' : 'neutral' : 'bad'}>{s.state[cert.validity]}</Badge>
+                <Badge tone={cert.link === 'verified' ? 'good' : cert.link === 'mismatch' ? 'bad' : 'neutral'}>{s.link[cert.link]}</Badge>
+              </div>
+              <p className="mt-2 break-all text-sm">{s.issuer} · {cert.issuer}</p>
+              <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">{date(cert.validFrom, locale)} – {date(cert.validTo, locale)}</p>
+              <details className="mt-1">
+                <summary className="cursor-pointer py-1 text-[13px] text-primary">{s.key} · {s.signature} · SHA-256</summary>
+                <Row label={s.key} mono>{cert.keyType || '—'}</Row>
+                <Row label={s.signature} mono>{cert.signature ?? '—'}</Row>
+                <Row label={s.serial} mono><span className="break-all">{cert.serial}</span></Row>
+                <Row label={s.fingerprint} mono><span className="break-all">{cert.fingerprint256}</span>
+                  <CopyButton small text={cert.fingerprint256} labels={{ copy: common.copy + ' SHA-256', copied: common.copied }} /></Row>
+              </details>
+            </li>
+          ))}
+        </ol>
+        <Note>{s.chainNote}</Note>
+      </More>
+
+      {kindOf(data.host)==='domain' && <RegionalWeb host={data.host} common={common}/>}
       <More label={s.certDetails}>
+          <Row label="OCSP stapling">{data.ocspStapled ? (locale === 'ja' ? '応答あり（内容は未検証）' : 'Present, not validated') : (locale === 'ja' ? '応答なし' : 'Absent')}</Row>
           <Row label={t.cols.host} mono>{data.host}</Row>
           <Row label={s.address} mono>{data.address ? <ToolLink tool="ipinfo" q={data.address} /> : '—'}</Row>
           <Row label={s.protocol} mono>{data.protocol ?? '—'}</Row>
@@ -76,16 +111,6 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
               // Not offering an old version is right; not offering a new one is only a pity.
               return { ok: ok === null ? ('info' as const) : ok ? (legacy ? null : true) : legacy ? true : null, label: VERSION_LABEL[version] ?? version, value: ok ? <Mono>{data.ciphers[version as keyof typeof data.ciphers]}</Mono> : ok === null ? common.unknown : s.notSupported };
             })}
-          />
-      </More>
-
-      <More label={s.chain} aside={data.chain.length}>
-          <Table
-            columns={[s.subject, s.issuer, s.validity, s.key]}
-            rows={data.chain.map((cert) => [cert.subject, cert.issuer, `${date(cert.validFrom, locale)} – ${date(cert.validTo, locale)}`, cert.keyType || '—'])}
-            mono={[3]}
-            nowrap={[2, 3]}
-            stack
           />
       </More>
 

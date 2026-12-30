@@ -75,7 +75,7 @@ export default function WorldMap({ points, lines = [], tall }: { points: MapPoin
     <div
       role="group"
       aria-label={[text.title, ...points.map((p) => p.label).filter(Boolean)].join(': ')}
-      className={`relative isolate overflow-hidden rounded-3xl bg-[var(--map-water)] ${tall ? 'h-60 sm:h-[380px]' : 'h-60 sm:h-[360px]'}`}
+      className={`relative isolate overflow-hidden rounded-lg bg-[var(--map-water)] ${tall ? 'h-60 sm:h-[380px]' : 'h-60 sm:h-[360px]'}`}
     >
       <div ref={boxRef} className="absolute inset-0" />
       <div className="absolute right-3 top-3 flex gap-1.5">

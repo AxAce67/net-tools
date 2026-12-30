@@ -60,3 +60,170 @@ The code is under the [MIT License](LICENSE). The flags
 (`src/app/flags.woff2`) are [Twemoji](https://github.com/twitter/twemoji) graphics,
 CC BY 4.0. The databases and map data above
 keep their own licences.
+
+## Interpreting results
+
+The lookup page keeps up to 32 successful responses in memory for one minute.
+Refresh asks the API again. Server and upstream caches still apply. The time
+shown is when the browser received the response, and the duration includes
+network time. Copy result copies the displayed lookup's JSON snapshot with
+its query, parameters, receipt time and duration. The JSON link makes a new
+request. Review the query and result for private information before sharing.
+
+Diagnostic history is opt-in per result. The browser stores up to 20 snapshots
+(1 million UTF-16 code units total) in localStorage, evicting oldest saves first.
+Queries, options and response data can contain sensitive information. Compare
+uses the same tool, exact input and options. DNS and propagation comparisons
+ignore TTL and answer order by default. HTTP comparisons omit timing and raw
+headers by default. Expand the comparison options to include those fields.
+Opening a lookup can make another request. Viewing saved JSON is local.
+
+For domain queries, `/api/dns?q=example.org` returns `statuses` per record
+type. The top-level `status` describes the A query. A successful query with
+no records returns an empty array. A failed query returns `null` for that
+record type, with a DNS response code or `UNAVAILABLE` in `statuses`.
+The DNSSEC fields `signed`, `validated` and `zone` can be null when the
+corresponding evidence is unavailable. DNS comparison needs at least two
+responses. The web and terminal views share these rules in `src/lib/verdicts.ts`.
+
+Run `npm test` for offline regression tests, including partial DNS failures
+and cache behavior. Run `(cd agent/smtp-probe && go test ./...)` for the SMTP
+probe. A live check of regional measurements needs access to the agents.
+
+## Diagnostic engine
+
+The 14 lookup tools plus route, SMTP and world measurements share the
+contract in `src/lib/diagnostics.ts`. It defines payload types, accepted
+targets, URL options, cache lifetimes and public error codes. The browser
+imports no server implementation. When adding a tool, register it there,
+create a `diagnosticRoute` handler and add its web and CLI renderers.
+
+- `src/lib/server/diagnosticInput.ts` parses and normalizes the input before
+  caching. HTTP retains the full URL. Other URL lookups use the host.
+- `src/lib/server/diagnosticRoute.ts` applies the visitor limit, runs the
+  lookup and adds metadata on success and failure. The CLI forwards it.
+- `src/lib/server/cache.ts` shares in-flight work and successful results by
+  diagnostic, target kind, normalized target and options within one process.
+  IP information for literal addresses skips the result cache. World
+  measurements charge their separate allowance only on a new lookup.
+
+The JSON body retains the tool's result or `{ "error": "invalid" }` style
+of failure. `Server-Timing: diagnostic;dur=12.3` reports milliseconds spent
+in the current diagnostic handler, including waits. It excludes CLI formatting,
+supplemental CLI measurements and browser/network overhead. Copied results
+include this as `serverMs`, the browser duration as `elapsedMs` and the
+following `X-Diagnostic-Cache` state as `cache`.
+
+| State | Meaning |
+|---|---|
+| `miss` | Started a lookup eligible for caching |
+| `shared` | Waited for a matching lookup already running |
+| `hit` | Reused a completed result |
+| `bypass` | No whole-result cache, or rejected before lookup |
+
+These states cover the whole diagnostic. Individual data sources can have
+their own caches. The connection tests under `/me` retain their own APIs.
+
+With the app running locally, use Node 24 to check the HTTP contract.
+Override `PORT` if the app is not on localhost port 3000.
+
+```sh
+node scripts/check-diagnostics.mjs
+node scripts/check-diagnostics.mjs --live  # also queries DNS for example.org
+```
+
+### DNS, HTTP and TLS details
+
+- Domain DNS results include `delegation.steps`. For each observed zone, the
+  server compares exact-owner NS records from the resolver with a non-recursive
+  TCP referral from one parent server. A null `agrees` means no comparison
+  was possible, including at the root. A mismatch reflects this sample only.
+  The path covers up to seven levels below the root. Outbound TCP 53 is
+  needed for direct referrals.
+- HTTP `hops[].timing` gives milliseconds for name resolution and address
+  checks, TCP setup, TLS negotiation (null for plaintext), and sending the
+  request through receiving response headers. Each hop uses a new connection
+  pinned to checked public addresses. The bars share a scale across hops.
+  `totalMs` includes all four phases over all hops. The existing `hop.ms`
+  excludes name resolution. Neither includes body transfer or the HTTP/3
+  advertisement lookup.
+- TLS `chain[].validity` describes the time window when checked. `link`
+  describes verification against the next issuer certificate available to
+  Node. A missing issuer can leave the last link unavailable on a trusted
+  connection. The separate `authorized` field reports TLS authorization.
+
+Run `node scripts/check-diagnostics.mjs --details` against the local app
+for live checks using example.org and the HTTP-to-HTTPS redirect on github.com.
+
+### Regional measurements
+
+Open the status panel on the ping or DNS propagation page, or request
+`GET /api/regions`. Each app process shares one report for 60 seconds.
+The report contains a UTC timestamp, the number of regions that passed
+the DNS measurement (`ready`), and three checks per region.
+
+| Check | Expected response |
+|---|---|
+| `publicPing` | HTTP 204 from the public HTTPS endpoint |
+| `control` | Private health endpoint confirms its configured region |
+| `measurement` | The regional resolver returns 1.1.1.1 among the A records for one.one.one.one |
+
+Times in the report include the round trip from the app. A failed health
+check skips the DNS request (`measurement: null`). HTTP 200 indicates
+`ok`. HTTP 503 includes the same JSON breakdown for `degraded` or
+`unavailable` (no working DNS measurement). The daily self-check uses
+this endpoint alongside its existing ping and DNS checks.
+
+Only the designated jp server and authorized containers can request private
+measurements. Development machines may see a healthy control endpoint and
+`forbidden` on the actual check. Keep the agent allowlist intact. To verify
+the local checkout on an authorized host with Node 24, run from the repo root
+
+```sh
+node --input-type=module -e "import { regionStatus } from './src/lib/server/agents.ts'; console.log(JSON.stringify(await regionStatus(), null, 2))"
+```
+
+Ping results include `lossPct`, `medianMs` and `jitterMs`. Jitter is the mean
+absolute change between consecutive received RTT samples. It is null with
+fewer than two replies. A silent target can have 100% loss. A failed agent
+has an error code and no loss estimate. Four packets are a short sample.
+
+### Extended measurements
+
+These checks run on demand in the result pages. `GET /api/insights` accepts
+`kind` and a single `q` target, with 20 requests per visitor per minute.
+Successful investigations are reused for 30 seconds except paths (10 minutes)
+and clock (fresh server timestamps and a shared NTP sample for 15 seconds).
+
+| Kind | Where | Measurement |
+| --- | --- | --- |
+| dns | DNS | Three A queries over DoH to each of Cloudflare, Google, Quad9 and NextDNS. Timing includes network, session setup and resolver caching. AD describes the last reply. |
+| protocols | HTTP | Verified TCP GET and QUIC HEAD to the final host's HTTPS root, pinned to one public IP. Response protocol and TTFB are observed separately. No redirect following. |
+| paths | BGP | Five most frequent AS paths to the current prefix at three hourly snapshots from RIPE RIS. Counts are observations. They do not represent traffic share. |
+| clock | Latency | Browser/server offset estimate plus a fixed time.cloudflare.com NTP query. No target parameter. |
+| regions | HTTP, TLS | Three agents perform a certificate-validated HTTPS HEAD at the domain root. |
+| mtu | Ping | Four fixed ICMP sizes from each agent, optionally with family=4 or 6. Responses give lower bounds only. |
+
+The app image builds the HTTP protocol helper automatically. For a local
+build use Go 1.27 and set the executable path in the app's environment:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+(cd agent/web-probe && go test ./... && go build -o "$HOME/.local/bin/net-web-probe" .)
+export WEB_PROBE_BIN="$HOME/.local/bin/net-web-probe"
+npm run dev
+```
+
+The helper limits concurrent subprocesses to four in each app instance.
+Gzip sizes appear only for complete bodies up to 256 KiB compressed and
+2 MiB decoded. A missing reply cannot distinguish a network restriction from
+a server limitation. OCSP stapling indicates presence only. Revocation checks
+remain separate.
+
+Regional HTTPS and MTU require rebuilding the private measurement agents
+using the existing deployment procedure. Keep the JP-only caller policy.
+The local preview cannot request private probes directly. Ping and MTR
+sessions run up to 10 and 3 rounds respectively and stop scheduling when
+the page goes away. P95 uses nearest rank over actual replies. Jitter uses
+adjacent replies within each round. Intermediate hops can suppress ICMP.
+The WAN IPv4 field on the WebRTC page is evaluated only in the browser.

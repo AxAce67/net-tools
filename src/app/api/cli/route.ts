@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { CACHE_HEADER, TIMING_HEADER, type DiagnosticData } from '@/lib/diagnostics';
 import { getDictionary } from '@/i18n/dictionaries';
 import { isLocale } from '@/i18n/locales';
 import { parseCall, type Command } from '@/lib/cli/commands';
@@ -33,6 +34,14 @@ export const dynamic = 'force-dynamic';
 
 type Get = (request: NextRequest) => Promise<NextResponse>;
 const ROUTES: Record<Exclude<Command, 'subnet' | 'help'>, Get> = { check, stack, ipinfo, ping: measure, route: measure, dns, propagation, whois, ssl, http, mail, smtp, ipv6, subdomains, bgp, blacklist, world, port };
+
+type Payload = DiagnosticData & { port: Parameters<typeof views.port>[0] };
+type Context = Parameters<typeof views.check>[1];
+const renderers: { [K in keyof Payload]: (data: Payload[K], context: Context) => Page } = views;
+
+function render<K extends keyof Payload>(command: K, data: Payload[K], context: Context) {
+  return renderers[command](data, context);
+}
 
 /** Where the same answer is on the site, for the commands that are not a tool of their own. */
 const PAGES: Partial<Record<Command, string>> = { route: 'ping', world: 'ping', smtp: 'mail' };
@@ -75,9 +84,13 @@ export async function GET(request: NextRequest) {
   if (command === 'world') url.searchParams.set('kind', params.has('type') ? 'dns' : 'ping');
   const response = await ROUTES[command](new NextRequest(url, { headers: request.headers }));
   const data = await response.json();
-  if (!response.ok) return failed(data.error, response.status);
-  if (command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0]);
-  return answer((views[command] as (data: unknown, c: typeof context) => Page)(data, context));
+  if (response.ok && command === 'ipinfo') data.pings = await answeredBy((data as IpInfoData).addresses[0]);
+  const output = response.ok ? answer(render(command, data, context)) : failed(data.error, response.status);
+  for (const name of [CACHE_HEADER, TIMING_HEADER]) {
+    const value = response.headers.get(name);
+    if (value) output.headers.set(name, value);
+  }
+  return output;
 }
 
 /** Pings that tell whether an address is served from many places; without them the database's place stands. */

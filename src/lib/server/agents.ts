@@ -1,34 +1,39 @@
-import { AGENTS, type Region } from '@/lib/agents';
-import { cached } from './guard';
+import { AGENTS, type Region } from '../agents.ts';
+import { agentReply, healthReply, probeRegion } from './agentClient.ts';
+import { cached } from './cache.ts';
 
-// Questions to the measuring agents (agent/server.mjs), over Tailscale.
-
-const PORT = 8091;
-
-// Their addresses in the private network (not reachable from the Internet).
-// Kept here so they are not part of what browsers download.
+// Private control plane. Only the jp application is allowed to measure.
 const HOSTS: Record<Region, string> = { jp: '100.88.66.32', us: '100.94.118.109', sg: '100.86.185.117' };
 
 export function askAgent(region: Region, path: string, timeoutMs: number) {
-  return fetch(`http://${HOSTS[region]}:${PORT}${path}`, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+  return fetch(`http://${HOSTS[region]}:8091${path}`, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store', redirect: 'error' });
 }
 
-/** Asked first, so that a server that is down costs three seconds and not the whole time a measurement may take. */
-const answers = (region: Region) =>
-  cached(`agent:${region}`, 30_000, () => askAgent(region, '/health', 3_000).then((response) => response.ok, () => false));
+const health = (region: Region) => askAgent(region, '/health', 3_000);
 
-/** The same question to every agent at once. `T` is what one answers; with `error` set, the rest is missing. */
-export async function askAll<T extends object>(path: string, timeoutMs: number): Promise<({ region: Region; error?: string } & Partial<T>)[]> {
-  return Promise.all(
-    AGENTS.map(async ({ region }) => {
-      if (!(await answers(region))) return { region, error: 'server_down' };
-      try {
-        const response = await askAgent(region, path, timeoutMs);
-        const body = await response.json();
-        return response.ok ? { region, ...body } : { region, error: body.error ?? 'measure_failed' };
-      } catch {
-        return { region, error: 'measure_failed' };
-      }
-    }),
-  );
+export async function askAll<T extends object>(path: string, timeoutMs: number, decode: (body: Record<string, unknown>) => T | null) {
+  return Promise.all(AGENTS.map(async ({ region }): Promise<{ region: Region; error?: string } & Partial<T>> => {
+    const ready = await cached(`agent:${region}`, 30_000, () => agentReply(region, () => health(region), healthReply));
+    const reply = ready.error ? { error: ready.error } : await agentReply(region, () => askAgent(region, path, timeoutMs), decode);
+    const data: Partial<T> = reply.data ?? {};
+    return { ...data, region, error: reply.error };
+  }));
 }
+
+// One fixed, shared check per minute. A healthy control socket alone does
+// not tell us whether the application is allowed to run measurements.
+export function regionStatus() {
+  return cached('agent:status', 60_000, async () => {
+    const results = await Promise.all(AGENTS.map(({ region, publicUrl }) => probeRegion(
+      region,
+      () => fetch(`${publicUrl}/ping`, { signal: AbortSignal.timeout(5_000), cache: 'no-store', redirect: 'error' }),
+      () => health(region),
+      () => askAgent(region, '/measure/dns?name=one.one.one.one&type=A', 12_000),
+    )));
+    const ready = results.filter((r) => r.measurement?.ok).length;
+    const state = !ready ? 'unavailable' : results.every((r) => r.publicPing.ok && r.measurement?.ok) ? 'ok' : 'degraded';
+    return { state, checkedAt: new Date().toISOString(), ready, results };
+  });
+}
+
+export type RegionStatus = Awaited<ReturnType<typeof regionStatus>>;

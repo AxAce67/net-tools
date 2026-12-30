@@ -1,0 +1,40 @@
+// Nearest rank, keeping missing samples out of latency distributions.
+export function percentile(values: number[], p: number) {
+  if (!values.length || p <= 0 || p > 1) return null;
+  return [...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1];
+}
+
+export function routePaths(routes: { target_prefix: string; path: number[] }[], prefix: string) {
+  const paths = new Map<string, { path: number[]; count: number }>();
+  for (const r of routes) {
+    if (r.target_prefix !== prefix || !Array.isArray(r.path) || !r.path.length || !r.path.every(Number.isInteger)) continue;
+    const key = r.path.join(',');
+    const row = paths.get(key) ?? { path: r.path, count: 0 };
+    row.count++;
+    paths.set(key, row);
+  }
+  return [...paths.values()].sort((a, b) => b.count - a.count || a.path.join().localeCompare(b.path.join())).slice(0, 5);
+}
+
+export function clockSample(t1: number, t2: number, t3: number, t4: number) {
+  if (![t1, t2, t3, t4].every(Number.isFinite) || t3 < t2 || t4 < t1 || t3 - t2 > t4 - t1 + 1) return null;
+  return { offset: Math.round((t2 - t1 + (t3 - t4)) / 2), delay: Math.max(0, Math.round(t4 - t1 - (t3 - t2))) };
+}
+
+// Infer a change only when ICE exposes the same local UDP socket. Browsers
+// often redact the related address or merge duplicate candidates.
+export function mappingChanged(candidates: string[]) {
+  const mappings = new Map<string, string>();
+  for (const line of candidates) {
+    const parts = line.trim().split(/\s+/);
+    const field = (tag: string) => (parts.includes(tag) ? parts[parts.indexOf(tag) + 1] : undefined);
+    const base = field('raddr'),
+      port = field('rport');
+    if (parts[2]?.toLowerCase() !== 'udp' || field('typ') !== 'srflx' || !base || base === '0.0.0.0' || base === '::' || !Number(port)) continue;
+    const key = JSON.stringify([parts[1], base, port]);
+    const external = JSON.stringify([parts[4], parts[5]]);
+    if (mappings.has(key) && mappings.get(key) !== external) return true;
+    mappings.set(key, external);
+  }
+  return false;
+}

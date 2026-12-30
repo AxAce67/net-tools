@@ -1,29 +1,16 @@
-import { parseAddress } from '@/lib/ip';
 import { doh, only } from './dns';
-import { normalizeDomain } from './guard';
-import { assertPublic, discard, isAllowedUrl, safeFetch } from './safeNet';
+import { parseTarget } from './diagnosticInput';
+import { pinnedLookup, USER_AGENT } from './safeNet';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { httpTiming } from './httpTiming';
+import { withTimeout } from './timeout';
 
 // Requests a URL the way a browser would, following redirects one hop at a
 // time (each hop is checked again), and grades the security headers of the
 // final response. Only ports 80 and 443; no bodies are downloaded.
 
 const MAX_HOPS = 10;
-
-export function parseTarget(raw: string | null): URL | null {
-  let text = (raw ?? '').trim();
-  if (!text || text.length > 2000) return null;
-  if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return null;
-  }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (!parseAddress(host) && !normalizeDomain(host)) return null;
-  if (url.username || url.password) return null;
-  return isAllowedUrl(url) ? url : null;
-}
 
 const SECURITY_HEADERS = [
   'strict-transport-security',
@@ -50,23 +37,67 @@ export function describeCookies(setCookie: string[]): Cookie[] {
   });
 }
 
-type Hop = { url: string; status: number; location: string | null; ms: number; headers: [string, string][] };
+type Hop = {
+  url: string;
+  status: number;
+  location: string | null;
+  ms: number;
+  headers: [string, string][];
+  timing: ReturnType<typeof httpTiming>;
+};
+
+// One fresh connection per hop. Measure through receipt of response headers,
+// including request transmission but excluding download of the page body.
+async function measureHop(url: URL) {
+  const start = performance.now();
+  const lookup = await withTimeout(pinnedLookup(url.hostname), 5_000);
+  const resolved = performance.now();
+  const encrypted = url.protocol === 'https:';
+  const request = encrypted ? httpsRequest : httpRequest;
+  return new Promise<{ hop: Hop; cookies: Cookie[] }>((resolve, reject) => {
+    let connected: number | undefined;
+    let secure: number | null = null;
+    const req = request(url, {
+      agent: false,
+      lookup,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,*/*', 'Accept-Encoding': encrypted ? 'br, gzip, deflate' : 'gzip, deflate' },
+      signal: AbortSignal.timeout(10_000),
+    });
+    req.once('socket', (socket) => {
+      socket.once('connect', () => { connected = performance.now(); });
+      if (encrypted) socket.once('secureConnect', () => { secure = performance.now(); });
+    });
+    req.once('error', reject);
+    req.once('response', (response) => {
+      const received = performance.now();
+      response.destroy();
+      if (connected === undefined || (encrypted && secure === null)) return reject(Error('missing_connection_events'));
+      const timing = httpTiming(start, resolved, connected, secure, received);
+      const headers: [string, string][] = [];
+      for (const [key, value] of Object.entries(response.headers)) {
+        if (key !== 'set-cookie' && typeof value === 'string') headers.push([key, value]);
+      }
+      const hop = {
+        url: url.href, status: response.statusCode!, location: response.headers.location ?? null,
+        ms: timing.total - timing.dns, timing, headers,
+      };
+      resolve({ hop, cookies: describeCookies(response.headers['set-cookie'] ?? []) });
+    });
+    req.end();
+  });
+}
 
 export async function checkUrl(start: URL) {
   const hops: Hop[] = [];
   let cookies: Cookie[] = [];
   let url = start;
   for (let i = 0; i < MAX_HOPS; i++) {
-    await assertPublic(url.hostname); // resolves the name first, so `ms` is the request itself
-    const began = performance.now();
-    const response = await safeFetch(url, { accept: 'text/html,*/*' });
-    const ms = Math.round(performance.now() - began);
-    await discard(response);
-    const headers = [...response.headers.entries()].filter(([name]) => name !== 'set-cookie');
-    const location = response.headers.get('location');
-    cookies = describeCookies(response.headers.getSetCookie());
-    hops.push({ url: url.toString(), status: response.status, location, ms, headers });
-    if (response.status < 300 || response.status >= 400 || !location) break;
+    const result = await measureHop(url);
+    const { hop } = result;
+    cookies = result.cookies;
+    hops.push(hop);
+    const { location } = hop;
+    if (hop.status < 300 || hop.status >= 400 || !location) break;
     // A Location that is not a valid URL ends the chain; the hops so far still count.
     const next = URL.canParse(location, url.toString()) ? parseTarget(new URL(location, url).toString()) : null;
     if (!next) break;
@@ -91,6 +122,7 @@ export async function checkUrl(start: URL) {
   return {
     start: start.toString(),
     hops,
+    totalMs: hops.reduce((sum, hop) => sum + hop.timing.total, 0),
     final: { url: final.url, status: final.status, server: finalHeaders.get('server') ?? null },
     // The last address counts even when it is not opened here (another port, or too many redirects).
     httpsRedirect: start.protocol === 'http:' ? final.url.startsWith('https:') || /^https:/i.test(final.location ?? '') : null,

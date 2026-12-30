@@ -122,7 +122,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
         </div>
 
         {/* The map's place is kept, so that nothing below moves when it comes. */}
-        {main.state === 'loading' && <Skeleton aria-hidden className="h-60 rounded-3xl bg-card motion-reduce:animate-none sm:h-[380px]" />}
+        {main.state === 'loading' && <Skeleton aria-hidden className="h-60 rounded-lg bg-card motion-reduce:animate-none sm:h-[380px]" />}
         {info?.location && (
           <div>
             <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: (info.location.sure && cityName(info.location, locale)) || undefined, radius: info.location.radius }]} />

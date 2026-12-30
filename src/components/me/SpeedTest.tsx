@@ -2,6 +2,7 @@
 
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
+import { percentile } from '@/lib/measurement';
 import { fill, withNote } from '@/i18n/text';
 import { agentOf, AGENTS, type Region } from '@/lib/agents';
 import { Card, Checks, ErrorBox, Footnote, Pending, pill, RunButton } from '../ui';
@@ -74,7 +75,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
   // Nothing got through: the line was not full, so there is nothing to compare.
   const addedDown = down === null ? null : added(delay.down);
   const addedUp = up === null ? null : added(delay.up);
-  const worst = Math.max(addedDown ?? 0, addedUp ?? 0);
+  const worst = addedDown === null || addedUp === null ? null : Math.max(addedDown, addedUp);
   const shake = jitter(delay.idle);
   const ms = (value: number | null) => (value === null ? '—' : `${Math.round(value)}`);
   const uses = phase === 'done' && down !== null && up !== null ? rateUses({ down, up, latency: ping, jitter: shake, bloat: worst, loss }) : null;
@@ -111,7 +112,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
             <>
             <dl className="mb-3 grid grid-cols-2 gap-3">
               {([[t.download, down, phase === 'download'], [t.upload, up, phase === 'upload']] as const).map(([label, value, active]) => (
-                <div key={label} className="rounded-3xl bg-card p-5 sm:p-6">
+                <div key={label} className="rounded-lg bg-card p-5 sm:p-6">
                   <dt className="text-sm text-muted-foreground">{label}</dt>
                   <dd className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
                     {value === null ? (active ? <Pending className="h-9 w-24 sm:h-11" /> : '—') : value >= 100 ? value.toFixed(0) : value.toFixed(1)}
@@ -124,18 +125,23 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
               items={[
                 { label: t.ping, value: ping === null ? <Pending className="w-16" /> : <span className="font-mono">{Math.round(ping)} ms</span> },
                 { label: t.jitter, value: shake === null ? <Pending className="w-16" /> : <span className="font-mono">{shake.toFixed(1)} ms</span> },
+                ...(phase === 'done' ? [
+                  { label: 'P95 · ' + t.ping, value: ms(percentile(delay.idle,.95)) + ' ms' },
+                  { label: 'P95 · ' + t.download, value: ms(percentile(delay.down,.95)) + ' ms' },
+                  { label: 'P95 · ' + t.upload, value: ms(percentile(delay.up,.95)) + ' ms' },
+                ] : []),
                 ...(loss !== null
                   ? [{ ok: loss < 0.5 ? true : loss < 2 ? null : false, label: t.loss, value: <span className="font-mono">{loss.toFixed(1)} %</span> }]
                   : []),
                 {
-                  ok: phase === 'done' ? (worst < 30 ? true : worst < 100 ? null : false) : 'pending',
+                  ok: phase === 'done' ? worst === null ? 'info' : (worst < 30 ? true : worst < 100 ? null : false) : 'pending',
                   label: t.loaded,
                   value:
                     phase !== 'done' ? (
                       <Pending />
                     ) : (
                       <>
-                        {worst < 30 ? t.bloatGood : worst < 100 ? t.bloatWarn : t.bloatBad}
+                        {worst === null ? '—' : worst < 30 ? t.bloatGood : worst < 100 ? t.bloatWarn : t.bloatBad}
                         <span className="block font-mono text-sm text-muted-foreground">{fill(t.loadedValue, { down: ms(addedDown), up: ms(addedUp) })}</span>
                       </>
                     ),

@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* White cards on a pale ground, large rounded corners, one blue for whatever
+/* Cards on a pale ground, one blue for whatever
    can be pressed. Green, amber and red are kept for verdicts, always together
    with an icon of its own shape. The names are shadcn/ui's, so its components
    (src/components/shadcn) work as they come; `good`, `warn`, `bad` and
@@ -10,22 +10,22 @@
 :root {
   color-scheme: light dark;
   --radius: 0.75rem;
-  --background: light-dark(#f4f6fb, #111318);
+  --background: light-dark(#f2f5fa, #111318);
   --foreground: light-dark(#1b1d22, #e6e8ee);
-  --card: light-dark(#ffffff, #1c1f26);
+  --card: light-dark(#ffffff, #1e2026);
   --card-foreground: light-dark(#1b1d22, #e6e8ee);
-  --popover: light-dark(#ffffff, #1c1f26);
+  --popover: light-dark(#ffffff, #1e2026);
   --popover-foreground: light-dark(#1b1d22, #e6e8ee);
   --primary: light-dark(#2459d6, #a5c0ff);
   --primary-foreground: light-dark(#ffffff, #0d2766);
   --secondary: light-dark(#e3eafc, #2a3757);
   --secondary-foreground: light-dark(#163a94, #d5e0ff);
-  --muted: light-dark(#eceff6, #272b34);
-  --muted-foreground: light-dark(#5a606c, #a2a8b6);
+  --muted: light-dark(#f0f2f5, #292c31);
+  --muted-foreground: light-dark(#555d69, #b2b7c1);
   --accent: light-dark(#eaeffb, #262b37);
   --accent-foreground: light-dark(#1b1d22, #e6e8ee);
   --destructive: light-dark(#bf2b2b, #ff9d96);
-  --border: light-dark(#e3e6ee, #2d313b);
+  --border: light-dark(#dfe3e8, #373b42);
   --input: light-dark(#c3c9d6, #4a5060);
   --ring: light-dark(#2459d6, #a5c0ff);
   --good: light-dark(#18743c, #7fd69b);

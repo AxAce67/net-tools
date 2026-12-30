@@ -1,5 +1,7 @@
 'use client';
 
+import { PathsPanel } from './Insights';
+
 import Link from 'next/link';
 import type { BgpData } from '@/lib/server/bgp';
 import { rpkiTone } from '@/lib/verdicts';
@@ -71,6 +73,10 @@ export function BgpResult({ data, t, common, locale }: ResultProps<BgpData>) {
             : [{ label: route.ip, value: b.notAnnounced }];
         })}
       />
+      {data.addresses.filter(r=>r.announced).map(r=><PathsPanel ip={r.ip} key={r.ip}/>)}
+      {data.addresses.map(r=>r.origins.flatMap(origin=>origin.roas.length?[<More key={r.ip+':'+origin.asn} label={'ROA · AS'+origin.asn+' · '+r.ip} aside={origin.roas.length}>
+        <Table columns={['Origin',b.prefix,'maxLength',b.rpki]} rows={origin.roas.map(roa=>[roa.origin,roa.prefix,roa.max_length,roa.validity])} stack/>
+      </More>]:[]))}
       <More label={b.origin}>
         <Table
           columns={['IP', b.prefix, 'AS', b.rpki]}

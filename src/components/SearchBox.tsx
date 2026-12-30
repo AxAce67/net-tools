@@ -29,9 +29,9 @@ export default function SearchBox({ id, value, onChange, onSubmit, placeholder, 
         event.preventDefault();
         onSubmit();
       }}
-      className="flex h-14 items-center rounded-full border border-input bg-card pl-5 pr-1.5 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+      className="flex h-14 items-center rounded-full border border-input bg-card pl-4 pr-1.5 sm:pl-5 hover:shadow-sm focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
     >
-      {icon && <Search aria-hidden className="mr-3 size-5 shrink-0 text-muted-foreground" />}
+      {icon && <Search aria-hidden className="mr-2 size-5 sm:mr-3 shrink-0 text-muted-foreground" />}
       <div className="relative min-w-0 flex-1">
         <input
           id={id}
@@ -46,7 +46,7 @@ export default function SearchBox({ id, value, onChange, onSubmit, placeholder, 
           autoCorrect="off"
           autoComplete="off"
           autoFocus={autoFocus}
-          className={`h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground ${clear ? 'pr-10' : ''}`}
+          className={`h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground ${clear && value ? 'pr-10' : 'pr-2'}`}
         />
         {clear && <ClearButton show={value.length > 0} onClear={() => onChange('')} label={clear} targetId={id} />}
       </div>

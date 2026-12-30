@@ -1,10 +1,10 @@
-import { lookupRoute } from '@/lib/server/guard';
-import { routeOfAsn, routeOfDomain, routeOfIp, type BgpData } from '@/lib/server/bgp';
+import { diagnosticRoute } from '@/lib/server/diagnosticRoute';
+import { routeOfAsn, routeOfDomain, routeOfIp } from '@/lib/server/bgp';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = lookupRoute(['domain', 'ip', 'asn'], async (query): Promise<BgpData> => {
-  if (query.kind === 'asn') return { kind: 'asn', ...(await routeOfAsn(query.asn)) };
-  if (query.kind === 'ip') return { kind: 'ip', addresses: [await routeOfIp(query.ip)] };
-  return { kind: 'domain', ...(await routeOfDomain(query.domain)) };
+export const GET = diagnosticRoute('bgp', async ({ query }) => {
+  if (query.kind === 'asn') return { kind: 'asn' as const, ...(await routeOfAsn(query.asn)) };
+  if (query.kind === 'ip') return { kind: 'ip' as const, addresses: [await routeOfIp(query.ip)] };
+  return { kind: 'domain' as const, ...(await routeOfDomain(query.domain)) };
 });

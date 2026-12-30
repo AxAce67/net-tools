@@ -19,7 +19,7 @@ export default function SmtpCheck({ domain, enforced, t, locale }: { domain: str
 
   async function run() {
     setState({ status: 'loading' });
-    const result = await fetchTool<SmtpData>('/api/smtp', domain);
+    const result = await fetchTool('smtp', domain);
     setState(result.ok ? { status: 'done', data: result.data } : { status: 'error', error: result.error });
   }
 

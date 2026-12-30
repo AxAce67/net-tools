@@ -16,7 +16,7 @@ const PLACES: { country: string; state?: string }[] = [
 const POLL_MS = 700;
 const LONGEST_MS = 30_000;
 
-type Probe = { country: string; city: string; network: string };
+type Probe = { country: string; city: string; network: string; latitude?: number; longitude?: number };
 type Test = {
   probe: Probe;
   result: {
@@ -48,7 +48,11 @@ async function measure(type: 'ping' | 'dns', target: string, measurementOptions:
   }
 }
 
-const placeOf = ({ country, city, network }: Probe) => ({ country, city, network });
+const placeOf = ({ country, city, network, latitude, longitude }: Probe) => ({
+  country, city, network,
+  point: typeof latitude === 'number' && Math.abs(latitude) <= 90 && typeof longitude === 'number' && Math.abs(longitude) <= 180
+    ? { lat: latitude, lon: longitude } : null,
+});
 
 /** `ms` is null when nothing came back; `failed` when the place could not measure at all. */
 export async function pingWorld(host: string, version: 4 | 6 | null) {

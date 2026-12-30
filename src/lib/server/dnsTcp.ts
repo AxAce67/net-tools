@@ -1,13 +1,14 @@
+import { referral } from './delegation';
 import { connect } from 'node:net';
 import { formatAddress, parseAddress } from '@/lib/ip';
 
-// A minimal DNS-over-TCP client for A/AAAA questions to one server. Used to
+// A minimal DNS-over-TCP client for A/AAAA and NS questions to one server. Used to
 // ask a domain's authoritative servers directly: outbound UDP port 53 is
 // blocked where this runs, and Node's resolver cannot be told to use TCP.
 
-const TYPES = { A: 1, AAAA: 28 } as const;
+const TYPES = { A: 1, NS: 2, AAAA: 28 } as const;
 
-function encodeQuestion(name: string, type: number, id: number): Buffer {
+export function encodeQuestion(name: string, type: number, id: number): Buffer {
   const labels = name.split('.').filter(Boolean).map((label) => {
     const bytes = Buffer.from(label, 'ascii');
     return Buffer.concat([Buffer.from([bytes.length]), bytes]);
@@ -32,7 +33,7 @@ function skipName(buf: Buffer, offset: number): number {
   throw new Error('bad_name');
 }
 
-function parseAnswers(buf: Buffer, id: number, type: number): string[] {
+export function parseAnswers(buf: Buffer, id: number, type: number): string[] {
   if (buf.readUInt16BE(0) !== id) throw new Error('bad_id');
   const rcode = buf.readUInt16BE(2) & 0x000f;
   if (rcode !== 0 && rcode !== 3) throw new Error(`rcode_${rcode}`);
@@ -63,13 +64,16 @@ export function queryTcp(server: string, name: string, type: keyof typeof TYPES,
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     const socket = connect({ host: server, port: 53, timeout: timeoutMs }, () => socket.write(framed));
+    const deadline = setTimeout(() => socket.destroy(new Error('timeout')), timeoutMs);
+    socket.once('close', () => clearTimeout(deadline));
     socket.on('data', (chunk: Buffer) => {
       chunks.push(chunk);
       const all = Buffer.concat(chunks);
       if (all.length >= 2 && all.length >= 2 + all.readUInt16BE(0)) {
         socket.destroy();
         try {
-          resolve(parseAnswers(all.subarray(2, 2 + all.readUInt16BE(0)), id, TYPES[type]));
+          const packet = all.subarray(2, 2 + all.readUInt16BE(0));
+          resolve(type === 'NS' ? referral(packet, id, name) : parseAnswers(packet, id, TYPES[type]));
         } catch (error) {
           reject(error);
         }

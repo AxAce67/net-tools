@@ -1,29 +1,12 @@
+import { accepts, diagnosticMetadata, diagnosticUrl, isDiagnosticError, type Diagnostic, type DiagnosticData, type DiagnosticError, type Tool } from '../../lib/diagnostics.ts';
+export type { Tool } from '../../lib/diagnostics.ts';
 import { kindOf, type QueryKind } from '../../lib/query.ts';
 
 export const TOOLS = ['check', 'stack', 'ipinfo', 'ping', 'dns', 'propagation', 'whois', 'ssl', 'http', 'mail', 'ipv6', 'subdomains', 'bgp', 'blacklist'] as const;
-export type Tool = (typeof TOOLS)[number];
 
 export function isTool(value: string): value is Tool {
   return (TOOLS as readonly string[]).includes(value);
 }
-
-// What each tool can look up, as in its API route; a URL counts as its host.
-const ACCEPTS: Record<Tool, ('domain' | 'ip' | 'asn')[]> = {
-  check: ['domain'],
-  stack: ['domain'],
-  ipinfo: ['ip', 'domain'],
-  ping: ['domain', 'ip'],
-  dns: ['domain', 'ip'],
-  propagation: ['domain'],
-  whois: ['domain', 'ip', 'asn'],
-  ssl: ['domain', 'ip'],
-  http: ['domain', 'ip'],
-  mail: ['domain'],
-  ipv6: ['domain'],
-  subdomains: ['domain'],
-  bgp: ['ip', 'asn', 'domain'],
-  blacklist: ['domain', 'ip'],
-};
 
 /** The tools for what was typed, the most useful first. */
 export function toolsFor(query: string): Tool[] {
@@ -32,7 +15,7 @@ export function toolsFor(query: string): Tool[] {
   const host = kind === 'url' ? new URL(/^https?:/i.test(query.trim()) ? query.trim() : `http://${query.trim()}`).hostname : '';
   const target = kind !== 'url' ? kind : kindOf(host.replace(/^\[|\]$/g, '')) === 'ip' ? 'ip' : 'domain';
   const first: Record<Exclude<QueryKind, 'cidr'>, Tool> = { domain: 'check', ip: 'ipinfo', asn: 'bgp', url: 'http' };
-  const fitting = TOOLS.filter((tool) => ACCEPTS[tool].includes(target));
+  const fitting = TOOLS.filter((tool) => accepts(tool, target));
   return [first[kind], ...fitting.filter((tool) => tool !== first[kind])];
 }
 
@@ -45,13 +28,6 @@ export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'ma
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },
   { id: 'calc', tools: ['subnet'] },
 ];
-
-/** API path of the tools whose path is not simply /api/<tool>, and the extra parameters a tool reads from the page's URL. */
-export const TOOL_API: Partial<Record<Tool, { path?: string; params: string[] }>> = {
-  ping: { path: '/api/measure?kind=ping', params: ['family'] },
-  propagation: { params: ['type'] },
-  mail: { params: ['selector'] },
-};
 
 /** Shown under an empty search box. */
 export const EXAMPLES: Record<Tool, string[]> = {
@@ -71,12 +47,26 @@ export const EXAMPLES: Record<Tool, string[]> = {
   blacklist: ['127.0.0.2', 'aki.sh'],
 };
 
-/** Ask one of the lookup APIs; `error` is a key of the dictionary's lookup.errors. */
-export async function fetchTool<Data>(path: string, query: string, extra: Record<string, string> = {}): Promise<{ ok: true; data: Data } | { ok: false; error: string }> {
+export type Snapshot<K extends Diagnostic> = {
+  tool: K;
+  data: DiagnosticData[K];
+  receivedAt: string;
+  elapsedMs: number;
+} & ReturnType<typeof diagnosticMetadata>;
+
+export async function fetchTool<K extends Diagnostic>(tool: K, query: string, extra: Record<string, string> = {}): Promise<
+  ({ ok: true } & Snapshot<K>) | { ok: false; error: DiagnosticError }
+> {
+  const start = performance.now();
   try {
-    const response = await fetch(`${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({ q: query, ...extra })}`, { cache: 'no-store' });
+    const response = await fetch(diagnosticUrl(tool, query, extra), { cache: 'no-store' });
     const body = await response.json();
-    return response.ok ? { ok: true, data: body } : { ok: false, error: body.error ?? 'lookup_failed' };
+    if (!response.ok) return { ok: false, error: isDiagnosticError(body?.error) ? body.error : 'lookup_failed' };
+    if (!body || typeof body !== 'object' || 'error' in body) return { ok: false, error: 'lookup_failed' };
+    return {
+      ok: true, tool, data: body, ...diagnosticMetadata(response.headers),
+      receivedAt: new Date().toISOString(), elapsedMs: Math.round(performance.now() - start),
+    };
   } catch {
     return { ok: false, error: 'lookup_failed' };
   }

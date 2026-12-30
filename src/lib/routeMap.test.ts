@@ -9,7 +9,7 @@ const TOKYO = at(35.68, 139.69);
 const LONDON = at(51.5, -0.12);
 const ping = (location: ReturnType<typeof at> | null, jp: number, us: number, sg: number): PingData['results'] =>
   ([['jp', jp], ['us', us], ['sg', sg]] as const).map(([region, ms]) => ({ region, times: [ms], location }));
-const hub = (location: ReturnType<typeof at> | null, avg: number, loss = 0) => ({ hop: 1, host: null, loss, avg, best: avg, worst: avg, location });
+const hub = (location: ReturnType<typeof at> | null, avg: number, loss = 0) => ({ hop: 1, host: null, asn: null, loss, avg, best: avg, worst: avg, location });
 
 test('distance and what a round trip allows', () => {
   assert.ok(Math.abs(distanceKm(TOKYO, LONDON) - 9560) < 50);

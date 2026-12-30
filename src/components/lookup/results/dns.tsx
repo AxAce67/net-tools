@@ -1,10 +1,13 @@
 'use client';
 
+import { ResolverPanel } from './Insights';
+
+import { useState } from 'react';
 import type { Locale } from '@/i18n/locales';
 import type { DnsData } from '@/lib/server/dnsCheck';
-import { fill, listText } from '@/i18n/text';
-import { dnsConsistent } from '@/lib/verdicts';
-import { Card, Checks, Hero, More, Muted, Note, Table } from '../../ui';
+import { fill } from '@/i18n/text';
+import { dnsVerdict } from '@/lib/verdicts';
+import { Badge, Card, Checks, CopyButton, Hero, pill, More, Muted, Note, Table } from '../../ui';
 import { Lines, Mono, ToolLink, ttlText, type ResultProps } from './shared';
 
 const RESOLVER_NAMES: Record<string, string> = { cloudflare: 'Cloudflare', google: 'Google', nextdns: 'NextDNS' };
@@ -32,17 +35,18 @@ function Value({ type, data }: { type: string; data: string }) {
 type Answer = { data: string; ttl: number };
 
 /** The values of one record type, each with how long it may be reused. */
-function Answers({ type, answers, otherTexts, locale }: { type: string; answers: Answer[]; otherTexts: string; locale: Locale }) {
+function Answers({ type, answers, otherTexts, locale, common }: { common: ResultProps<DnsData>['common']; type: string; answers: Answer[]; otherTexts: string; locale: Locale }) {
   const list = (items: Answer[]) => (
     <ul>
       {items.map((a, i) => (
-        <li key={i} className="flex justify-between gap-4 py-1">
-          <Mono>
+        <li key={i} className="flex min-h-10 items-start gap-2 py-2">
+          <span className="min-w-0 flex-1"><Mono>
             <Value type={type} data={a.data} />
-          </Mono>
-          <span className="shrink-0 text-[13px] text-muted-foreground" title="TTL">
+          </Mono></span>
+          <span className="shrink-0 text-[13px] text-muted-foreground" title={`TTL · ${a.ttl} s`}>
             {ttlText(a.ttl, locale)}
           </span>
+          <CopyButton small text={a.data} labels={{ copy: common.copy + ' ' + type + ' ' + (i + 1), copied: common.copied }} />
         </li>
       ))}
     </ul>
@@ -64,13 +68,14 @@ function Answers({ type, answers, otherTexts, locale }: { type: string; answers:
 
 export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
   const d = t.dns;
+  const [filter, setFilter] = useState('');
   if (data.kind === 'ip') {
     return (
       <>
         <Hero note={d.ptr}>{data.ptr.length ? withoutDot(data.ptr[0].data) : d.none}</Hero>
         <Table
           columns={[d.ptrName, 'PTR', 'TTL']}
-          rows={data.ptr.length ? data.ptr.map((a, i) => [i === 0 ? data.name : '', <ToolLink key="p" tool="dns" q={withoutDot(a.data)} />, ttlText(a.ttl, locale)]) : [[data.name, <Muted key="n">{data.status}</Muted>, '']]}
+          rows={data.ptr.length ? data.ptr.map((a, i) => [i === 0 ? data.name : '', <span key="p"><ToolLink tool="dns" q={withoutDot(a.data)} /><CopyButton small text={a.data} labels={common} /></span>, ttlText(a.ttl, locale)]) : [[data.name, <Muted key="n">{data.status}</Muted>, '']]}
           mono={[0, 1]}
           nowrap={[2]}
           stack
@@ -79,41 +84,70 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
     );
   }
 
-  const consistent = dnsConsistent(data);
-  const addresses = [...(data.records.A ?? []), ...(data.records.AAAA ?? [])].map((a) => a.data);
+  const verdict = dnsVerdict(data, t, locale, common.unknown);
   const groups = Object.entries(data.records).flatMap(([type, answers]) => (answers === null || answers.length ? [{ type, answers }] : []));
-  const count = groups.reduce((n, group) => n + (group.answers?.length ?? 0), 0);
-  const signed = data.dnssec.signed;
+  const visible = filter ? groups.filter((group) => group.type === filter) : groups;
+  const count = visible.reduce((n, group) => n + (group.answers?.length ?? 0), 0);
   return (
     <>
-      <Hero tone={data.dnssec.broken ? 'bad' : undefined} note={data.dnssec.broken ? d.brokenNote : addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : undefined}>
-        {data.dnssec.broken ? d.broken : addresses[0] ?? (data.status === 'SERVFAIL' ? t.errors.dns_failed : data.status === 'NXDOMAIN' ? t.errors.unknown_name : d.noAddress)}
-      </Hero>
-      {count > 0 && !data.dnssec.broken && (
-        <Checks
-          items={[
-            { ok: signed ? data.dnssec.validated : 'info', label: d.dnssec, value: signed ? listText(locale, [d.signed, data.dnssec.validated ? d.validated : d.notValidated]) : d.unsigned },
-            { ok: consistent ? true : 'info', label: d.compare, value: consistent ? d.same : d.differs },
-          ]}
-        />
-      )}
+      <Hero tone={verdict.tone} note={verdict.note}>{verdict.headline}</Hero>
+      {verdict.checks.length > 0 && <Checks items={verdict.checks} />}
       {groups.length > 0 && (
         <div className="mt-8">
           <Card title={d.records} aside={fill(d.count, { count })}>
+            <div role="group" aria-label={d.records} className="flex flex-wrap gap-1 border-b border-border py-3">
+              {['', ...groups.map((group) => group.type)].map((type) => (
+                <button key={type} type="button" className={`${pill(filter === type, true)} max-sm:px-2.5 max-sm:text-xs`} aria-pressed={filter === type} onClick={() => setFilter(type)}>
+                  {type || d.allTypes}
+                </button>
+              ))}
+            </div>
             <dl className="divide-y divide-border">
-              {groups.map(({ type, answers }) => (
+              {visible.map(({ type, answers }) => (
                 <div key={type} className="gap-4 py-3 sm:flex">
                   <dt className="mb-1 flex shrink-0 items-baseline gap-2 sm:mb-0 sm:block sm:w-44">
                     <span className="font-semibold">{type}</span>
                     {d.types[type] && <span className="text-[13px] text-muted-foreground sm:block">{d.types[type]}</span>}
                   </dt>
-                  <dd className="min-w-0 flex-1">{answers === null ? <Muted>{common.unknown}</Muted> : <Answers type={type} answers={answers} otherTexts={d.otherTexts} locale={locale} />}</dd>
+                  <dd className="min-w-0 flex-1">{answers === null ? <Muted>{data.statuses[type]}</Muted> : <Answers common={common} type={type} answers={answers} otherTexts={d.otherTexts} locale={locale} />}</dd>
                 </div>
               ))}
             </dl>
           </Card>
         </div>
       )}
+      <More label={d.delegation} aside={<span className="hidden max-w-80 truncate font-mono text-xs sm:block">{data.delegation.steps.map((step) => step.name).join(' → ')}</span>}>
+        <ol className="divide-y divide-border">
+          {data.delegation.steps.map((step) => (
+            <li key={step.name} className="py-3">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="break-all font-mono text-sm">{step.name === '.' ? d.root : step.name}</strong>
+                {step.parent && <Badge tone={step.agrees === null ? 'neutral' : step.agrees ? 'good' : 'warn'}>
+                  {step.agrees === null ? common.unknown : step.agrees ? d.matched : d.mismatch}
+                </Badge>}
+              </div>
+              {step.server && <p className="mt-1 break-all text-sm text-muted-foreground">{step.server} → {step.name}</p>}
+              <details className="mt-1" open={step.agrees === false}>
+                <summary className="cursor-pointer py-1 text-[13px] text-primary">
+                  {step.agrees ? 'NS' : d.resolverNs} · {step.servers.length || step.status}
+                </summary>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {step.agrees === false && step.delegated && <div className="min-w-0">
+                    <p className="text-[13px] text-muted-foreground">{d.parentNs}</p>
+                    <Lines items={step.delegated} />
+                  </div>}
+                  <div className="min-w-0">
+                    {step.agrees === false && <p className="text-[13px] text-muted-foreground">{d.resolverNs}</p>}
+                    {step.servers.length ? <Lines items={step.servers} /> : step.status === 'NOERROR' ? d.none : step.status}
+                  </div>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ol>
+        <Note>{d.delegationNote} {data.delegation.truncated && d.limited}</Note>
+      </More>
+      <ResolverPanel host={data.domain}/>
       <More label={d.compare}>
         <Table
           columns={[t.cols.server, 'A', 'AAAA']}

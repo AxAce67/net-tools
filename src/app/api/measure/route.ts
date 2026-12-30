@@ -1,13 +1,18 @@
-import { fail, lookupRoute } from '@/lib/server/guard';
-import { pingFromAll, routeFromAll } from '@/lib/server/measure';
+import type { NextRequest } from 'next/server';
+import { diagnosticRoute } from '@/lib/server/diagnosticRoute';
+import { pingFromAll, routeFromAll, type PingData, type RouteData } from '@/lib/server/measure';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = lookupRoute(['domain', 'ip'], async (query, request) => {
-  const params = request.nextUrl.searchParams;
-  const host = query.kind === 'ip' ? query.ip : query.domain;
-  const data = await (params.get('kind') === 'route' ? routeFromAll : pingFromAll)(host, params.get('family'));
-  // The shared error handling finds out whether the name exists at all.
+function checked<T extends PingData | RouteData>(data: T): T {
   if (data.results.every((r) => r.error === 'no_address')) throw new Error('no_address');
-  return data.results.every((r) => r.error === 'blocked_address') ? fail('blocked_address') : data;
-});
+  if (data.results.every((r) => r.error === 'blocked_address')) throw new Error('blocked_address');
+  return data;
+}
+
+const ping = diagnosticRoute('ping', ({ target, options }) => pingFromAll(target, options.family ?? null).then(checked));
+const route = diagnosticRoute('route', ({ target, options }) => routeFromAll(target, options.family ?? null).then(checked));
+
+export function GET(request: NextRequest) {
+  return request.nextUrl.searchParams.get('kind') === 'route' ? route(request) : ping(request);
+}

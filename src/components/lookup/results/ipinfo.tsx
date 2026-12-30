@@ -6,7 +6,6 @@ import { bitsOf, expandAddress, parseAddress, reverseLabels } from '@/lib/ip';
 import { cityName, guessedPlace, placeName, providerName } from '@/lib/place';
 import { isAnycast, placeFits } from '@/lib/routeMap';
 import type { IpDetails, IpInfoData } from '@/lib/server/lookup';
-import type { PingData } from '@/lib/server/measure';
 import { Card, Checks, Flag, Footnote, Hero, Loading, More, Row } from '../../ui';
 import { useKept } from '../../useKept';
 import WorldMap from '../../WorldMap';
@@ -32,7 +31,7 @@ function useJudged(addresses: IpDetails[]): Record<string, Judged> | null {
     const measured = addresses.filter((info) => info.location).slice(0, MAX_MEASURED);
     void Promise.all(
       measured.map(async (info): Promise<[string, Judged]> => {
-        const ping = await fetchTool<PingData>('/api/measure', info.ip);
+        const ping = await fetchTool('ping', info.ip);
         if (!ping.ok) return [info.ip, 'plausible'];
         return [info.ip, isAnycast(ping.data.results) ? 'anycast' : placeFits(info.location!, ping.data.results) ? 'plausible' : 'doubtful'];
       }),

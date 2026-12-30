@@ -1,8 +1,8 @@
 import { dmarcStrength, spfStrength } from '@/lib/mailPolicy';
 import { checkUrl } from './httpCheck';
 import { checkMail } from './mail';
-import { addressesOf, answer, doh, hostsOf, nameState, only, zoneOf } from './dns';
-import { inspectTls } from './tls';
+import { addressesOf, answer, hostsOf, nameState, only, zoneOf } from './dns';
+import { domainTls } from './tls';
 import { fetchText } from './page';
 
 // The overall check of a domain (like internet.nl): the web site, DNS and
@@ -30,20 +30,20 @@ async function anyIpv6(hosts: string[]): Promise<Verdict> {
 export async function checkDomain(domain: string) {
   const state = await nameState(domain);
   if (state === 'missing' || state === 'dns_failed') throw new Error(state === 'missing' ? 'unknown_name' : state);
-  const zone = await zoneOf(domain).catch(() => domain);
+  const zone = await zoneOf(domain).catch(() => null);
   const [a, v6, ns, ds, caa, tls, http, mail, securityTxt] = await Promise.all([
     attempt(() => addressesOf(domain, 'A')),
     attempt(() => addressesOf(domain, 'AAAA')),
-    attempt(() => hostsOf(zone, 'NS')),
-    attempt(async () => only(await doh(zone, 'DS'), 'DS').length > 0),
-    attempt(async () => {
+    zone === null ? null : attempt(() => hostsOf(zone, 'NS')),
+    zone === null ? null : attempt(async () => only(await answer(zone, 'DS'), 'DS').length > 0),
+    zone === null ? null : attempt(async () => {
       // CAA applies from the closest name that has it, up to the zone.
       for (let name = domain; ; name = name.slice(name.indexOf('.') + 1)) {
         const records = only(await answer(name, 'CAA'), 'CAA');
         if (records.length || name === zone || !name.includes('.')) return records.map((r) => r.data);
       }
     }),
-    attempt(() => inspectTls(domain)),
+    attempt(() => domainTls(domain)),
     // Without an answer on port 80, HTTPS still tells about the headers.
     attempt(async () => (await attempt(() => checkUrl(new URL(`http://${domain}/`)))) ?? checkUrl(new URL(`https://${domain}/`))),
     attempt(() => checkMail(domain, null)),
@@ -53,7 +53,7 @@ export async function checkDomain(domain: string) {
   const hasWeb = (a?.length ?? 0) + (v6?.length ?? 0) > 0;
   const web: Item[] = [];
   if (!hasWeb) {
-    web.push({ id: 'noWeb', verdict: a === null && v6 === null ? 'error' : 'info' });
+    web.push({ id: 'noWeb', verdict: a === null || v6 === null ? 'error' : 'info' });
   } else {
     const leaf = tls?.chain[0];
     web.push(

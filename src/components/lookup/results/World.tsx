@@ -6,6 +6,7 @@ import { fill, listText } from '@/i18n/text';
 import { probePlace } from '@/lib/place';
 import type { WorldDns, WorldPing } from '@/lib/server/world';
 import { Card, Checks, ErrorBox, Flag, Footnote, Loading, RunButton, Table } from '../../ui';
+import WorldMap from '../../WorldMap';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
 
@@ -18,7 +19,7 @@ export default function World({ kind, host, extra, t, locale }: { kind: 'ping' |
 
   async function run() {
     setState({ status: 'loading' });
-    const result = await fetchTool<WorldPing | WorldDns>(`/api/world?kind=${kind}`, host, extra);
+    const result = await fetchTool('world', host, { ...extra, kind });
     setState(result.ok ? { status: 'done', data: result.data } : { status: 'error', error: result.error });
   }
 
@@ -73,14 +74,16 @@ function Answers({ data, place, w, none, note, locale }: Part<WorldDns> & { none
   const groups = new Map<string, WorldDns['results']>();
   for (const result of data.results) if (!result.failed) groups.set(result.values.join('\n'), [...(groups.get(result.values.join('\n')) ?? []), result]);
   const sorted = [...groups.values()].sort((a, b) => b.length - a.length);
+  const points = sorted.flatMap((group,i)=>group.flatMap(r=>r.point?[{...r.point,label:place(r)+' · '+(i+1)}]:[]));
   const where = (results: WorldDns['results']) => listText(locale, results.map(place));
   return (
     <Card title={!sorted.length ? w.nobody : sorted.length === 1 ? fill(w.same, { n: sorted[0].length }) : fill(w.differs, { n: sorted.length })}>
+      {!!points.length && <WorldMap points={points} />}
       <Checks
         items={[
-          ...sorted.map((results) => ({
+          ...sorted.map((results,i) => ({
             ok: 'info' as const,
-            label: fill(w.places, { n: results.length }),
+            label: (points.length ? '#' + (i+1) + ' · ' : '') + fill(w.places, { n: results.length }),
             value: results[0].values.length ? <span className="block font-mono text-sm">{results[0].values.map((value, i) => <span key={i} className="block break-all">{value}</span>)}</span> : none,
             hint: where(results),
           })),

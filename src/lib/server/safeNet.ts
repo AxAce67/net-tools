@@ -8,24 +8,12 @@ import { classify, parseAddress } from '@/lib/ip';
 // cloud metadata service, localhost), so every name is resolved here, every
 // answer must be a global address, and the connection goes to exactly the
 // address that was checked (no second DNS lookup an attacker could change).
-// HTTP requests to such hosts go through safeFetch(), which does all of that.
+// HTTP requests use safeFetch() or a fresh connection with pinnedLookup().
 
 export class BlockedAddressError extends Error {
   constructor() {
     super('blocked_address');
   }
-}
-
-/** Did a request fail because the host is not a public address? (fetch() wraps the reason in `cause`.) */
-export function isBlocked(error: unknown): boolean {
-  for (let e = error; e instanceof Error; e = e.cause) if (e.message === 'blocked_address') return true;
-  return false;
-}
-
-/** http(s) on the default ports only. */
-export function isAllowedUrl(url: URL): boolean {
-  // URL leaves `port` empty for the scheme's own default port.
-  return (url.protocol === 'http:' || url.protocol === 'https:') && ['', '80', '443'].includes(url.port);
 }
 
 /** All addresses of `host` (or `host` itself if it is an IP), only if every one is global. */
@@ -47,17 +35,31 @@ export async function resolvePublic(host: string): Promise<{ address: string; fa
 /** A net/tls `lookup` that only ever returns checked global addresses.
  * Node skips `lookup` when the host is already an IP address, so callers must
  * also run resolvePublic() on the host before connecting (see assertPublic). */
-export const safeLookup: LookupFunction = (hostname, options, callback) => {
-  resolvePublic(hostname)
-    .then((answers) => {
-      if (options.all) {
-        (callback as unknown as (err: null, addresses: { address: string; family: number }[]) => void)(null, answers);
-      } else {
-        callback(null, answers[0].address, answers[0].family);
-      }
-    })
-    .catch((error: Error) => callback(Object.assign(error, { code: 'EBLOCKED' }) as NodeJS.ErrnoException, '', 0));
-};
+function lookupWith(resolve: typeof resolvePublic): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname)
+      .then((answers) => {
+        if (options.all) {
+          (callback as unknown as (err: null, addresses: { address: string; family: number }[]) => void)(null, answers);
+        } else {
+          callback(null, answers[0].address, answers[0].family);
+        }
+      })
+      .catch((error: Error) => callback(Object.assign(error, { code: 'EBLOCKED' }) as NodeJS.ErrnoException, '', 0));
+  };
+}
+
+export const safeLookup = lookupWith(resolvePublic);
+
+/** Pin a single request to its pre-checked address list, retaining Host and SNI. */
+export async function pinnedLookup(hostname: string) {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  const answers = await resolvePublic(host);
+  return lookupWith(async (name) => {
+    if (name !== host) throw new BlockedAddressError();
+    return answers;
+  });
+}
 
 /** undici dispatcher for fetch(): checked addresses, short timeouts, no keep-alive reuse. */
 const safeDispatcher = new Agent({
@@ -73,7 +75,7 @@ export async function assertPublic(host: string): Promise<void> {
   await resolvePublic(host.replace(/^\[|\]$/g, ''));
 }
 
-const USER_AGENT = 'Mozilla/5.0 (compatible; net.aki.sh/1.0; +https://net.aki.sh)';
+export const USER_AGENT = 'Mozilla/5.0 (compatible; net.aki.sh/1.0; +https://net.aki.sh)';
 
 /** GET a URL a visitor chose. Redirects are not followed: the caller must check each hop. */
 export async function safeFetch(url: URL, { accept = '*/*', timeoutMs = 10_000 } = {}): Promise<Response> {

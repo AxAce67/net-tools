@@ -1,6 +1,6 @@
-import { cached, lookupRoute } from '@/lib/server/guard';
+import { diagnosticRoute } from '@/lib/server/diagnosticRoute';
 import { checkDomain } from '@/lib/server/siteCheck';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = lookupRoute(['domain'], ({ domain }) => cached(`check:${domain}`, 5 * 60_000, () => checkDomain(domain)));
+export const GET = diagnosticRoute('check', ({ query }) => checkDomain(query.domain));

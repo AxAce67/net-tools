@@ -1,6 +1,7 @@
 import { Resolver } from 'node:dns/promises';
 import { parseAddress, reverseLabels, type Address } from '@/lib/ip';
-import { cached, withTimeout } from './guard';
+import { cached } from './cache';
+import { withTimeout } from './timeout';
 import { addressesOf } from './dns';
 
 // DNS blocklists: an address or domain is listed when <reversed-ip or domain>.<list>

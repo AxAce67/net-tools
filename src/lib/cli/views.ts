@@ -1,7 +1,6 @@
 import type { Dictionary } from '../../i18n/ja.ts';
 import type { Locale } from '../../i18n/locales.ts';
 import { fill, listText, withNote } from '../../i18n/text.ts';
-import { AGENTS } from '../agents.ts';
 import { date, daysUntil, ttlText } from '../dates.ts';
 import { classify, expandAddress, formatAddress, parseCidr } from '../ip.ts';
 import { dmarcStrength, spfStrength, type Strength } from '../mailPolicy.ts';
@@ -23,7 +22,7 @@ import type { SubdomainsData } from '../server/subdomains.ts';
 import type { SslData } from '../server/tls.ts';
 import type { WorldDns, WorldPing } from '../server/world.ts';
 import { subnetOf } from '../subnet.ts';
-import { checkLists, checkMark, checkText, companyName, dnsConsistent, expiryTone, gradeOf, issuerName, rpkiTone, runBy, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
+import { checkLists, checkMark, checkText, companyName, dnsVerdict, pingStats, pingVerdict, propagationVerdict, expiryTone, gradeOf, issuerName, rpkiTone, runBy, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
 import type { Block, Line, Page } from './print.ts';
 
 // Each tool's answer for a terminal: the same verdict and words as its view in
@@ -110,13 +109,8 @@ export const ipinfo: View<IpInfoData & { pings?: PingData['results'] }> = (data,
 
 export const ping: View<PingData> = (data, { t }) => {
   const m = t.lookup.measure;
-  const measured = data.results.filter((r) => !r.error);
-  const replies = measured.flatMap((r) => (average(r.times) === null ? [] : [{ region: r.region, avg: average(r.times)! }]));
-  const fastest = [...replies].sort((a, b) => a.avg - b.avg)[0];
   return {
-    tone: !measured.length ? 'warn' : !replies.length ? 'bad' : replies.length < measured.length ? 'warn' : 'good',
-    headline: !measured.length ? m.failed : !replies.length ? m.reachNone : replies.length < measured.length ? m.reachSome : replies.length < AGENTS.length ? m.reachMeasured : m.reachAll,
-    note: fastest ? fill(m.fastest, { region: t.common.regions[fastest.region], ms: fastest.avg.toFixed(1) }) : measured.length ? m.silent : null,
+    ...pingVerdict(data.results, m, t.common.regions),
     blocks: [
       {
         lines: data.results.map((r): Line => {
@@ -125,7 +119,7 @@ export const ping: View<PingData> = (data, { t }) => {
             ok: r.error ? 'info' : r.received === r.sent ? true : r.received ? null : false,
             label: t.common.regions[r.region],
             value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : avg === null ? m.noReply : ms(avg),
-            hint: avg === null ? r.address : [r.address, `${m.min} ${Math.min(...r.times!).toFixed(1)}`, `${m.max} ${Math.max(...r.times!).toFixed(1)}`, fill(m.received, { received: r.received ?? 0, sent: r.sent ?? 0 })].filter(Boolean).join(' / '),
+            hint: [r.address, ...pingStats(r, m)].filter(Boolean).join(' / '),
           };
         }),
       },
@@ -144,15 +138,11 @@ export const route: View<RouteData> = (data, { t }) => {
   };
 };
 
-export const propagation: View<PropagationData> = (data, { t }) => {
+export const propagation: View<PropagationData> = (data, { t, locale }) => {
   const m = t.lookup.measure;
-  const answered = data.results.filter((r) => !r.error);
-  const same = answered.every((r) => (r.values ?? []).join('|') === (answered[0]?.values ?? []).join('|'));
   return {
-    tone: answered.length && same ? 'good' : 'warn',
-    headline: !answered.length ? m.failed : !same ? m.differs : answered.length < data.results.length ? m.sameMeasured : m.same,
-    note: !answered.length ? null : !same ? m.differsNote : answered.length < data.results.length ? null : m.sameNote,
-    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : m.none })) }],
+    ...propagationVerdict(data.results, m),
+    blocks: [{ title: data.type, lines: data.results.map((r) => ({ label: t.common.regions[r.region], value: r.error ? (t.lookup.errors[r.error] ?? m.failed) : r.values?.length ? r.values : r.rcode ?? m.none, hint: r.ttl == null ? null : `TTL ${ttlText(r.ttl, locale)}` })) }],
   };
 };
 
@@ -184,22 +174,25 @@ export const dns: View<DnsData> = (data, { t, locale }) => {
   if (data.kind === 'ip') {
     return { headline: data.ptr.length ? bare(data.ptr[0].data) : d.none, note: d.ptr, blocks: [{ rows: data.ptr.map((a) => [data.name, 'PTR', bare(a.data), ttlText(a.ttl, locale)]) }] };
   }
-  const { records, dnssec } = data;
-  const addresses = [...(records.A ?? []), ...(records.AAAA ?? [])].map((a) => a.data);
-  const some = Object.values(records).some((answers) => answers?.length);
-  const consistent = dnsConsistent(data);
+  const { checks, ...verdict } = dnsVerdict(data, t.lookup, locale, t.common.unknown);
   return {
-    tone: dnssec.broken ? 'bad' : undefined,
-    headline: dnssec.broken ? d.broken : (addresses[0] ?? (data.status === 'SERVFAIL' ? t.lookup.errors.dns_failed : data.status === 'NXDOMAIN' ? t.lookup.errors.unknown_name : d.noAddress)),
-    note: dnssec.broken ? d.brokenNote : addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : null,
+    ...verdict,
     blocks: [
-      some && !dnssec.broken && {
-        lines: [
-          { ok: dnssec.signed ? dnssec.validated : 'info', label: d.dnssec, value: dnssec.signed ? listText(locale, [d.signed, dnssec.validated ? d.validated : d.notValidated]) : d.unsigned },
-          { ok: consistent ? true : 'info', label: d.compare, value: consistent ? d.same : d.differs },
-        ],
+      checks.length > 0 && { lines: checks },
+      {
+        title: d.delegation,
+        lines: data.delegation.steps.map((step) => ({
+          label: step.name === '.' ? d.root : step.name,
+          ok: step.agrees === null ? 'info' : step.agrees ? true : null,
+          value: [
+            ...(step.parent ? [`${step.server ?? step.parent} → ${step.name} · ${step.agrees === null ? t.common.unknown : step.agrees ? d.matched : d.mismatch}`] : []),
+            ...(step.agrees === false && step.delegated ? [`${d.parentNs}  ${step.delegated.join(', ')}`] : []),
+            `${d.resolverNs}  ${step.servers.join(', ') || (step.status === 'NOERROR' ? d.none : step.status)}`,
+          ],
+        })),
       },
-      { title: d.records, rows: Object.entries(records).flatMap(([type, answers]) => (answers === null ? [[type, '', t.common.unknown]] : answers.map((a) => [type, ttlText(a.ttl, locale), a.data]))) },
+      data.delegation.truncated && { lines: [{ value: d.limited }] },
+      { title: d.records, rows: Object.entries(data.records).flatMap(([type, answers]) => answers === null ? [[type, '', data.statuses[type]]] : answers.map((a) => [type, ttlText(a.ttl, locale), a.data])) },
     ],
   };
 };
@@ -305,7 +298,18 @@ export const ssl: View<SslData> = (data, { t, locale }) => {
           { label: s.fingerprint, value: leaf?.fingerprint256 ?? '—' },
         ],
       },
-      { title: s.chain, rows: data.chain.map((c) => [c.subject, date(c.validTo, locale) ?? '', c.issuer]) },
+      {
+        title: s.chain,
+        lines: data.chain.map((c, i) => ({
+          label: String(i + 1),
+          value: [
+            `${c.subject} ← ${c.issuer}`,
+            `${date(c.validFrom, locale)} – ${date(c.validTo, locale)} · ${s.state[c.validity]} · ${s.link[c.link]}`,
+            [c.keyType, c.signature].filter(Boolean).join(' · '),
+            `${s.fingerprint}  ${c.fingerprint256}`,
+          ],
+        })),
+      },
       { title: s.san, lines: leaf ? [{ value: leaf.san }] : [] },
     ],
   };
@@ -320,7 +324,7 @@ export const http: View<HttpData> = (data, { t }) => {
   return {
     tone: data.challenged ? 'warn' : works ? 'good' : 'bad',
     headline: data.challenged ? h.challenged : works ? h.ok : fill(h.notOk, { status: data.final.status }),
-    note: [data.final.url, [data.final.status, `${data.hops.reduce((sum, hop) => sum + hop.ms, 0)} ms`].join(t.common.sep)],
+    note: [data.final.url, [data.final.status, `${data.totalMs} ms`].join(t.common.sep)],
     blocks: [
       {
         lines: [
@@ -333,7 +337,15 @@ export const http: View<HttpData> = (data, { t }) => {
           { label: h.cache, value: header('cache-control') },
         ],
       },
-      data.hops.length > 1 && { title: h.redirects, rows: data.hops.map((hop) => [`${hop.status}`, `${hop.ms} ms`, hop.url]) },
+      {
+        title: h.timing,
+        rows: [
+          [t.lookup.cols.status, 'DNS', 'TCP', 'TLS', h.wait, h.time, 'URL'],
+          ...data.hops.map(({ status, url, timing: m }) => [
+            String(status), `${m.dns} ms`, `${m.tcp} ms`, m.tls === null ? '—' : `${m.tls} ms`, `${m.wait} ms`, `${m.total} ms`, url,
+          ]),
+        ],
+      },
       { title: h.security, rows: data.security.map((x) => [x.name, x.present ? h.present : h.missing, h.hints[x.name] ?? '']) },
     ],
   };

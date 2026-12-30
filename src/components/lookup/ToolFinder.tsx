@@ -10,7 +10,7 @@ import { fill } from '@/i18n/text';
 import { kindOf } from '@/lib/query';
 import { GUIDE_ICONS, TOOL_ICONS } from '../icons';
 import { GUIDE_IDS } from './guides';
-import { LinkList, pill, Surface } from '../ui';
+import { LinkList, Surface } from '../ui';
 import SearchBox from '../SearchBox';
 import { TOOL_GROUPS, toolsFor } from './tools';
 
@@ -61,7 +61,7 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
         clear={common.clear}
       />
       {/* One height for the examples and the message, so that nothing jumps while typing. */}
-      <div className="mt-3 flex min-h-9 flex-wrap items-center gap-2 px-1 text-sm text-muted-foreground" aria-live="polite">
+      <div className="mt-1.5 flex min-h-9 flex-wrap items-center gap-x-3 px-1 text-[13px] sm:gap-x-4 sm:text-sm text-muted-foreground" aria-live="polite">
         {shown.length ? (
           fill(t.finder.opens, { tool: shown[0].name })
         ) : tried ? (
@@ -70,40 +70,40 @@ export default function ToolFinder({ t, common, entries, locale }: { t: Dictiona
           <>
             {t.empty}
             {EXAMPLE_INPUTS.map((example) => (
-              <button key={example} type="button" onClick={() => setInput(example)} className={pill(false)}>
+              <button key={example} type="button" onClick={() => setInput(example)} className="min-h-9 text-primary hover:underline">
                 {example}
               </button>
             ))}
           </>
         )}
       </div>
-      <div className="mt-6">
+      <div className="mt-4 sm:mt-5">
         {shown.length ? (
-          <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-3')}</Surface>
+          <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-6')}</Surface>
         ) : (
           <>
             {/* Small and apart from the tools: as rows among them, they pushed half of the list out of sight. */}
-            <section className="mb-6 px-1">
-              <h2 className="mb-2 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
+            <section className="mb-4 sm:mb-5">
+              <h2 className="mb-2 px-1 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
               <ul className="flex flex-wrap gap-2">
                 {GUIDE_IDS.map((id) => {
                   const Icon = GUIDE_ICONS[id];
                   return (
                     <li key={id}>
-                      <Link href={`/${locale}/guide/${id}`} className={`${pill(false)} gap-2`}>
+                      <Link href={`/${locale}/guide/${id}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-card px-2.5 text-[13px] sm:gap-2 sm:px-3.5 sm:text-sm text-foreground hover:bg-secondary hover:no-underline">
                         <Icon aria-hidden className="size-4 shrink-0 text-primary" />
-                        {t.guides[id].name}
+                        {t.guideLabels[id]}
                       </Link>
                     </li>
                   );
                 })}
               </ul>
             </section>
-            <div className="gap-3 lg:columns-2">
+            <div className="gap-4 md:columns-2">
               {TOOL_GROUPS.map((group) => (
-                <section key={group.id} className="mb-3 break-inside-avoid">
+                <section key={group.id} className="mb-3 break-inside-avoid sm:mb-4">
                   <Surface className="px-2 sm:px-3">
-                    <h2 className="px-3 pt-2 pb-1 text-sm font-medium text-muted-foreground">{t.finder.groups[group.id]}</h2>
+                    <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">{t.finder.groups[group.id]}</h2>
                     {list(group.tools.map((id) => entries[id]))}
                   </Surface>
                 </section>

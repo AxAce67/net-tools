@@ -7,7 +7,7 @@ import { placeFromNames } from '@/lib/placeHints';
 import { abuseContacts, announcedBy } from './bgp';
 import { cloudPlace } from './cloudRanges';
 import { dbs, geoReady } from './geoDatabases';
-import { cached } from './guard';
+import { cached } from './cache';
 
 // What we know about an address: place and provider (from the databases on
 // this server, see geoDatabases.ts) and its reverse DNS name.

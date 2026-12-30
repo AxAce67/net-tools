@@ -1,6 +1,9 @@
 import type { Dictionary } from '../i18n/ja.ts';
 import type { Locale } from '../i18n/locales.ts';
-import { fill, withNote } from '../i18n/text.ts';
+import { fill, listText, withNote } from '../i18n/text.ts';
+import { AGENTS } from './agents.ts';
+import { average } from './routeMap.ts';
+import type { PingData, PropagationData } from './server/measure.ts';
 import type { DnsData } from './server/dnsCheck.ts';
 import type { CheckData } from './server/siteCheck.ts';
 import type { SmtpData } from './server/smtp.ts';
@@ -12,10 +15,80 @@ export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 /** True: fine; null: worth fixing; false: a problem; info: neither. */
 export type Ok = boolean | null | 'info';
 
-/** Do all resolvers and name servers that answered agree? */
-export function dnsConsistent(data: Extract<DnsData, { kind: 'domain' }>): boolean {
-  const answers = [...data.compare, ...data.authoritative].filter((r) => !r.error).map((r) => `${r.a.join(',')}|${r.aaaa.join(',')}`);
-  return answers.every((a) => a === answers[0]);
+type AddressReply = { error?: string; a: string[]; aaaa: string[] };
+
+export function dnsConsistent(replies: AddressReply[]): boolean | null {
+  const answers = replies.filter((r) => !r.error).map((r) => JSON.stringify([[...r.a].sort(), [...r.aaaa].sort()]));
+  return answers.length < 2 ? null : answers.every((a) => a === answers[0]);
+}
+
+export function dnsVerdict(data: Extract<DnsData, { kind: 'domain' }>, t: Dictionary['lookup'], locale: Locale, unknown: string) {
+  const d = t.dns;
+  const { records, dnssec: { signed, validated, broken } } = data;
+  const addresses = [...(records.A ?? []), ...(records.AAAA ?? [])].map((a) => a.data);
+  const replies = [...data.compare, ...data.authoritative];
+  const consistent = dnsConsistent(replies);
+  const answered = replies.filter((r) => !r.error).length;
+  const comparison = consistent === null ? d.insufficient : consistent ? d.same : d.differs;
+  const missing = data.status === 'NXDOMAIN' && data.statuses.AAAA === 'NXDOMAIN';
+  const failed = records.A === null || records.AAAA === null;
+  const empty = missing ? t.errors.unknown_name : failed ? t.errors.dns_failed : d.noAddress;
+  const checks: { ok: Ok; label: string; value: string }[] = [
+    {
+      ok: signed && validated !== null ? validated : 'info',
+      label: d.dnssec,
+      value: signed === null ? unknown : signed ? listText(locale, [d.signed, validated === null ? unknown : validated ? d.validated : d.notValidated]) : d.unsigned,
+    },
+    { ok: consistent && answered === replies.length ? true : 'info', label: d.compare, value: withNote(locale, comparison, `${answered} / ${replies.length}`) },
+  ];
+  return {
+    tone: broken ? 'bad' as const : failed ? 'warn' as const : undefined,
+    headline: broken ? d.broken : addresses[0] ?? empty,
+    note: broken ? d.brokenNote : addresses.length > 1 ? fill(d.moreAddresses, { domain: data.domain, count: addresses.length - 1 }) : addresses.length ? fill(d.address, { domain: data.domain }) : undefined,
+    checks: !broken && Object.values(records).some((answers) => answers?.length) ? checks : [],
+  };
+}
+
+type MeasureText = Dictionary['lookup']['measure'];
+
+export function pingVerdict(results: PingData['results'], m: MeasureText, regions: Dictionary['common']['regions']) {
+  const measured = results.filter((r) => !r.error && r.times);
+  const replies = measured.flatMap((r) => {
+    const avg = average(r.times);
+    return avg === null ? [] : [{ region: r.region, avg }];
+  });
+  const fastest = replies.sort((a, b) => a.avg - b.avg)[0];
+  const partial = measured.length < AGENTS.length;
+  const lost = measured.some((r) => r.sent !== r.received);
+  if (!measured.length) return { tone: 'warn' as const, headline: m.failed, note: undefined };
+  if (!fastest) return { tone: partial ? 'warn' as const : 'bad' as const, headline: partial ? m.partialSilent : m.reachNone, note: m.silent };
+  return {
+    tone: partial || lost || replies.length < measured.length ? 'warn' as const : 'good' as const,
+    headline: replies.length < measured.length ? m.reachSome : partial ? m.reachMeasured : lost ? m.reachLoss : m.reachAll,
+    note: fill(m.fastest, { region: regions[fastest.region], ms: fastest.avg.toFixed(1) }),
+  };
+}
+
+export function pingStats(r: PingData['results'][number], m: MeasureText) {
+  if (r.error || !r.sent || !r.times) return [];
+  return [
+    fill(m.received, { received: r.times.length, sent: r.sent }),
+    ...(r.lossPct != null ? [`${m.loss} ${Number(r.lossPct.toFixed(1))}%`] : []),
+    ...(r.medianMs != null ? [`${m.median} ${r.medianMs.toFixed(2)} ms`] : []),
+    ...(r.jitterMs != null ? [`${m.jitter} ${r.jitterMs.toFixed(2)} ms`] : []),
+    ...(r.times.length ? [`${m.min} ${Math.min(...r.times).toFixed(1)} ms`, `${m.max} ${Math.max(...r.times).toFixed(1)} ms`] : []),
+  ];
+}
+
+export function propagationVerdict(results: PropagationData['results'], m: Dictionary['lookup']['measure']) {
+  const answered = results.filter((r) => !r.error && r.values);
+  const keys = new Set(answered.map((r) => JSON.stringify([r.rcode, [...r.values!].sort()])));
+  if (!answered.length) return { tone: 'warn', headline: m.failed } as const;
+  if (answered.length === 1) return { tone: 'warn', headline: m.oneAnswer } as const;
+  if (keys.size > 1) return { tone: 'warn', headline: m.differs, note: m.differsNote } as const;
+  if (answered.length < results.length) return { tone: 'warn', headline: m.sameMeasured } as const;
+  if (!answered[0].values?.length) return { tone: 'neutral', headline: m.noRecords } as const;
+  return { tone: 'good', headline: m.same, note: m.sameNote } as const;
 }
 
 export function rpkiTone(status: string | null): Tone {
