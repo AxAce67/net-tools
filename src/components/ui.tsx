@@ -107,12 +107,12 @@ export function Table({ columns, rows, mono = [], nowrap = [], stack = false }: 
     );
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
+    <div className="overflow-x-auto overscroll-x-contain [scrollbar-width:thin]">
+      <table className="w-full border-collapse text-sm tabular-nums">
         <thead>
           <tr className="border-b border-border text-left">
             {columns.map((column, i) => (
-              <th key={i} className="whitespace-nowrap py-2 pr-6 text-[13px] font-normal text-muted-foreground last:pr-0">
+              <th key={i} scope="col" className="whitespace-nowrap py-2.5 pr-4 sm:pr-6 text-[13px] font-normal text-muted-foreground last:pr-0">
                 {column}
               </th>
             ))}
@@ -120,9 +120,9 @@ export function Table({ columns, rows, mono = [], nowrap = [], stack = false }: 
         </thead>
         <tbody>
           {rows.map((cells, r) => (
-            <tr key={r} className="border-b border-border align-top last:border-b-0">
+            <tr key={r} className="border-b border-border align-top last:border-b-0 hover:bg-accent/50">
               {cells.map((cell, c) => (
-                <td key={c} className={`py-2 pr-6 last:pr-0 ${mono.includes(c) ? 'break-all font-mono text-[13px]' : ''} ${nowrap.includes(c) ? 'w-px whitespace-nowrap' : ''}`}>
+                <td key={c} className={`py-2.5 pr-4 sm:pr-6 last:pr-0 ${mono.includes(c) ? 'break-all font-mono text-[13px]' : ''} ${nowrap.includes(c) ? 'w-px whitespace-nowrap' : ''}`}>
                   {cell}
                 </td>
               ))}
@@ -156,7 +156,7 @@ export function CopyButton({ text, labels, small = false }: { text: string | (()
           setTimeout(() => setFailed(false), 2000);
         }
       }}
-      className="-my-2 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-primary hover:bg-accent"
+      className="-my-2 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 sm:h-9 text-[13px] font-medium text-primary hover:bg-accent"
     >
       {copied ? <CheckIcon aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
       <span aria-live="polite" className={small && !failed ? 'sr-only' : undefined}>{failed ? (ja ? 'コピーできません' : 'Copy failed') : copied ? labels.copied : labels.copy}</span>
@@ -302,11 +302,11 @@ export function Checks({ items }: { items: Check[] }) {
 /** One topic of supporting detail, closed by default. One `More` per topic, so that its label says exactly what opens. */
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="group mt-3 rounded-3xl bg-card">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl px-5 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+    <details open={open} className="group mt-3 rounded-3xl bg-card open:ring-1 open:ring-border">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl group-open:text-primary px-5 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">{label}</span>
         {aside !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{aside}</span>}
-        <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+        <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180 group-open:text-primary" />
       </summary>
       <div className="px-5 pt-1 pb-4 sm:px-6">
         <InCard value={true}>{children}</InCard>

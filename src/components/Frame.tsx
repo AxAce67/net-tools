@@ -1,10 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import {kindOf} from '@/lib/query';
-import { useState, type ReactNode } from 'react';
+import { kindOf } from '@/lib/query';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { ChevronDown, type LucideIcon } from 'lucide-react';
+import { Dialog } from 'radix-ui';
+import { useLocale } from '@/i18n/useLocale';
+import { useKept } from './useKept';
+import { readingTips } from '@/i18n/readingTips';
+import { CircleHelp, LayoutGrid, X, ChevronDown, type LucideIcon } from 'lucide-react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
@@ -15,61 +19,220 @@ import { ME_TESTS } from './me/tests';
 // others beside it (a wide screen) or behind one button (a phone), so that
 // nothing but the search box stands between the visitor and the answer.
 
-type Item = { key: string; label: string; href: string; icon: LucideIcon; current: boolean; /** Cannot look up what is being looked at. */ faded?: boolean };
+type Item = {
+  key: string;
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  current: boolean;
+  /** Cannot look up what is being looked at. */ faded?: boolean;
+};
 type Group = { key: string; title?: string; items: Item[] };
 
-function Groups({ groups, className }: { groups: Group[]; className?: string }) {
+function GroupLinks({ group, close }: { group: Group; close?: () => void }) {
   return (
-    <div className={className}>
-      {groups.map((group) => (
-        <div key={group.key} className="mb-2 break-inside-avoid">
-          {group.title && <p className="px-3 pt-1 pb-0.5 text-[13px] text-muted-foreground">{group.title}</p>}
-          <ul>
-            {group.items.map(({ icon: Icon, ...item }) => (
-              <li key={item.key}>
-                <Link
-                  href={item.href}
-                  aria-current={item.current ? 'page' : undefined}
-                  className={cn(
-                    'flex h-10 items-center gap-2.5 rounded-md px-3 text-sm hover:no-underline lg:h-[34px]',
-                    item.current ? 'bg-secondary font-semibold text-secondary-foreground' : ['hover:bg-accent', item.faded ? 'text-muted-foreground' : 'text-foreground'],
-                  )}
-                >
-                  <Icon aria-hidden className="size-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+    <ul className={close && !group.title ? 'grid grid-cols-2 gap-1 sm:grid-cols-3' : ''}>
+      {group.items.map(({ icon: Icon, ...item }) => (
+        <li key={item.key} className="min-w-0">
+          <Link
+            href={item.href}
+            onClick={(event) => {
+              if (item.current && close) event.preventDefault();
+              close?.();
+            }}
+            aria-current={item.current ? 'page' : undefined}
+            className={cn(
+              'flex items-center rounded-2xl text-sm leading-snug hover:no-underline focus-visible:-outline-offset-2',
+              close ? 'min-h-11 gap-2 px-2 py-2' : 'min-h-9 gap-2.5 px-3 py-1.5',
+              item.current
+                ? 'bg-secondary font-semibold text-secondary-foreground'
+                : ['hover:bg-accent', item.faded ? 'text-muted-foreground' : 'text-foreground'],
+            )}
+          >
+            <Icon aria-hidden className="size-4 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+          </Link>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
-function Frame({ title, lead, answering = false, menu, groups, children }: { title: string; lead: string; /** An answer is on screen: phones leave the description out. */ answering?: boolean; menu: string; groups: Group[]; children: ReactNode }) {
+function Sidebar({ groups, menu }: { groups: Group[]; menu: string }) {
+  const nav = useRef<HTMLElement>(null);
+  const [collapsed, setCollapsed] = useKept<string[]>('nav:collapsed', []);
+  const selected = groups.flatMap((g) => g.items).find((item) => item.current)?.key;
+  useEffect(() => {
+    const node = nav.current;
+    if (!node) return;
+    const reveal = () => {
+      const current = node.querySelector('[aria-current="page"]');
+      if (!current || !node.clientHeight) return;
+      const box = node.getBoundingClientRect(),
+        active = current.getBoundingClientRect();
+      if (active.bottom > box.bottom || active.top < box.top) node.scrollTop += active.top - box.top - node.clientHeight / 2;
+    };
+    reveal();
+    window.addEventListener('resize', reveal);
+    return () => window.removeEventListener('resize', reveal);
+  }, [selected, collapsed]);
+  return (
+    <nav
+      ref={nav}
+      aria-label={menu}
+      className="sticky top-20 -ml-3 -mt-2 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto overscroll-contain py-1 pr-1 [scrollbar-width:thin] max-lg:hidden"
+    >
+      {groups.map((group) => {
+        const current = group.items.some((i) => i.current);
+        const expanded = current || !collapsed.includes(group.key);
+        return (
+          <div key={group.key} className="mb-2">
+            {group.title && (
+              <button
+                type="button"
+                className="flex min-h-8 w-full items-center justify-between rounded-xl px-3 text-[13px] font-medium text-muted-foreground enabled:hover:bg-accent disabled:cursor-default"
+                disabled={current}
+                aria-expanded={expanded}
+                onClick={() => setCollapsed((prev) => (expanded ? [...prev, group.key] : prev.filter((key) => key !== group.key)))}
+              >
+                {group.title}
+                {!current && <ChevronDown aria-hidden className={cn('size-4', !expanded && '-rotate-90')} />}
+              </button>
+            )}
+            {expanded && <GroupLinks group={group} />}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Sheet({
+  title,
+  trigger,
+  children,
+  mobile = false,
+}: {
+  title: string;
+  trigger: ReactNode;
+  children: (close: () => void) => ReactNode;
+  mobile?: boolean;
+}) {
+  const ja = useLocale() === 'ja';
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!mobile || !open) return;
+    const resize = () => {
+      if (window.matchMedia('(min-width: 64rem)').matches) setOpen(false);
+    };
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, [mobile, open]);
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger
+        aria-label={title}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full text-sm hover:bg-accent',
+          mobile ? 'h-10 bg-card px-3 font-medium text-primary lg:hidden' : 'size-9 text-muted-foreground',
+        )}
+      >
+        {trigger}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[88dvh] max-w-xl flex-col rounded-t-3xl bg-card text-foreground shadow-xl sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
+        >
+          <div className="flex items-center justify-between px-5 pt-4 pb-2">
+            <Dialog.Title className="text-lg font-semibold">{title}</Dialog.Title>
+            <Dialog.Close
+              className="flex size-10 items-center justify-center rounded-full bg-background hover:bg-accent"
+              aria-label={ja ? '閉じる' : 'Close'}
+            >
+              <X aria-hidden className="size-5" />
+            </Dialog.Close>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            {children(() => setOpen(false))}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function Frame({
+  title,
+  lead,
+  answering = false,
+  menu,
+  groups,
+  children,
+}: {
+  title: string;
+  lead: string;
+  answering?: boolean;
+  menu: string;
+  groups: Group[];
+  children: ReactNode;
+}) {
+  const ja = useLocale() === 'ja';
+  const active = groups.flatMap((g) => g.items).find((item) => item.current);
+  const tips = active ? readingTips[active.key] : undefined;
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
-      <nav aria-label={menu} className="max-lg:hidden">
-        <Groups groups={groups} className="sticky top-[76px] -ml-3 -mt-4 max-h-[calc(100dvh-76px)] overflow-y-auto pt-4 pb-4 [scrollbar-width:thin]" />
-      </nav>
+      <Sidebar groups={groups} menu={menu} />
       <div className="min-w-0">
         <div className="mb-3">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 text-balance text-xl sm:text-2xl font-semibold tracking-tight">{title}</h1>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-secondary lg:hidden">
-              {menu}
-              <ChevronDown aria-hidden className={cn('size-4 text-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
-            </button>
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="min-w-0 text-balance text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+              {tips && (
+                <Sheet title={ja ? '結果の見方' : 'Reading the results'} trigger={<CircleHelp aria-hidden className="size-[18px]" />}>
+                  {() => (
+                    <div className="px-2">
+                      <p className="mb-4 text-sm text-muted-foreground">
+                        {title} · {lead}
+                      </p>
+                      <dl className="space-y-4">
+                        {tips.map(([term, jp, en]) => (
+                          <div key={term}>
+                            <dt className="font-semibold">{term}</dt>
+                            <dd className="mt-1 text-[15px]">{ja ? jp : en}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  )}
+                </Sheet>
+              )}
+            </div>
+            <Sheet
+              mobile
+              title={menu}
+              trigger={
+                <>
+                  <LayoutGrid aria-hidden className="size-4" />
+                  <span className="max-[359px]:sr-only">{menu}</span>
+                </>
+              }
+            >
+              {(close) => (
+                <nav aria-label={menu} className={groups.length > 1 ? 'columns-2 gap-2' : undefined}>
+                  {groups.map((group) => (
+                    <div key={group.key} className="mb-2 break-inside-avoid">
+                      {group.title && <h3 className="mb-1 px-2 text-[13px] font-semibold text-muted-foreground">{group.title}</h3>}
+                      <GroupLinks group={group} close={close} />
+                    </div>
+                  ))}
+                </nav>
+              )}
+            </Sheet>
           </div>
           <p className={cn('mt-1 text-[15px] text-muted-foreground', answering && 'max-lg:hidden')}>{lead}</p>
         </div>
-        {open && (
-          <nav aria-label={menu} className="mb-4 rounded-lg border bg-card p-3 lg:hidden">
-            <Groups groups={groups} className="columns-2 gap-2 sm:columns-3" />
-          </nav>
-        )}
         {children}
       </div>
     </div>
@@ -80,7 +243,25 @@ type AnyTool = keyof typeof TOOL_ICONS;
 export type ToolNames = Record<ExtraTool, string>;
 
 /** A tool's page. The other tools keep the same target where they can look it up; the order never changes. */
-export function ToolFrame({ tool, query = '', title, lead, t, names, locale, children }: { tool: AnyTool; query?: string; title: string; lead: string; t: Dictionary['lookup']; names: ToolNames; locale: Locale; children: ReactNode }) {
+export function ToolFrame({
+  tool,
+  query = '',
+  title,
+  lead,
+  t,
+  names,
+  locale,
+  children,
+}: {
+  tool: AnyTool;
+  query?: string;
+  title: string;
+  lead: string;
+  t: Dictionary['lookup'];
+  names: ToolNames;
+  locale: Locale;
+  children: ReactNode;
+}) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
   const kind = kindOf(query);
   if (kind === 'domain') fitting.push('dnssec');
@@ -105,8 +286,24 @@ export function ToolFrame({ tool, query = '', title, lead, t, names, locale, chi
 }
 
 /** The page of one test of the visitor's own connection. */
-export function TestFrame({ test, t, locale, children }: { test: (typeof ME_TESTS)[number]; t: Dictionary['me']; locale: Locale; children: ReactNode }) {
-  const items = ME_TESTS.map((id) => ({ key: id, label: t[id].name, icon: TEST_ICONS[id], href: `/${locale}/me/${id}`, current: id === test }));
+export function TestFrame({
+  test,
+  t,
+  locale,
+  children,
+}: {
+  test: (typeof ME_TESTS)[number];
+  t: Dictionary['me'];
+  locale: Locale;
+  children: ReactNode;
+}) {
+  const items = ME_TESTS.map((id) => ({
+    key: id,
+    label: t[id].name,
+    icon: TEST_ICONS[id],
+    href: `/${locale}/me/${id}`,
+    current: id === test,
+  }));
   return (
     <Frame title={t[test].name} lead={t[test].description} menu={t.otherTests} groups={[{ key: 'tests', items }]}>
       {children}

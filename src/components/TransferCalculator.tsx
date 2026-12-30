@@ -31,8 +31,8 @@ export default function TransferCalculator() {
   return (
     <>
       <Surface className="mb-3 py-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
             <label className="text-sm" htmlFor="amount">
               {ja ? 'ファイルサイズ' : 'File size'}
             </label>
@@ -47,10 +47,15 @@ export default function TransferCalculator() {
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
-              <Picker label={ja?'容量の単位':'Size unit'} value={unit} items={Object.keys(sizes).map(value=>({value,label:value}))} onChange={v=>setUnit(v as keyof typeof sizes)}/>
+              <Picker
+                label={ja ? '容量の単位' : 'Size unit'}
+                value={unit}
+                items={Object.keys(sizes).map((value) => ({ value, label: value }))}
+                onChange={(v) => setUnit(v as keyof typeof sizes)}
+              />
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <label className="text-sm" htmlFor="rate">
               {ja ? '転送速度' : 'Transfer rate'}
             </label>
@@ -65,7 +70,12 @@ export default function TransferCalculator() {
                 value={rate}
                 onChange={(e) => setRate(e.target.value)}
               />
-              <Picker label={ja?'速度の単位':'Rate unit'} value={speed} items={Object.keys(rates).map(value=>({value,label:value}))} onChange={v=>setSpeed(v as keyof typeof rates)}/>
+              <Picker
+                label={ja ? '速度の単位' : 'Rate unit'}
+                value={speed}
+                items={Object.keys(rates).map((value) => ({ value, label: value }))}
+                onChange={(v) => setSpeed(v as keyof typeof rates)}
+              />
             </div>
           </div>
         </div>

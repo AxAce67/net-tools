@@ -24,3 +24,15 @@ export function deviceOffset(local: { offset: number; delay: number } | null, pe
   if (!local || !peer) return null;
   return { value: -(local.offset + peer.offset) || 0, uncertainty: Math.ceil((local.delay + peer.delay) / 2) + 2 };
 }
+
+// Clock adjustments can put wall timestamps out of order. Keep the graph
+// and its cursor on the same axis, falling back to sample order together.
+export function samplePositions(points: Point[]) {
+  const ordered = points.every((p, i) => !i || p.at > points[i - 1].at);
+  const start = points[0]?.at ?? 0;
+  const duration = (points.at(-1)?.at ?? 0) - start;
+  return points.map(({ at }, i) => (points.length === 1 ? 0.5 : ordered ? (at - start) / duration : i / (points.length - 1)));
+}
+export function closestSample(positions: number[], target: number) {
+  return positions.reduce((best, pos, i) => (Math.abs(pos - target) < Math.abs(positions[best] - target) ? i : best), 0);
+}

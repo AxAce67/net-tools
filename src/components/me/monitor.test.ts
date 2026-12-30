@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize, deviceOffset } from './monitor.ts';
+import { summarize, deviceOffset, closestSample, samplePositions } from './monitor.ts';
 
 test('a missing HTTPS sample breaks the jitter sequence, not a zero RTT', () => {
   const stats = summarize([10, 14, null, 100, 102].map((value, at) => ({ value, at })));
@@ -27,4 +27,13 @@ test('device offset reverses the remote clock sign and accounts for both links',
   assert.equal(deviceOffset({ ...local, offset: -20 }, peer)?.value, 30);
   assert.equal(deviceOffset(local, null), null);
   assert.equal(deviceOffset(null, peer), null);
+});
+
+test('cursor follows real sample spacing, even across gaps or a clock change', () => {
+  const positions = (times: number[]) => samplePositions(times.map((at) => ({ at, value: null })));
+  assert.deepEqual(positions([100]), [0.5]);
+  assert.deepEqual(positions([10, 20, 110]), [0, 0.1, 1]);
+  assert.deepEqual(positions([1, 1, 0]), [0, 0.5, 1]);
+  assert.equal(closestSample([0, 0.1, 1], 0.3), 1);
+  assert.equal(closestSample([0, 0.1, 1], 1.2), 2);
 });

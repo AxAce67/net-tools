@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import { Surface } from '../ui';
-import type { Point } from './monitor';
+import { samplePositions, closestSample, type Point } from './monitor';
 
 export function useMonitor() {
   const active = useRef<AbortController | null>(null);
@@ -87,12 +87,23 @@ export function Trend({ title, points, unit }: { title: string; points: Point[];
     low = Math.min(0, ...values);
   const first = points[0]?.at ?? 0,
     last = points.at(-1)?.at ?? first;
-  const ordered = points.every((p, i) => !i || p.at > points[i - 1].at);
-  const x = (at: number, i: number) =>
-    4 + 492 * (ordered ? (at - first) / Math.max(1, last - first) : i / Math.max(1, points.length - 1));
+  const [selection, setSelection] = useState<number | null>(null);
+  const positions = samplePositions(points);
+  const x = (index: number) => 5 + 490 * positions[index];
+  const selected = points.findIndex((point) => point.at === selection);
+  const index = selected < 0 ? points.length - 1 : selected;
+  const current = points[index];
+  if (!current) return null;
+  const reading =
+    time(current.at) + ' · ' + (current.value === null ? (ja ? '欠測' : 'Missing') : current.value.toFixed(1) + ' ' + unit);
+  function inspect(event: React.PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const position = (((event.clientX - rect.left) * 500) / rect.width - 5) / 490;
+    setSelection(points[closestSample(positions, position)].at);
+  }
   const y = (v: number) => 7 + (76 * (high - v)) / (high - low);
   const path = points
-    .map(({ at, value }, i) => (value === null ? '' : (points[i - 1]?.value == null ? 'M' : 'L') + x(at, i) + ' ' + y(value)))
+    .map(({ value }, i) => (value === null ? '' : (points[i - 1]?.value == null ? 'M' : 'L') + x(i) + ' ' + y(value)))
     .join(' ');
   return (
     <Surface className="my-3 py-4">
@@ -102,17 +113,69 @@ export function Trend({ title, points, unit }: { title: string; points: Point[];
           {values.length ? Math.min(...values).toFixed(1) + ' – ' + Math.max(...values).toFixed(1) + ' ' + unit : '—'}
         </span>
       </div>
-      <svg className="my-2 h-24 w-full text-primary" viewBox="0 0 500 94" preserveAspectRatio="none" aria-hidden>
-        <path d={'M0 7H500 M0 ' + y(0) + 'H500'} stroke="currentColor" opacity=".25" />
-        <path d={path} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none" />
-        {points.map(({ at, value }, i) =>
-          value === null ? (
-            <path key={i} d={'M' + x(at, i) + ' 80v10'} stroke="currentColor" strokeWidth="3" className="text-bad" />
-          ) : (
-            <circle key={i} cx={x(at, i)} cy={y(value)} r={points.length > 80 ? 1.5 : 3} fill="currentColor" />
-          ),
-        )}
-      </svg>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-[13px] tabular-nums">
+        <span className={current.value === null ? 'text-bad' : 'text-primary'}>{reading}</span>
+        <button
+          type="button"
+          className="min-h-8 text-primary disabled:cursor-default disabled:text-muted-foreground"
+          disabled={selected === -1}
+          onClick={() => setSelection(null)}
+        >
+          {selected === -1 ? (ja ? '最新' : 'Latest') : ja ? '最新に戻る' : 'Show latest'}
+        </button>
+      </div>
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label={title}
+        aria-valuemin={1}
+        aria-valuemax={points.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={reading}
+        className="relative my-1 h-28 cursor-crosshair touch-pan-y select-none rounded-lg text-primary"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          inspect(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType === 'mouse' || e.buttons) inspect(e);
+        }}
+        onKeyDown={(e) => {
+          const targets: Record<string, number> = {
+            ArrowLeft: index - 1,
+            ArrowDown: index - 1,
+            ArrowRight: index + 1,
+            ArrowUp: index + 1,
+            Home: 0,
+            End: points.length - 1,
+          };
+          if (e.key === 'Escape') setSelection(null);
+          if (!Object.hasOwn(targets, e.key)) return;
+          e.preventDefault();
+          setSelection(points[Math.max(0, Math.min(points.length - 1, targets[e.key]))].at);
+        }}
+      >
+        <svg className="h-full w-full" viewBox="0 0 500 94" preserveAspectRatio="none" aria-hidden>
+          <path d={'M0 7H500 M0 ' + y(0) + 'H500'} stroke="currentColor" opacity=".25" />
+          <path d={path} stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none" />
+          {points.map(({ value }, i) =>
+            value === null ? (
+              <path key={i} d={'M' + x(i) + ' 80v10'} stroke="currentColor" strokeWidth="3" className="text-bad" />
+            ) : (
+              <circle key={i} cx={x(i)} cy={y(value)} r={points.length > 80 ? 1.5 : 3} fill="currentColor" />
+            ),
+          )}
+          <path d={'M' + x(index) + ' 3V91'} stroke="currentColor" opacity=".55" strokeDasharray="3 3" />
+        </svg>
+        <span
+          aria-hidden
+          className={
+            'pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card ' +
+            (current.value === null ? 'bg-bad' : 'bg-primary')
+          }
+          style={{ left: x(index) / 5 + '%', top: ((current.value === null ? 85 : y(current.value)) / 94) * 100 + '%' }}
+        />
+      </div>
       <div className="flex justify-between text-xs tabular-nums text-muted-foreground">
         <span>{time(first)}</span>
         {values.length < points.length && (

@@ -17,7 +17,7 @@ export function ResultActions({ json, api, command, meta }: { json: () => string
         <CopyButton text={() => location.href} labels={{ copy: ja ? 'リンクをコピー' : 'Copy link', copied }} />
         <CopyButton text={json} labels={{ copy: ja ? '結果をコピー' : 'Copy result', copied }} />
         <a
-          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-background px-3 text-[13px] font-medium hover:bg-accent hover:no-underline"
+          className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full bg-background px-3 text-[13px] font-medium hover:bg-accent hover:no-underline"
           href={api}
         >
           <FileJson aria-hidden className="size-4" />
