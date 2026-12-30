@@ -6,6 +6,7 @@ export const en: Dictionary = {
     description: 'IP address, IPv6 readiness, browser details, subnet calculator and other tools for looking at networks.',
   },
   utilities: {
+    expiry: { name: 'Certificate expiry', description: 'Track TLS certificates by domain, earliest expiration first.' },
     aggregate: { name: 'CIDR aggregation', description: 'Merge adjacent and overlapping networks without adding addresses.' },
     range: { name: 'IP range converter', description: 'Convert between inclusive IP ranges and CIDR blocks.' },
     overlap: { name: 'CIDR comparison', description: 'Check two networks for overlap and containment.' },
@@ -578,7 +579,7 @@ export const en: Dictionary = {
       compression: 'Compression',
       cache: 'Caching',
       cookieNote: 'Cookies set by the final response. Their values are neither shown nor stored.',
-      timing: 'Request timing',
+      timing: 'HTTP waterfall',
       wait: 'Response',
       timingNote: 'Each URL uses a fresh connection. Response time includes sending the request and receiving headers, excluding the body.',
       redirects: 'Redirect chain',
@@ -709,7 +710,7 @@ export const en: Dictionary = {
     again: 'Check again',
     speed: {
       name: 'Speed test',
-      description: 'How fast your line is, and whether it is enough for video and games',
+      description: 'Measure throughput and latency under load (bufferbloat)',
       server: 'Server:',
       you: 'You',
       start: 'Start',
@@ -733,7 +734,7 @@ export const en: Dictionary = {
       note: 'Each direction runs for 8 seconds over 4 parallel connections, so one run moves tens to hundreds of MB. Small requests every 0.2 s during the test show the delay under load. Packet loss: 500 small UDP packets sent through a Cloudflare relay (TURN); the share that never arrives.',
     },
     clock: { name: 'Clock accuracy', description: 'Track your device clock offset against NTP over time' },
-    quality: { name: 'Connection quality', description: 'Monitor latency, jitter and packet loss for up to 15 minutes' },
+    quality: { name: 'Connection quality', description: 'Monitor latency, jitter and packet loss for up to 60 minutes' },
     latency: {
       name: 'Latency comparison',
       description: 'Compare round trips to Osaka, Phoenix and Singapore',
@@ -966,7 +967,7 @@ export const en: Dictionary = {
     title: 'Privacy',
     link: 'Privacy',
     sections: [
-      { h: 'Diagnostic history', p: ['Only when you choose Save, this browser stores the query, options, result and receipt time for up to 20 lookups. History is not synced to a server. Delete individual entries or clear all from Diagnostic history. Opening a saved lookup may query the server again.'] },
+      { h: 'Diagnostic history', p: ['Certificate tracking stores domains, issuers, expiration, check times and validation status in this browser. Adding or rechecking a domain sends it to our server.','Only when you choose Save, this browser stores the query, options, result and receipt time for up to 20 lookups. History is not synced to a server. Delete individual entries or clear all from Diagnostic history. Opening a saved lookup may query the server again.'] },
       { h: 'What is not recorded', p: ['No access logs are kept. No cookies are used. If you switch between light and dark, that choice is stored in your browser only.', 'Your IP address is used on the spot to show it to you and is not stored.'] },
       { h: 'Page counts and errors', p: ['Page views are counted with Umami, running on our own server. It records the page (without anything after “?” in the URL), the referrer, the browser and OS type, and the country. It uses no cookies and does not store IP addresses.', 'Errors in the site or the server are sent to GlitchTip, also running on our own server. Only the error and where it happened are sent — not IP addresses, the domains you entered, or anything after “?” in the URL.'] },
       { h: 'What is kept briefly', p: ['For the rate limit, your IP address and the time of each lookup are kept in memory for one minute (ten minutes for measuring from around the world).', 'For the speed test, your IP address and the amount transferred are kept in memory for ten minutes to prevent abuse. Uploaded data is discarded.', 'For the DNS leak test, the addresses of the DNS servers that asked are kept in memory for ten minutes.', 'Lookup results are cached in memory for a few minutes to an hour so the same question is not sent out repeatedly. Everything is gone when the server restarts.'] },

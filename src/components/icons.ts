@@ -33,6 +33,7 @@ export const TOOL_ICONS: Record<Tool | ExtraTool, LucideIcon> = {
   subnet: Calculator,
   transfer: Timer,
   certificate: IdCard,
+  expiry: Clock,
   dnssec: ShieldCheck,
   rpki: Waypoints,
 };

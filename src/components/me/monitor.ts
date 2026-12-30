@@ -36,3 +36,47 @@ export function samplePositions(points: Point[]) {
 export function closestSample(positions: number[], target: number) {
   return positions.reduce((best, pos, i) => (Math.abs(pos - target) < Math.abs(positions[best] - target) ? i : best), 0);
 }
+
+// A failed HTTPS request is not proof that the entire device went offline.
+export function interruptions(points: Point[]) {
+  const events: { start: number; failures: number; recovered: number | null }[] = [];
+  for (const p of points) {
+    const last = events.at(-1);
+    if (p.value === null) {
+      if (last?.recovered === null) last.failures++;
+      else events.push({ start: p.at, failures: 1, recovered: null });
+    } else if (last?.recovered === null) last.recovered = p.at;
+  }
+  return events;
+}
+
+export function samplesCsv(points: Point[], loss: Point[]) {
+  const rows = [...points.map((p) => ({ ...p, metric: 'https_ms' })), ...loss.map((p) => ({ ...p, metric: 'webrtc_loss_pct' }))];
+  return [
+    'utc,metric,value,status',
+    ...rows
+      .sort((a, b) => a.at - b.at)
+      .map((p) => [new Date(p.at).toISOString(), p.metric, p.value ?? '', p.value === null ? 'missing' : 'ok'].join(',')),
+  ].join('\r\n');
+}
+
+export function loadedLatency(idle: number[], download: number[], upload: number[]) {
+  const summarizePhase = (values: number[]) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const n = sorted.length;
+    return {
+      count: n,
+      median: n ? (sorted[Math.floor((n - 1) / 2)] + sorted[Math.floor(n / 2)]) / 2 : null,
+      p95: percentile(sorted, 0.95),
+    };
+  };
+  const base = summarizePhase(idle);
+  return [base, summarizePhase(download), summarizePhase(upload)].map((phase, i) => {
+    const sufficient = base.count >= 3 && phase.count >= 3 && i > 0;
+    return {
+      ...phase,
+      added: sufficient ? Math.max(0, phase.median! - base.median!) : null,
+      tail: sufficient ? Math.max(0, phase.p95! - base.p95!) : null,
+    };
+  });
+}

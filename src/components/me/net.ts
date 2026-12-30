@@ -4,7 +4,8 @@
 export async function latency(base: string, samples = 5): Promise<number | null> {
   const once = async (timeout = 5_000) => {
     const start = performance.now();
-    await fetch(`${base}/ping?n=${Math.random()}`, { cache: 'no-store', signal: AbortSignal.timeout(timeout) });
+    const response=await fetch(`${base}/ping?n=${Math.random()}`, { cache: 'no-store', signal: AbortSignal.timeout(timeout) });
+    if(response.status!==204)throw Error('invalid ping');
     return performance.now() - start;
   };
   try {
@@ -48,8 +49,8 @@ export function sampleLatency(url: string) {
     while (running) {
       const start = performance.now();
       try {
-        await fetch(`${url}${url.includes('?') ? '&' : '?'}n=${Math.random()}`, { cache: 'no-store', signal: AbortSignal.timeout(3_000) });
-        samples.push(performance.now() - start);
+        const response=await fetch(`${url}${url.includes('?') ? '&' : '?'}n=${Math.random()}`, { cache: 'no-store', signal: AbortSignal.timeout(3_000) });
+        if(response.ok && running)samples.push(performance.now() - start);
       } catch {
         // lost or too slow: counts as nothing
       }
@@ -90,6 +91,7 @@ export async function download(base: string, report: (mbps: number) => void): Pr
   const start = performance.now();
   const deadline = start + DURATION_MS;
   const controller = new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),DURATION_MS);
   const stream = async () => {
     while (performance.now() < deadline) {
       const response = await fetch(`${base}/down?bytes=25000000&n=${Math.random()}`, { cache: 'no-store', signal: controller.signal });
@@ -108,6 +110,7 @@ export async function download(base: string, report: (mbps: number) => void): Pr
     }
   };
   await Promise.all(Array.from({ length: STREAMS }, () => stream().catch(() => {})));
+  clearTimeout(timeout);
   controller.abort();
   return bytes ? mbps(bytes, start) : null;
 }
@@ -122,7 +125,7 @@ export async function upload(base: string, report: (mbps: number) => void): Prom
   const deadline = start + DURATION_MS;
   const stream = async () => {
     while (performance.now() < deadline) {
-      const response = await fetch(`${base}/up?n=${Math.random()}`, { method: 'POST', body: block, headers: { 'Content-Type': 'application/octet-stream' }, cache: 'no-store' });
+      const response = await fetch(`${base}/up?n=${Math.random()}`, { method: 'POST', signal:AbortSignal.timeout(Math.max(1,Math.ceil(deadline-performance.now()))), body: block, headers: { 'Content-Type': 'application/octet-stream' }, cache: 'no-store' });
       if (!response.ok) return; // refused blocks do not count
       bytes += block.length;
       onProgress(mbps(bytes, start));

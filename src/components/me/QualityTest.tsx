@@ -6,7 +6,7 @@ import { useLocale } from '@/i18n/useLocale';
 import { AGENTS, agentOf, type Region } from '@/lib/agents';
 import { Footnote, More, pill, RunButton, Surface, Table } from '../ui';
 import { packetLoss } from './net';
-import { summarize, type Point } from './monitor';
+import { interruptions, samplesCsv, summarize, type Point } from './monitor';
 import { MonitorState, pause, time, Trend, useMonitor } from './MonitorView';
 
 async function roundTrip(base: string, signal: AbortSignal) {
@@ -35,12 +35,18 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
   const [loss, setLoss] = useState<Point[]>([]);
   const [elapsed, setElapsed] = useState(0);
   const stats = summarize(points);
+  const events = interruptions(points);
+  const [recent, zoom] = useState(false);
+  const startIndex = recent ? Math.max(0, points.length - 60) : 0;
+  const [limit, setLimit] = useState(60);
   const valid = loss.flatMap((p) => (p.value === null ? [] : [p.value]));
   const average = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
   function reset() {
     setPoints([]);
     setLoss([]);
     setElapsed(0);
+    zoom(false);
+    setLimit(60);
   }
   const go = () =>
     monitor.run(async (signal) => {
@@ -56,6 +62,7 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
             at = Date.now();
           const value = await probe();
           if (signal.aborted) return;
+          if (remaining() <= 0 && value === null) return;
           save({ at, value });
           await pause(Math.min(remaining(), interval - (performance.now() - tick)), signal);
         }
@@ -63,12 +70,17 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
       await Promise.all([
         collect(
           2000,
-          () => roundTrip(base, signal),
+          () => roundTrip(base, AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.ceil(remaining())))])),
           (p) => setPoints((old) => [...old, p]),
         ),
         collect(
           30000,
-          () => packetLoss(100, 10, AbortSignal.any([signal, AbortSignal.timeout(20000)])).catch(() => null),
+          () =>
+            packetLoss(
+              100,
+              10,
+              AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(20000, Math.ceil(remaining()))))]),
+            ).catch(() => null),
           (p) => setLoss((old) => [...old, p]),
         ),
         (async () => {
@@ -106,7 +118,7 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
       </fieldset>
       <fieldset disabled={monitor.running} className="flex flex-wrap gap-2">
         <legend className="mb-1 text-sm text-muted-foreground">{ja ? '測定時間' : 'Duration'}</legend>
-        {[1, 5, 15].map((n) => (
+        {[1, 5, 15, 30, 60].map((n) => (
           <button
             key={n}
             className={pill(minutes === n)}
@@ -138,6 +150,14 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
           </>
         )}
       </div>
+      {monitor.running && (
+        <progress
+          aria-label={ja ? '測定時間' : 'Elapsed time'}
+          className="mb-3 h-2 w-full accent-primary"
+          max={minutes * 60}
+          value={elapsed}
+        />
+      )}
       {(points.length > 0 || loss.length > 0) && (
         <>
           <Surface className="py-5">
@@ -160,14 +180,80 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
               )}
             </div>
           </Surface>
-          {!monitor.running && <SaveResult tool="quality" query={region} data={{median:stats.median,jitter:stats.jitter,p95:stats.p95,loss:average,samples:points.length,failed:stats.failed}}/>}
-          {!!points.length && <Trend title={ja ? '往復時間' : 'Round trip'} points={points} unit="ms" />}
+          {!monitor.running && (
+            <SaveResult
+              tool="quality"
+              query={region}
+              data={{
+                median: stats.median,
+                jitter: stats.jitter,
+                p95: stats.p95,
+                loss: average,
+                samples: points.length,
+                failed: stats.failed,
+                interruptions: events.length,
+                elapsedSeconds: elapsed,
+              }}
+            />
+          )}
+          {!!points.length && (
+            <div className="my-3 flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
+              <span>
+                {ja ? 'HTTPS 応答成功率 ' : 'HTTPS success '}
+                {((100 * (points.length - stats.failed)) / points.length).toFixed(2)}% · {ja ? '応答途絶 ' : 'Gaps '}
+                {events.length}
+              </span>
+              {!monitor.running && (
+                <a
+                  className={pill(false)}
+                  download={'quality-' + region + '.csv'}
+                  href={'data:text/csv;charset=utf-8,' + encodeURIComponent(samplesCsv(points, loss))}
+                >
+                  {ja ? 'CSV を保存' : 'Download CSV'}
+                </a>
+              )}
+            </div>
+          )}
+          {!!events.length && (
+            <More label={ja ? '応答が途切れた区間' : 'HTTPS interruptions'} aside={events.length}>
+              <Table
+                columns={ja ? ['最初の失敗', '次の成功', '連続失敗'] : ['First failure', 'Next success', 'Failures']}
+                rows={events
+                  .slice(-60)
+                  .reverse()
+                  .map((e) => [time(e.start), e.recovered === null ? '—' : time(e.recovered), e.failures])}
+              />
+              <Footnote>
+                {ja
+                  ? '直近 60 件まで表示。測定先が応答しない場合も含み、端末の切断を断定するものではありません。'
+                  : 'Last 60 gaps. A missed HTTPS response may also reflect a server issue.'}
+              </Footnote>
+            </More>
+          )}
+          {points.length > 60 && (
+            <div className="mt-3 flex gap-2">
+              {[false, true].map((v) => (
+                <button key={String(v)} className={pill(v === recent)} aria-pressed={v === recent} onClick={() => zoom(v)}>
+                  {v ? (ja ? '直近 60 回' : 'Last 60 samples') : ja ? '全期間' : 'All samples'}
+                </button>
+              ))}
+            </div>
+          )}
+          {!!points.length && <Trend title={ja ? '往復時間' : 'Round trip'} points={points.slice(startIndex)} unit="ms" />}
           {points.length > 1 && (
-            <Trend title={ja ? '前回との遅延差（絶対値）' : 'Absolute delay change'} points={stats.changes.slice(1)} unit="ms" />
+            <Trend
+              title={ja ? '前回との遅延差（絶対値）' : 'Absolute delay change'}
+              points={stats.changes.slice(startIndex + 1)}
+              unit="ms"
+            />
           )}
           {!!loss.length &&
             (valid.length ? (
-              <Trend title={labels[3] + ' · WebRTC'} points={loss} unit="%" />
+              <Trend
+                title={labels[3] + ' · WebRTC'}
+                points={recent ? loss.filter((p) => p.at >= (points[startIndex]?.at ?? 0)) : loss}
+                unit="%"
+              />
             ) : (
               <Footnote>
                 {ja
@@ -178,8 +264,16 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
           <More label={ja ? '測定履歴' : 'Samples'}>
             <Table
               columns={[ja ? '時刻' : 'Time', 'HTTPS', ja ? '遅延差' : 'Change']}
-              rows={points.map((p, i) => [time(p.at), format(p.value), format(stats.changes[i].value)]).reverse()}
+              rows={points
+                .slice(-limit)
+                .map((p, i) => [time(p.at), format(p.value), format(stats.changes[Math.max(0, points.length - limit) + i].value)])
+                .reverse()}
             />
+            {points.length > limit && (
+              <button className={pill(false, true)} onClick={() => setLimit(limit + 60)}>
+                {ja ? 'さらに表示' : 'Show more'}
+              </button>
+            )}
             <Table columns={[ja ? '時刻' : 'Time', 'WebRTC']} rows={loss.map((p) => [time(p.at), format(p.value, '%')]).reverse()} />
           </More>
         </>

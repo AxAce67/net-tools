@@ -162,7 +162,7 @@ export function Trend({ title, points, unit }: { title: string; points: Point[];
             value === null ? (
               <path key={i} d={'M' + x(i) + ' 80v10'} stroke="currentColor" strokeWidth="3" className="text-bad" />
             ) : (
-              <circle key={i} cx={x(i)} cy={y(value)} r={points.length > 80 ? 1.5 : 3} fill="currentColor" />
+              points.length<=240 && <circle key={i} cx={x(i)} cy={y(value)} r={points.length > 80 ? 1.5 : 3} fill="currentColor" />
             ),
           )}
           <path d={'M' + x(index) + ' 3V91'} stroke="currentColor" opacity=".55" strokeDasharray="3 3" />

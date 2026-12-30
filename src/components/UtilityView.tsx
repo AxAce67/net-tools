@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import CertificateDates from './CertificateDates';
 import Link from 'next/link';
 import { useLocale } from '@/i18n/useLocale';
 import { aggregate, range, overlap, ipv6Forms, international, macPrefix, inspectUrl, harRows } from '@/lib/utilities';
@@ -424,6 +425,7 @@ function ResolverView({ rows }: { rows: Insights['dns'] }) {
 }
 export default function UtilityView({ tool }: { tool: Utility }) {
   const q = useSearchParams().get('q') ?? '';
+  if(tool==='expiry')return <CertificateDates key={q} initial={q}/>;
   if (tool === 'har') return <Har />;
   if (tool === 'resolvers' || tool === 'delegation') return <DnsUtility key={q} tool={tool} q={q} />;
   return <Calculator key={q} tool={tool} initial={q} />;

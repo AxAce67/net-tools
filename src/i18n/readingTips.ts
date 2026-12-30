@@ -56,6 +56,7 @@ const webrtc: Tip = [
   'Checks addresses available to the browser. Privacy controls can leave too little information to compare.',
 ];
 export const readingTips: Record<string, Tip[]> = {
+  expiry: [['HTTPS','接続先が提示したサーバー証明書の有効期限です。ドメイン登録の更新日とは別です。','Expiration of the server certificate presented over HTTPS. Domain registration has a separate renewal date.']],
   aggregate: [['CIDR', '入力した範囲に含まれないアドレスは追加しません。', 'Only the addresses covered by the inputs are included.']],
   range: [['IP', '開始と終了の両方を含みます。', 'Both endpoints are included.']],
   overlap: [['CIDR', 'ホスト部分を除いたネットワーク同士を比較します。', 'Host bits are cleared before comparing the networks.']],

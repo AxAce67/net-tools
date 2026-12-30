@@ -4,6 +4,7 @@ import type { ToolNames } from '@/components/Frame';
 export function toolNames({ nav, mailheader, utilities }: Dictionary): ToolNames {
   const { subnet, transfer, certificate, dnssec, rpki } = nav;
   return {
+    expiry: utilities.expiry.name,
     aggregate: utilities.aggregate.name,
     range: utilities.range.name,
     overlap: utilities.overlap.name,

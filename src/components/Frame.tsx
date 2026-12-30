@@ -338,7 +338,7 @@ export function ToolFrame({
 }) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
   const kind = kindOf(query);
-  if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn');
+  if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn','expiry');
   if (kind === 'ip' || kind === 'cidr') fitting.push('rpki');
   const groups = TOOL_GROUPS.map((group) => ({
     key: group.id,

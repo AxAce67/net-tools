@@ -37,3 +37,22 @@ test('cursor follows real sample spacing, even across gaps or a clock change', (
   assert.equal(closestSample([0, 0.1, 1], 0.3), 1);
   assert.equal(closestSample([0, 0.1, 1], 1.2), 2);
 });
+
+import { loadedLatency, interruptions, samplesCsv } from './monitor.ts';
+test('monitor groups consecutive failures and keeps an unresolved gap open', () => {
+  const points = [1, null, null, 0, null].map((value, at) => ({ value, at }));
+  assert.deepEqual(interruptions(points), [
+    { start: 1, recovered: 3, failures: 2 },
+    { start: 4, recovered: null, failures: 1 },
+  ]);
+  assert.match(samplesCsv(points, [{ at: 4, value: 0 }]), /https_ms,,missing/);
+  assert.match(samplesCsv(points, [{ at: 4, value: 0 }]), /webrtc_loss_pct,0,ok/);
+});
+test('loaded latency distinguishes tails, insufficient responses and improvements', () => {
+  const [base, down, up] = loadedLatency([9, 10, 12, 13], [55, 10, 12, 36], [2, 3, 4]);
+  assert.equal(base.median, 11);
+  assert.equal(down.added, 13);
+  assert.equal(down.tail, 42);
+  assert.equal(up.added, 0);
+  assert.equal(loadedLatency([1, 2], [], [20, 21, 22])[2].added, null);
+});

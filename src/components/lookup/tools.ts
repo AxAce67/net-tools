@@ -46,6 +46,7 @@ export function toolsFor(query: string): Tool[] {
 
 /** How the list of tools is divided. The local tools have pages of their own. */
 export const UTILITIES = [
+  'expiry',
   'aggregate',
   'range',
   'overlap',
@@ -68,7 +69,7 @@ export function isExtraTool(id: Tool | ExtraTool): id is ExtraTool {
 }
 export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | ExtraTool)[] }[] = [
   { id: 'overview', tools: ['check', 'stack'] },
-  { id: 'server', tools: ['ssl', 'http', 'certificate', 'url', 'har'] },
+  { id: 'server', tools: ['ssl', 'http', 'certificate', 'expiry', 'url', 'har'] },
   { id: 'name', tools: ['dns', 'dnssec', 'propagation', 'resolvers', 'delegation', 'idn', 'whois', 'subdomains'] },
   { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'rpki', 'ipv6', 'ipv6format', 'mac'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },

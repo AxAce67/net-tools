@@ -59,6 +59,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
         ]}
       />
       <Link className="my-2 inline-block text-sm" href={`/${locale}/certificate`}>{locale==='ja'?'手元の証明書を開く':'Open a local certificate'} →</Link>
+      {kindOf(data.host)==='domain'&&<Link className="my-2 ml-4 inline-block text-sm" href={`/${locale}/tools/expiry?q=${encodeURIComponent(data.host)}`}>{locale==='ja'?'証明書の期限を管理':'Track expiration'} →</Link>}
       <More label={s.chain} aside={data.chain.length} open={tone !== 'good' || data.chain.some((cert) => cert.link === 'mismatch' || cert.validity !== 'current')}>
         <ol className="ml-3">
           {data.chain.map((cert, i) => (

@@ -50,6 +50,8 @@ export function highlights(item: Entry, ja: boolean, regions?:Record<string,stri
       add('down', '↓ ', ' Mbps');
       add('up', '↑ ', ' Mbps');
       add('ping', '', ' ms');
+      add('addedDown','↓ +',' ms');
+      add('addedUp','↑ +',' ms');
       break;
     case 'clock':
       add('offsetMs', '', ' ms');
@@ -62,6 +64,7 @@ export function highlights(item: Entry, ja: boolean, regions?:Record<string,stri
       add('median', '', ' ms');
       add('jitter', 'Jitter ', ' ms');
       add('loss', '', '%');
+      add('interruptions',ja?'応答途絶 ':'Gaps ');
       break;
     case 'conn':
       add('http');

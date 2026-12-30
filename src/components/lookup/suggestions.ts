@@ -15,7 +15,7 @@ export function suggestions(entries: Record<string, Entry>, text: string, locale
     kind === 'cidr'
       ? ['range', 'aggregate', 'overlap']
       : kind === 'domain'
-        ? ['resolvers', 'delegation', 'idn']
+        ? ['resolvers', 'delegation', 'idn','expiry']
         : kind === 'ip' && text.includes(':')
           ? ['ipv6format']
           : [];
