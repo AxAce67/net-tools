@@ -48,7 +48,7 @@ export async function benchmark(name: string) {
   return Promise.all(
     Object.entries({
       ...resolvers,
-      'Cloudflare · DoT': 'cloudflare-dns.com',
+      'Cloudflare · DoT': 'one.one.one.one',
       'Google · DoT': 'dns.google',
       'Quad9 · DoT': 'dns.quad9.net',
     }).map(async ([resolver, url]) => {

@@ -63,8 +63,8 @@ export function ResolverPanel({ host }: { host: string }) {
       title={ja ? 'DNS 応答速度を比較' : 'Compare DNS response times'}
       note={
         ja
-          ? 'サーバーから各 DoH に A を3回照会します。通信時間を含む中央値と最後の回答を表示します。AD はリゾルバーの検証済みフラグです。'
-          : 'Three A queries per DoH provider from our server. Median includes transport. Last answer and resolver AD flag shown.'
+          ? 'A レコードを最大 3 回照会し、中央値と最後の回答を表示します。DoT は毎回 TLS 接続を含み、DoH は接続を再利用します。AD はリゾルバーの検証済みフラグです。'
+          : 'Up to three A queries. DoT includes each TLS handshake, DoH can reuse connections. Last answer and resolver AD flag shown.'
       }
     >
       {(rows) =>
