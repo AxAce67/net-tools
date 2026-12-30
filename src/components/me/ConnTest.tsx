@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import { useEffect } from 'react';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
@@ -42,6 +43,7 @@ export default function ConnTest({ t, locale }: { t: Dictionary['me']['conn']; l
           ...(trace.gateway === 'on' ? [{ label: t.gateway, value: t.gatewayOn }] : []),
         ]}
       />
+      <SaveResult tool="conn" data={{tls,http,kex,sni:trace.sni,colo:trace.colo,warp:usesWarp(trace)}}/>
       <Footnote>{t.note}</Footnote>
     </>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from './lookup/SavedResults';
 import { Suspense, useState, useEffect } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -117,6 +118,7 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
         ) : (
           <>
             {result.kind === 'dnssec' ? <Dns data={result} /> : <Rpki data={result} />}
+            <SaveResult tool={kind} query={q} parameters={asn?{asn}:{}} data={result}/>
             <ResultActions command={`curl 'https://net.aki.sh${api}'`} api={api} json={() => JSON.stringify(result, null, 2)} />
           </>
         ))}

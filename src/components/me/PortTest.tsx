@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import SearchBox from '../SearchBox';
@@ -64,6 +65,7 @@ export default function PortTest({ t, errors }: { t: Dictionary['me']['port']; e
               {fill(t.results[result.result], { port: result.port })}
             </Hero>
           )}
+          {!('error' in result) && <SaveResult tool="port" query={String(result.port)} data={{result:result.result,ms:result.ms}}/>}
           <Footnote>{t.note}</Footnote>
         </div>
       )}

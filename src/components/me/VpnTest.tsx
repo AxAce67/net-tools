@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
@@ -76,6 +77,7 @@ export default function VpnTest({ t, again, locale }: { t: Dictionary['me']['vpn
       <Hero tone={signs ? 'warn' : 'good'}>{signs ? fill(t.likely, { count: signs }) : t.unlikely}</Hero>
       <Checks items={clues} />
       <div className="mt-5"><RunButton onClick={run} running={false} label={again} /></div>
+      <SaveResult tool="vpn" data={{signs,checks:clues.map(c=>c.ok)}}/>
       <Footnote>{t.note} {locale === 'ja' ? '出張中の時差や会社の共用回線でも同様の特徴が出ます。' : 'Travel, corporate gateways and shared networks may give similar signals.'}</Footnote>
     </>
   );

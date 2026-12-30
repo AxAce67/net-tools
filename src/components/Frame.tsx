@@ -1,5 +1,6 @@
 'use client';
 
+import { Favorite } from './lookup/Favorite';
 import Link from 'next/link';
 import { kindOf } from '@/lib/query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -189,6 +190,7 @@ function Frame({
           <div className="flex items-center justify-between gap-1">
             <div className="flex min-w-0 items-center gap-1">
               <h1 className="min-w-0 text-balance text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+              {active && <Favorite id={active.key} name={active.label} />}
               {tips && (
                 <Sheet title={ja ? '結果の見方' : 'Reading the results'} trigger={<CircleHelp aria-hidden className="size-[18px]" />}>
                   {() => (
@@ -215,7 +217,7 @@ function Frame({
               trigger={
                 <>
                   <LayoutGrid aria-hidden className="size-4" />
-                  <span className="max-[359px]:sr-only">{menu}</span>
+                  <span className="max-[479px]:sr-only">{menu}</span>
                 </>
               }
             >

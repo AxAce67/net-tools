@@ -402,15 +402,15 @@ export function RunButton({ onClick, running, label, extra = false }: { onClick:
   );
 }
 
-export type LinkItem = { href: string; name: string; description: string; icon: LucideIcon };
+export type LinkItem = { href: string; name: string; description: string; icon: LucideIcon; action?: ReactNode };
 
 /** Pages to go to, one per line: icon, name, what it answers. */
 export function LinkList({ items, className }: { items: LinkItem[]; className?: string }) {
   return (
     <ul className={className}>
-      {items.map(({ href, name, description, icon: Icon }) => (
-        <li key={href}>
-          <Link href={href} className="flex min-h-14 items-center gap-3 rounded-xl px-2 py-2.5 text-foreground hover:bg-accent hover:no-underline">
+      {items.map(({ href, name, description, icon: Icon, action }) => (
+        <li key={href} className="flex items-center">
+          <Link href={href} className="flex min-w-0 flex-1 min-h-14 items-center gap-3 rounded-xl px-2 py-2.5 text-foreground hover:bg-accent hover:no-underline">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
               <Icon aria-hidden className="size-[18px]" />
             </span>
@@ -419,6 +419,7 @@ export function LinkList({ items, className }: { items: LinkItem[]; className?: 
               <span className="block text-[13px] leading-snug text-muted-foreground">{description}</span>
             </span>
           </Link>
+          {action}
         </li>
       ))}
     </ul>

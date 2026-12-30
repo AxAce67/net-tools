@@ -89,6 +89,7 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
   const router = useRouter();
   const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useKept('quick', '');
+  const [, setView] = useKept('finder:view', 'all');
   const [, setFinder] = useKept('finder', '');
 
   // "/" goes to the box, as on the list of tools.
@@ -114,6 +115,7 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
         setText('');
         if (kindOf(query) === 'cidr') return router.push(`/${locale}/subnet?q=${q}`);
         if (tool) return router.push(`/${locale}/lookup/${tool}?q=${q}`);
+        setView('all');
         setFinder(query);
         router.push(`/${locale}/lookup`);
       }}

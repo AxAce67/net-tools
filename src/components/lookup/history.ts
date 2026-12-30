@@ -1,16 +1,29 @@
 import { DIAGNOSTICS, diagnosticUrl } from '../../lib/diagnostics.ts';
-import { isTool, type Snapshot, type Tool } from './tools.ts';
+import { isTool, type Tool } from './tools.ts';
+
+import { isMeTest, type ME_TESTS } from '../me/tests.ts';
+
+export type AdditionalTest = typeof ME_TESTS[number] | 'dnssec' | 'rpki';
 
 // Stored payloads may be stale or edited. Only show them as text, never
 // pass them back to a typed result renderer.
-export type Entry = Pick<Snapshot<Tool>, 'tool' | 'receivedAt'> & {
+export type Entry = {
+  tool: Tool | AdditionalTest;
+  receivedAt: string;
   query: string;
   parameters: Record<string, string>;
   data: unknown;
 };
 
 export function target(entry: Entry) {
-  return diagnosticUrl(entry.tool, entry.query, entry.parameters);
+  if (isTool(entry.tool)) return diagnosticUrl(entry.tool, entry.query, entry.parameters);
+  return JSON.stringify([entry.tool,entry.query,entry.parameters.asn ?? '']);
+}
+
+export function historyHref(locale: string, entry: Entry) {
+  if (isMeTest(entry.tool)) return '/' + locale + '/me/' + entry.tool;
+  return '/' + locale + (isTool(entry.tool) ? '/lookup/' : '/') + entry.tool + '?' +
+    new URLSearchParams({ ...entry.parameters, q: entry.query });
 }
 
 export function entryId(entry: Entry) {
@@ -25,9 +38,13 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function valid(value: unknown): value is Entry {
-  return record(value) && typeof value.tool === 'string' && isTool(value.tool)
+  if (!record(value) || typeof value.tool !== 'string') return false;
+  const tool = value.tool;
+  const allowed: readonly string[] | null = isTool(tool) ? DIAGNOSTICS[tool].params :
+    tool === 'rpki' ? ['asn'] : tool === 'dnssec' || isMeTest(tool) ? [] : null;
+  return allowed !== null
     && typeof value.query === 'string' && !!value.query && record(value.parameters)
-    && Object.keys(value.parameters).every((key) => (DIAGNOSTICS[value.tool as Tool].params as readonly string[]).includes(key))
+    && Object.keys(value.parameters).every((key) => allowed.includes(key))
     && Object.values(value.parameters).every((p) => typeof p === 'string')
     && typeof value.receivedAt === 'string' && Number.isFinite(Date.parse(value.receivedAt))
     && record(value.data);

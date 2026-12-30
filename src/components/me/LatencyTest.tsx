@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import type { Dictionary } from '@/i18n/dictionaries';
 import { fill } from '@/i18n/text';
 import Link from 'next/link';
@@ -34,6 +35,7 @@ export default function LatencyTest({ t, regions }: { t: Dictionary['me']['laten
               return { label: regions[region], value: results[region] === 'running' ? <Pending className="w-16" /> : ms === null ? t.failed : <span className="font-mono">{Math.round(ms)} ms</span> };
             })}
           />
+          {!running && nearest && <SaveResult tool="latency" data={Object.fromEntries(AGENTS.map(({region})=>[region,msOf(region)]))}/>}
           <Footnote>{t.note}</Footnote>
         </div>
       )}

@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import Link from 'next/link';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
@@ -184,6 +185,7 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
               </Card>
             </div>
           )}
+          {phase==='done' && last && <SaveResult tool="speed" query={last.region} data={{...last,ping,jitter:shake,loss,addedDown,addedUp}}/>}
           <Footnote>{t.note}</Footnote>
         </div>
       )}

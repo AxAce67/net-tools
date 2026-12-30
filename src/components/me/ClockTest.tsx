@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import { useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import { bestClockReading, clockSample } from '@/lib/measurement';
@@ -112,6 +113,7 @@ export default function ClockTest() {
                   ? '約 ' + Math.abs(latest.value) + ' ms ' + (latest.value > 0 ? '進み' : '遅れ')
                   : Math.abs(latest.value) + ' ms ' + (latest.value > 0 ? 'ahead' : 'behind')}
           </Hero>
+          {!monitor.running && latest.value !== null && <SaveResult tool="clock" data={{offsetMs:latest.value,errorMs:latest.error}}/>}
           {history.length > 1 && (
             <Trend title={ja ? '端末のずれ（＋は進み）' : 'Device offset (+ ahead)'} points={history} unit="ms" />
           )}

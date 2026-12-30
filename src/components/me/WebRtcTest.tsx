@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
@@ -103,6 +104,7 @@ export default function WebRtcTest({ t, again, locale }: { t: Dictionary['me']['
               : 'Insufficient evidence to classify the NAT mapping.'}
         </Footnote>
       </More>
+      <SaveResult tool="webrtc" data={{comparable,additionalAddresses:leaked.length,changed:rtc.changed}}/>
       <div className="mt-5">
         <RunButton onClick={run} running={false} label={again} />
       </div>

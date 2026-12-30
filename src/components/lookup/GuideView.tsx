@@ -15,7 +15,7 @@ import { GUIDES, stepHref, type Guide } from './guides';
 /** One problem: what to look at, in which order. Submitting the box opens the first step. */
 export default function GuideView({ guide, t, common, locale, mailheader }: { guide: Guide; t: Dictionary['lookup']; common: Dictionary['common']; locale: Locale; mailheader: string }) {
   const router = useRouter();
-  const [input, setInput] = useKept('finder', '');
+  const [input, setInput] = useKept('guide:input', '');
   const text = input.trim();
   const g = t.guides[guide];
   const [scope, setScope] = useState('all');

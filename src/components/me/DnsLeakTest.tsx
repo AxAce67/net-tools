@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
@@ -55,6 +56,7 @@ export default function DnsLeakTest({ t, again, regions, locale }: { t: Dictiona
           </ul>
       </Surface>
       {retry}
+      <SaveResult tool="dnsleak" data={{comparable,sameAsLine,alsoOwn,asn:state.resolvers.map(r=>r.asn?.number).sort()}}/>
       <Footnote>{t.note}</Footnote>
     </>
   );

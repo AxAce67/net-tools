@@ -4,6 +4,8 @@ import { pageMetadata } from '@/i18n/metadata';
 import { pageLocale } from '@/i18n/pageLocale';
 import ToolFinder, { type Entry } from '@/components/lookup/ToolFinder';
 import { PageHeader } from '@/components/ui';
+import { ME_TESTS } from '@/components/me/tests';
+import { GUIDE_IDS } from '@/components/lookup/guides';
 import { TOOLS } from '@/components/lookup/tools';
 
 type Props = { params: Promise<{ locale: string }> };
@@ -19,6 +21,8 @@ export default async function ToolsPage({ params }: Props) {
   const t = getDictionary(locale);
   const entries = Object.fromEntries(
     ([
+      ...ME_TESTS.map(id => ({id, href: `/${locale}/me/${id}`, name: t.me[id].name, description: t.me[id].description})),
+      ...GUIDE_IDS.map(id => ({id, href: `/${locale}/guide/${id}`, name: t.lookup.guideLabels[id], description: t.lookup.guides[id].short})),
       ...TOOLS.map((tool) => ({ id: tool, href: `/${locale}/lookup/${tool}`, name: t.lookup.tools[tool].name, description: t.lookup.tools[tool].description })),
       { id: 'mailheader', href: `/${locale}/mailheader`, name: t.mailheader.title, description: t.mailheader.description },
       ...(['certificate','dnssec','rpki'] as const).map(id=>({id,href:`/${locale}/${id}`,name:t.nav[id],description:t.nav[`${id}Lead`]})),

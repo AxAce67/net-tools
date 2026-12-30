@@ -1,5 +1,6 @@
 'use client';
 
+import { SaveResult } from '../lookup/SavedResults';
 import { useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import { AGENTS, agentOf, type Region } from '@/lib/agents';
@@ -159,6 +160,7 @@ export default function QualityTest({ regions }: { regions: Record<Region, strin
               )}
             </div>
           </Surface>
+          {!monitor.running && <SaveResult tool="quality" query={region} data={{median:stats.median,jitter:stats.jitter,p95:stats.p95,loss:average,samples:points.length,failed:stats.failed}}/>}
           {!!points.length && <Trend title={ja ? '往復時間' : 'Round trip'} points={points} unit="ms" />}
           {points.length > 1 && (
             <Trend title={ja ? '前回との遅延差（絶対値）' : 'Absolute delay change'} points={stats.changes.slice(1)} unit="ms" />
