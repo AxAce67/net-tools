@@ -33,6 +33,7 @@ export const CASES: Case[] = [
     path: 'dns?q=one.one.one.one',
     check: (d) => expect(d.records.A.some((r: Answer) => r.data === '1.1.1.1') && d.dnssec.validated, 'A record or DNSSEC') ?? expect(d.compare.length >= 3 && d.compare.every((r: Answer) => r.a?.includes('1.1.1.1')), 'a resolver differs or is silent'),
   },
+  { name: 'NTP', path: 'insights?kind=clock', check: (d) => expect(d.server === 'ntp-jp.aki.sh' && Number.isInteger(d.sample?.stratum) && d.sample.stratum >= 1 && d.sample.stratum <= 15 && Number.isFinite(d.sample.delay), 'no valid NTP sample') },
   { name: 'Regional endpoints', path: 'regions', check: (d) => regions(d, (r) => r.publicPing?.ok && r.control?.ok && r.measurement?.ok) },
   { name: 'DNS from the regions', path: 'propagation?q=one.one.one.one&type=A', check: (d) => regions(d, (r) => r.values?.includes('1.1.1.1')) },
   { name: 'Ping from the regions', path: 'measure?kind=ping&q=1.1.1.1', check: (d) => regions(d, (r) => r.received > 0) },

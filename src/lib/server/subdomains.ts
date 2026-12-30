@@ -64,7 +64,10 @@ function search(domain: string): Promise<Found> {
 }
 
 export async function findSubdomains(domain: string) {
-  const { source, names: found, complete } = await search(domain);
+  const { source, names: found, complete } = await search(domain).catch(() => {
+    // A failed provider request says nothing about the domain itself.
+    throw new Error('ct_unavailable');
+  });
   // A certificate can also cover unrelated names (example.com next to
   // notexample.com), so only the domain itself and names under it count.
   const names = [...new Set(found.map((name) => name.trim().toLowerCase()))]

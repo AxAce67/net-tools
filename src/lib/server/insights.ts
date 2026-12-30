@@ -142,7 +142,8 @@ export function ntp() {
       const sample = clockSample(sent, read(32), read(40), end);
       finish(sample ? { ...sample, stratum: data[1] } : undefined);
     });
-    socket.connect(123, 'time.cloudflare.com', () => {
+    // The JP container can reach chrony locally, without NAT on UDP/123.
+    socket.connect(123, process.env.NTP_JP_ADDRESS || 'ntp-jp.aki.sh', () => {
       if (closed) return;
       sent = Date.now();
       packet.writeUInt32BE((Math.floor(sent / 1000) + 2208988800) >>> 0, 40);
@@ -161,7 +162,7 @@ export const insights = {
   clock: async () => {
     const start = Date.now();
     const sample = await cached('clock:ntp', 15000, ntp).catch(() => null);
-    return { start, end: Date.now(), sample };
+    return { start, end: Date.now(), sample, server: 'ntp-jp.aki.sh' };
   },
 };
 export type Insights = { [K in keyof typeof insights]: Awaited<ReturnType<(typeof insights)[K]>> };

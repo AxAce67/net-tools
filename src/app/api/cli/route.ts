@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
     const text = print(page, { colour: !params.has('plain'), title: ['net.aki.sh', name, target].filter(Boolean).join(' › '), link: `https://net.aki.sh/${locale}${path}` });
     return new NextResponse(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
   };
-  const failed = (error: string, status: number) => answer({ tone: error === 'smtp_unavailable' || error === 'world_busy' ? 'neutral' : 'bad', headline: t.lookup.errors[error] ?? t.me.port.errors[error] ?? t.lookup.errors.lookup_failed, blocks: [] }, status);
+  const failed = (error: string, status: number) => answer({ tone: error === 'ct_unavailable' || error === 'smtp_unavailable' || error === 'world_busy' ? 'neutral' : 'bad', headline: t.lookup.errors[error] ?? t.me.port.errors[error] ?? t.lookup.errors.lookup_failed, blocks: [] }, status);
 
   if (command === 'help') return answer(views.help(context, TOOLS));
   if (!target) return answer({ tone: 'warn', headline: t.lookup.cli.missing, note: `curl net.aki.sh/${call.locale ? `${call.locale}/` : ''}${command}/${command === 'port' ? '443' : command === 'subnet' ? '10.0.0.0/22' : 'github.com'}`, blocks: [] }, 400);

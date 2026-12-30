@@ -79,7 +79,8 @@ export function mapStyle(dark: boolean, locale: Locale, tiles: string, features:
     {
       id: 'labels', type: 'symbol', source: 'own', filter: ['all', shape('point'), ['!=', ['get', 'label'], '']] as FilterSpecification,
       layout: {
-        'text-font': FONT, 'text-field': ['get', 'label'], 'text-size': 14, 'text-max-width': 20, 'text-overlap': 'always',
+        'text-font': FONT, 'text-field': ['get', 'label'], 'text-size': 14, 'text-max-width': 20, 'text-padding': 5,
+        'symbol-sort-key': ['match', ['get', 'kind'], 'site', 0, 'main', 1, 2],
         'text-variable-anchor-offset': ['match', ['get', 'side'], 'left', ['literal', [...LEFT, ...RIGHT, ...ABOVE]], ['literal', [...RIGHT, ...LEFT, ...ABOVE]]], 'text-justify': 'auto',
       },
       paint: { 'text-color': dark ? '#ffffff' : '#1b1d22', 'text-halo-color': c.halo, 'text-halo-width': 2 },

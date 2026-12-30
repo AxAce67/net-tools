@@ -200,7 +200,7 @@ and clock (fresh server timestamps and a shared NTP sample for 15 seconds).
 | dns | DNS | Three A queries over DoH to each of Cloudflare, Google, Quad9 and NextDNS. Timing includes network, session setup and resolver caching. AD describes the last reply. |
 | protocols | HTTP | Verified TCP GET and QUIC HEAD to the final host's HTTPS root, pinned to one public IP. Response protocol and TTFB are observed separately. No redirect following. |
 | paths | BGP | Five most frequent AS paths to the current prefix at three hourly snapshots from RIPE RIS. Counts are observations. They do not represent traffic share. |
-| clock | Latency | Browser/server offset estimate plus a fixed time.cloudflare.com NTP query. No target parameter. |
+| clock | Latency | Browser/server offset estimate plus a fixed ntp-jp.aki.sh NTP query. Docker uses NTP_JP_ADDRESS for local chrony on the JP host. Override with ntp-jp.aki.sh outside this deployment. This checks availability, not independent clock accuracy. No target parameter. |
 | regions | HTTP, TLS | Three agents perform a certificate-validated HTTPS HEAD at the domain root. |
 | mtu | Ping | Four fixed ICMP sizes from each agent, optionally with family=4 or 6. Responses give lower bounds only. |
 

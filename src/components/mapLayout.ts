@@ -80,6 +80,9 @@ export function mapGeometry(points: MapPoint[], lines: MapLine[]): { features: F
   const span = Math.max(1, ...labelled.map((p) => Math.abs(near(p.lon) - near(labelled[0].lon))));
   const crowded = (p: MapPoint) => labelled.some((q) => q !== p && near(q.lon) > near(p.lon) && near(q.lon) - near(p.lon) < span / 6);
 
+  // At world scale a long city name can extend past the right edge on phones.
+  const sites = points.filter((p) => p.kind === 'site');
+  const east = sites.length > 1 ? Math.max(...sites.map((p) => near(p.lon))) : null;
   for (const point of points) {
     const { lon, lat, label, kind = 'main', radius } = point;
     const at: [number, number] = [near(lon), lat];
@@ -90,7 +93,7 @@ export function mapGeometry(points: MapPoint[], lines: MapLine[]): { features: F
       if (points.length === 1) inView.push(...area);
       features.push({ type: 'Feature', properties: { shape: 'area' }, geometry: { type: 'Polygon', coordinates: [area] } });
     }
-    features.push({ type: 'Feature', properties: { shape: 'point', kind, label: label ?? '', side: crowded(point) ? 'left' : 'right' }, geometry: { type: 'Point', coordinates: at } });
+    features.push({ type: 'Feature', properties: { shape: 'point', kind, label: label ?? '', side: (kind === 'site' && at[0] === east) || crowded(point) ? 'left' : 'right' }, geometry: { type: 'Point', coordinates: at } });
   }
 
   if (!inView.length) return { features, bounds: null };

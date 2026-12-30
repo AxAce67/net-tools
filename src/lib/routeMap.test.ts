@@ -54,3 +54,17 @@ test('anycast is told from the times alone', () => {
   assert.equal(placeFits(LONDON, ping(LONDON, 9, 120, 70)), false);
   assert.equal(placeFits(TOKYO, ping(TOKYO, 9, 120, 70)), true);
 });
+
+test('a single site keeps cross-site evidence for anycast and labels only its own hops', () => {
+  const replies = ping(TOKYO, 2, 2, 2);
+  const trace: RouteData['results'] = [
+    { region: 'jp', location: TOKYO, hubs: [hub(TOKYO, 8)] },
+    { region: 'us', location: LONDON, hubs: [hub(LONDON, 180)] },
+  ];
+  const focus = routeMap(replies, trace, 'jp');
+  assert.equal(focus.targets.length, 0);
+  assert.equal(focus.lines.length, 1);
+  assert.deepEqual(focus.hops.map((h) => h.label), ['#1']);
+  assert.ok(routeMap(replies, trace).hops.every((h) => !h.label));
+  assert.equal(routeMap(ping(TOKYO, 9, 120, 70), null, 'us').lines.length, 1);
+});

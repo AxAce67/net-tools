@@ -35,3 +35,13 @@ test('a lone point shows its surroundings, and its circle of doubt only when tha
   assert.ok(country.bounds![1][1] - country.bounds![0][1] > 15);
   assert.equal(mapGeometry([], []).bounds, null);
 });
+
+test('the eastern site label faces inward on a Pacific-centred map', () => {
+  const { features } = mapGeometry([
+    { lon: 135.5, lat: 34.7, kind: 'site', label: '大阪' },
+    { lon: -112.1, lat: 33.4, kind: 'site', label: 'フェニックス' },
+    { lon: 103.85, lat: 1.29, kind: 'site', label: 'シンガポール' },
+  ], []);
+  assert.equal(features[1].properties?.side, 'left');
+  assert.equal(features[2].properties?.side, 'right');
+});

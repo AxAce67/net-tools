@@ -22,7 +22,8 @@ WORKDIR /app
 # DNSBL_RESOLVER: the private unbound on us-server (Tailscale), see dnsbl.ts.
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 \
     NODE_OPTIONS=--network-family-autoselection-attempt-timeout=2000 \
-    DNSBL_RESOLVER=100.94.118.109
+    DNSBL_RESOLVER=100.94.118.109 \
+    NTP_JP_ADDRESS=100.88.66.32
 RUN addgroup -S app && adduser -S -G app app
 # Owned by the app user: Next writes its route cache under .next at run time.
 COPY --from=build --chown=app:app /app/.next/standalone ./

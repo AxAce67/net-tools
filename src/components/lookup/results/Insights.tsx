@@ -246,20 +246,27 @@ export function ClockPanel() {
       title={ja ? '時刻のずれ・NTP' : 'Clock offset and NTP'}
       note={
         ja
-          ? '端末は HTTP(S) の往復から推定。サーバーは time.cloudflare.com に NTP で照会します。正の値は比較先の時計が進んでいます。'
-          : 'Browser estimate via web round trip. Server checks time.cloudflare.com via NTP. Positive means the remote clock is ahead.'
+          ? '端末と大阪のサーバーの時差を推定します。プラスはサーバーの時計が進んでいることを示します。'
+          : 'Estimated difference between your clock and the Osaka server. Positive means the server is ahead.'
       }
     >
       {(r, start, end) => {
         const local = clockSample(start, r.start, r.end, end);
         return (
-          <Table
-            columns={['', ja ? '時差' : 'Offset', 'RTT']}
-            rows={[
-              [ja ? '端末 → サーバー' : 'Browser → server', local ? local.offset + ' ms' : '—', local ? local.delay + ' ms' : '—'],
-              ['Server → NTP', r.sample ? r.sample.offset + ' ms' : '—', r.sample ? r.sample.delay + ' ms' : '—'],
-            ]}
-          />
+          <>
+            <Table
+              columns={[ja ? '比較先' : 'Clocks', ja ? '時差' : 'Offset', 'RTT']}
+              rows={[
+                [ja ? '端末 → サーバー' : 'Browser → server', local ? local.offset + ' ms' : '—', local ? local.delay + ' ms' : '—'],
+              ]}
+            />
+            <Row label={r.server}>
+              {r.sample
+                ? `Stratum ${r.sample.stratum} · RTT ${r.sample.delay} ms`
+                : ja ? 'NTP の応答を確認できませんでした' : 'No valid NTP reply'}
+            </Row>
+            <Footnote>{ja ? '本番環境では NTP が Web と同じホストで稼働しています。応答の確認用で、時計の正確さは検証できません。' : 'In production, NTP runs on the same host. This checks availability, not independent time accuracy.'}</Footnote>
+          </>
         );
       }}
     </Panel>

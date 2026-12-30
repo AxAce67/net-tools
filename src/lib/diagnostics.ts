@@ -72,7 +72,7 @@ export const ERROR_STATUS = {
   invalid: 400, unsupported: 400, blocked_address: 400, not_found: 404, rate_limited: 429,
   registry_none: 422, registry_silent: 422, unknown_name: 422, no_address: 422,
   dnssec_broken: 422, dns_failed: 422, certificate_invalid: 422, connect_failed: 422,
-  world_busy: 422, no_mail: 422, smtp_unavailable: 422, lookup_failed: 422,
+  ct_unavailable: 503, world_busy: 422, no_mail: 422, smtp_unavailable: 422, lookup_failed: 422,
 } as const;
 export type DiagnosticError = keyof typeof ERROR_STATUS;
 export function isDiagnosticError(value: unknown): value is DiagnosticError {
