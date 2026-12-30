@@ -21,6 +21,21 @@ export function clockSample(t1: number, t2: number, t3: number, t4: number) {
   return { offset: Math.round((t2 - t1 + (t3 - t4)) / 2), delay: Math.max(0, Math.round(t4 - t1 - (t3 - t2))) };
 }
 
+// Keep all four timestamps from one exchange. A long initial HTTP connection
+// or a queued response can otherwise dominate the estimated offset.
+export function bestClockReading<T extends { start: number; end: number; data: { start: number; end: number } }>(readings: T[]) {
+  let best: T | undefined;
+  let delay = Infinity;
+  for (const reading of readings) {
+    const sample = clockSample(reading.start, reading.data.start, reading.data.end, reading.end);
+    if (sample && sample.delay < delay) {
+      best = reading;
+      delay = sample.delay;
+    }
+  }
+  return best;
+}
+
 // Infer a change only when ICE exposes the same local UDP socket. Browsers
 // often redact the related address or merge duplicate candidates.
 export function mappingChanged(candidates: string[]) {

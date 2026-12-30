@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Insights } from '@/lib/server/insights';
-import { clockSample } from '@/lib/measurement';
+import { bestClockReading, clockSample } from '@/lib/measurement';
 import { ErrorBox, Footnote, More, Row, RunButton, Table } from '../../ui';
 import { ToolLink } from './shared';
 
@@ -30,14 +30,25 @@ function Panel<K extends Kind>({
   const [state, setState] = useState<{ data: Insights[K]; start: number; end: number } | 'busy' | 'failed' | null>(null);
   async function run() {
     setState('busy');
-    const start = Date.now();
-    try {
-      const res = await fetch('/api/insights?' + new URLSearchParams({ kind, q: host, family }), {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(22000),
-      });
+    const signal = AbortSignal.timeout(22000);
+    async function read() {
+      const start = Date.now();
+      const res = await fetch('/api/insights?' + new URLSearchParams({ kind, q: host, family }), { cache: 'no-store', signal });
       if (!res.ok) throw Error();
-      setState({ data: await res.json(), start, end: Date.now() });
+      return { data: (await res.json()) as Insights[K], start, end: Date.now() };
+    }
+    try {
+      const first = await read();
+      if (kind !== 'clock') return setState(first);
+      // Only this branch has server timestamps. Reuse the cached NTP sample.
+      type ClockReading = typeof first & { data: Insights['clock'] };
+      const readings = [first] as ClockReading[];
+      while (readings.length < 3 && readings[0].data.sample) {
+        const next = await read().catch(() => null);
+        if (!next) break;
+        readings.push(next as ClockReading);
+      }
+      setState(bestClockReading(readings) ?? first);
     } catch {
       setState('failed');
     }
@@ -246,8 +257,8 @@ export function ClockPanel() {
       title={ja ? '時刻のずれ・NTP' : 'Clock offset and NTP'}
       note={
         ja
-          ? '端末と大阪のサーバーの時差を推定します。プラスはサーバーの時計が進んでいることを示します。'
-          : 'Estimated difference between your clock and the Osaka server. Positive means the server is ahead.'
+          ? '最大 3 回測り、往復時間が最短の結果から端末と大阪のサーバーの時差を推定します。プラスはサーバーの時計が進んでいることを示します。'
+          : 'Estimated difference from Osaka using the shortest of up to three round trips. Positive means the server is ahead.'
       }
     >
       {(r, start, end) => {

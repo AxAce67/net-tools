@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clockSample, mappingChanged, percentile, routePaths } from './measurement.ts';
+import { bestClockReading, clockSample, mappingChanged, percentile, routePaths } from './measurement.ts';
 import { mtuReply, webReply } from './server/agentClient.ts';
 
 test('P95 uses observed samples, not zeros for lost replies', () => {
@@ -38,4 +38,12 @@ test('ICE mapping differences need the same known local endpoint', () => {
   assert.equal(mappingChanged([line, other]), true);
   assert.equal(mappingChanged([line, other.replace('11001', '11002')]), false);
   assert.equal(mappingChanged([line, other].map((v) => v.replace('192.168.1.1', '0.0.0.0'))), false);
+});
+
+test('clock readings discard queue delays and ignore impossible samples', () => {
+  const slow = { start: 0, data: { start: 40, end: 41 }, end: 580 };
+  const quick = { start: 600, data: { start: 620, end: 690 }, end: 710 };
+  const invalid = { start: 800, data: { start: 850, end: 900 }, end: 801 };
+  assert.equal(bestClockReading([slow, quick, invalid]), quick);
+  assert.equal(bestClockReading([invalid]), undefined);
 });
