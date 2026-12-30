@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Insights } from '@/lib/server/insights';
+import { pathChanges } from '@/lib/comparisons';
 import { bestClockReading, clockSample } from '@/lib/measurement';
 import { ErrorBox, Footnote, More, Row, RunButton, Table } from '../../ui';
 import { ToolLink } from './shared';
@@ -109,8 +110,8 @@ export function ProtocolPanel({ host }: { host: string }) {
       title="HTTP/2 · HTTP/3 (QUIC) · TTFB"
       note={
         ja
-          ? '最終ホストの HTTPS / に TCP で GET、QUIC で HEAD を送信。TTFB は接続を含み、名前解決を除きます。失敗だけでは非対応と判断できません。'
-          : 'HTTPS root of the final host. GET over TCP and HEAD over QUIC. TTFB includes connection but excludes DNS. Failure does not prove lack of support.'
+          ? `https://${host}/ に TCP で GET、QUIC で HEAD を送信。TTFB は接続を含み、名前解決を除きます。失敗だけでは非対応と判断できません。`
+          : `https://${host}/ · GET over TCP and HEAD over QUIC. TTFB includes connection but excludes DNS. Failure does not prove lack of support.`
       }
     >
       {({ address, tcp, quic }) => (
@@ -221,8 +222,19 @@ export function PathsPanel({ ip }: { ip: string }) {
           : 'Top five observed paths to the current prefix in RIPE RIS, with counts. Latest hour, one day and seven days earlier.'
       }
     >
-      {(rows) =>
-        rows.map((r) => (
+      {(rows) => (
+        <>
+          {rows.slice(1).map((prior) => {
+            if (!rows[0]?.paths?.length || !prior.paths?.length || rows[0].prefix !== prior.prefix) return null;
+            const diff = pathChanges(rows[0].paths, prior.paths);
+            return <div className="mb-3 text-sm" key={prior.timestamp}>
+              <strong>{ja ? '上位経路の変化' : 'Top path changes'} · {new Date(prior.timestamp * 1000).toLocaleString(ja ? 'ja' : 'en')}</strong>
+              <p>{ja ? '現在のみ' : 'Only now'} {diff.added.length} · {ja ? '過去のみ' : 'Only then'} {diff.removed.length}</p>
+              {diff.added.map((path) => <p key={path} className="font-mono">+ {path}</p>)}
+              {diff.removed.map((path) => <p key={path} className="font-mono">− {path}</p>)}
+            </div>;
+          })}
+          {rows.map((r) => (
           <Row key={r.timestamp} label={new Date(r.timestamp * 1000).toLocaleString(ja ? 'ja' : 'en')}>
             {r.prefix}
             {!r.paths
@@ -243,8 +255,9 @@ export function PathsPanel({ ip }: { ip: string }) {
                     </div>
                   ))}
           </Row>
-        ))
-      }
+          ))}
+        </>
+      )}
     </Panel>
   );
 }

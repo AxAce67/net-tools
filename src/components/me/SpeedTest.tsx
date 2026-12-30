@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { percentile } from '@/lib/measurement';
@@ -16,6 +17,11 @@ type Phase = 'idle' | 'latency' | 'loss' | 'download' | 'upload' | 'done' | 'fai
 
 export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me']['speed']; regions: Record<Region, string>; locale: Locale }) {
   const [region, setRegion] = useKept<Region>('speed:region', 'jp');
+  type Speed = { region: Region; down: number | null; up: number | null };
+  const [last, setLast] = useKept<Speed | null>('speed:last', null);
+  const [, setRate] = useKept('transfer:rate', '100');
+  const [, setSpeed] = useKept('transfer:speed', 'Mbps');
+  const [previous, setPrevious] = useKept<Speed | null>('speed:previous', null);
   const server = agentOf(region);
   const me = useMyLocation();
   const [phase, setPhase] = useKept<Phase>('speed:phase', 'idle');
@@ -63,6 +69,10 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
     setUp(gotUp);
     const upDelay = await upSampler.stop();
     setDelay((d) => ({ ...d, up: upDelay }));
+    if (gotDown !== null || gotUp !== null) {
+      setPrevious(last);
+      setLast({ region, down: gotDown, up: gotUp });
+    }
     setPhase(gotDown === null && gotUp === null ? 'failed' : 'done');
   }
 
@@ -94,7 +104,12 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
             key={agent.region}
             type="button"
             disabled={busy}
-            onClick={() => setRegion(agent.region)}
+            onClick={() => {
+              if (agent.region !== region) {
+                setRegion(agent.region);
+                setPhase('idle');
+              }
+            }}
             aria-pressed={agent.region === region}
             className={pill(agent.region === region)}
           >
@@ -150,8 +165,20 @@ export default function SpeedTest({ t, regions, locale }: { t: Dictionary['me'][
             />
             </>
           )}
+          {phase === 'done' && (
+            <div className="my-3 text-sm">
+              {previous && <p className="mb-2 text-muted-foreground">{locale === 'ja' ? '前回' : 'Previous'} · {regions[previous.region]} · ↓ {previous.down?.toFixed(1) ?? '—'} / ↑ {previous.up?.toFixed(1) ?? '—'} Mbps</p>}
+              <Link href={`/${locale}/transfer`} onClick={() => {
+                const rate = down || up;
+                if (rate && rate > 0) {
+                  setRate(String(rate));
+                  setSpeed('Mbps');
+                }
+              }}>{locale === 'ja' ? 'この速度で転送時間を計算' : 'Calculate transfer time at this speed'} →</Link>
+            </div>
+          )}
           {uses && (
-            <div className="mt-8">
+            <div className="mt-5">
               <Card title={t.usesTitle}>
                 <Checks items={[usageRow(t.uses.streaming, uses.streaming), usageRow(t.uses.gaming, uses.gaming), usageRow(t.uses.calls, uses.calls)]} />
               </Card>

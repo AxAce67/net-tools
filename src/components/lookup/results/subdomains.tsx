@@ -11,6 +11,7 @@ export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData
   return (
     <>
       <Hero note={data.total > data.names.length ? fill(t.shownOf, { shown: data.names.length, total: data.total }) : undefined}>{data.total ? fill(x.found, { count: data.total }) : x.none}</Hero>
+      <Footnote>{x.note} {!data.complete && x.incomplete}</Footnote>
       {data.names.length > 0 && (
         <Surface className="py-5">
           <FilterList
@@ -22,7 +23,7 @@ export function SubdomainsResult({ data, t, common }: ResultProps<SubdomainsData
         </Surface>
       )}
       <Footnote>
-        {x.note} {!data.complete && `${x.incomplete} `}{x.source}: {data.source}
+        {x.source}: {data.source}
       </Footnote>
     </>
   );

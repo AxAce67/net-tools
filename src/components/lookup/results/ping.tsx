@@ -93,7 +93,26 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
           })}
         </ul>
       </Card>
-      <section className="mt-6 space-y-3">
+      {data.results.some((r) => !r.error) && (
+        <More label={m.samples}>
+          {data.results.map(
+            (r) =>
+              !r.error && (
+                <div key={r.region} className="border-b border-border py-3 text-sm last:border-0">
+                  <strong>{common.regions[r.region]}</strong>
+                  {!!r.times?.length && <p className="my-1 font-mono text-xs">{r.times.join(' · ')} ms</p>}
+                  <p className="text-muted-foreground">{pingStats(r, m).join(common.sep)}</p>
+                </div>
+              ),
+          )}
+          <Footnote>{m.jitterNote}</Footnote>
+        </More>
+      )}
+      <nav className="mt-2 flex flex-wrap gap-x-5 px-1 text-sm" aria-label={ja ? '結果内の移動' : 'Jump to results'}>
+        <a className="py-2" href="#routes">{ja ? '地図と経路' : 'Map and route'}</a>
+        <a className="py-2" href="#measurements">{ja ? '連続 Ping・MTR・追加測定' : 'Live ping, MTR and more'}</a>
+      </nav>
+      <section id="routes" className="mt-3 scroll-mt-24 space-y-3">
         <h2 className="px-1 text-lg font-semibold">{ja ? '測定拠点と経路' : 'Locations and routes'}</h2>
         <div role="group" aria-label={ja ? '測定拠点' : 'Measurement location'} className="flex flex-wrap gap-1.5">
           {[undefined, ...AGENTS.map((a) => a.region)].map((id) => (
@@ -153,63 +172,53 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
         </div>
       </section>
 
-      <div className="mt-8">
-        {traced
-          ?.filter((r) => !region || r.region === region)
-          .map((r) => (
-            <Card key={r.region} title={`${m.routeFrom} ${common.regions[r.region]}`}>
-              {r.error || !r.hubs ? (
-                <p className="py-2 text-sm">{t.errors[r.error ?? ''] ?? m.failed}</p>
-              ) : (
-                <Table
-                  columns={['#', m.hopHost, 'ASN / ISP', m.loss, 'ms', m.min, m.max]}
-                  rows={r.hubs.map((h) => [
-                    String(h.hop),
-                    h.host ? <ToolLink key="h" tool="ipinfo" q={h.host} /> : '—',
-                    h.asn ? (
-                      <span key="as">
-                        <ToolLink tool="bgp" q={'AS' + h.asn.number} /> {h.asn.org}
-                      </span>
-                    ) : (
-                      '—'
-                    ),
-                    `${Math.round(h.loss)}%`,
-                    h.loss === 100 ? '—' : h.avg.toFixed(1),
-                    h.loss === 100 ? '—' : h.best,
-                    h.loss === 100 ? '—' : h.worst,
-                  ])}
-                  mono={[1]}
-                  nowrap={[0, 3, 4]}
-                />
-              )}
-            </Card>
-          ))}
-      </div>
-      {data.results.some((r) => !r.error) && (
-        <More label={m.samples}>
-          {data.results.map(
-            (r) =>
-              !r.error && (
-                <div key={r.region} className="border-b border-border py-3 text-sm last:border-0">
-                  <strong>{common.regions[r.region]}</strong>
-                  {!!r.times?.length && <p className="my-1 font-mono text-xs">{r.times.join(' · ')} ms</p>}
-                  <p className="text-muted-foreground">{pingStats(r, m).join(common.sep)}</p>
-                </div>
-              ),
-          )}
-          <Footnote>{m.jitterNote}</Footnote>
-        </More>
+      {traced && (
+        <div className="mt-5">
+          {traced
+            .filter((r) => !region || r.region === region)
+            .map((r) => (
+              <Card key={r.region} title={`${m.routeFrom} ${common.regions[r.region]}`}>
+                {r.error || !r.hubs ? (
+                  <p className="py-2 text-sm">{t.errors[r.error ?? ''] ?? m.failed}</p>
+                ) : (
+                  <Table
+                    columns={['#', m.hopHost, 'ASN / ISP', m.loss, 'ms', m.min, m.max]}
+                    rows={r.hubs.map((h) => [
+                      String(h.hop),
+                      h.host ? <ToolLink key="h" tool="ipinfo" q={h.host} /> : '—',
+                      h.asn ? (
+                        <span key="as">
+                          <ToolLink tool="bgp" q={'AS' + h.asn.number} /> {h.asn.org}
+                        </span>
+                      ) : (
+                        '—'
+                      ),
+                      `${Math.round(h.loss)}%`,
+                      h.loss === 100 ? '—' : h.avg.toFixed(1),
+                      h.loss === 100 ? '—' : h.best,
+                      h.loss === 100 ? '—' : h.worst,
+                    ])}
+                    mono={[1]}
+                    nowrap={[0, 3, 4]}
+                  />
+                )}
+              </Card>
+            ))}
+        </div>
       )}
-      <World kind="ping" host={data.host} extra={family ? { family } : {}} t={t} locale={locale} />
-      <Series
-        key={family + data.host}
-        host={data.host}
-        family={family}
-        common={common}
-        onRoute={(r) => setRoute({ status: 'done', results: r.results })}
-      />
-      <DualStack host={data.host} common={common} />
-      <MtuPanel host={data.host} family={family} common={common} />
+      <section id="measurements" className="mt-5 scroll-mt-24">
+        <h2 className="px-1 text-lg font-semibold">{ja ? '追加測定' : 'Additional measurements'}</h2>
+        <Series
+          key={family + data.host}
+          host={data.host}
+          family={family}
+          common={common}
+          onRoute={(r) => setRoute({ status: 'done', results: r.results })}
+        />
+        <DualStack host={data.host} common={common} />
+        <MtuPanel host={data.host} family={family} common={common} />
+        <World kind="ping" host={data.host} extra={family ? { family } : {}} t={t} locale={locale} />
+      </section>
       <RegionStatusPanel t={t} common={common} locale={locale} />
     </>
   );

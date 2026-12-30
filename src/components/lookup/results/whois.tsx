@@ -69,8 +69,8 @@ function DomainSummary({ name, registrar, registrant, registered, expires, updat
         items={[
           { label: w.registered, value: registered ? withNote(locale, date(registered, locale) ?? '—', years ? fill(w.years, { count: years }) : null) : '—' },
           ...(updated ? [{ label: w.updated, value: date(updated, locale) }] : []),
-          ...(registrar ? [{ label: w.registrar, value: registrar }] : []),
-          ...(registrant ? [{ label: w.roles.registrant, value: registrant }] : []),
+          { label: w.registrar, value: registrar || (locale === 'ja' ? '回答に記載なし' : 'Not provided') },
+          ...(registrant !== undefined ? [{ label: w.roles.registrant, value: registrant || (locale === 'ja' ? '回答に記載なし' : 'Not provided') }] : []),
           ...(dnssec === null || dnssec === undefined ? [] : [{ label: w.dnssec, value: dnssec ? t.dns.signed : t.dns.unsigned }]),
           { label: w.nameServers, value: nameServers.length ? <Lines items={nameServers.map((host) => <ToolLink key={host} tool="dns" q={host} />)} /> : '—' },
           { label: w.status, value: status.length ? status.map((code) => <Status key={code} code={code} meanings={w.statuses} />) : '—' },
@@ -107,7 +107,7 @@ export function WhoisResult({ data, t, common, locale }: ResultProps<WhoisData>)
       <>
         <DomainSummary name={r.name} registrar={r.registrar} registered={r.events.registration} expires={r.events.expiration} updated={r.events['last changed']} nameServers={r.nameServers} status={r.status} dnssec={r.dnssec} t={t} locale={locale} />
         {(r.contacts.length > 0 || abuse) && (
-          <div className="mt-8">
+          <div className="mt-5">
             <Contacts contacts={r.contacts} abuse={abuse} w={w} sep={common.sep} />
           </div>
         )}
@@ -128,7 +128,7 @@ export function WhoisResult({ data, t, common, locale }: ResultProps<WhoisData>)
           { label: w.updated, value: date(r.events['last changed'], locale) ?? '—' },
         ]}
       />
-      <div className="mt-8">
+      <div className="mt-5">
         <Contacts contacts={r.contacts} abuse={abuse} w={w} sep={common.sep} />
       </div>
       {source}

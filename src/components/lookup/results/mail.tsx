@@ -45,12 +45,28 @@ function SelectorForm({ label }: { label: string }) {
 
 export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
   const m = t.mail;
+  const guide = useSearchParams().get('guide');
+  const receiving = guide === 'receive';
+  const sending = guide === 'junk';
   const tones = mailTones(data);
   const policy = data.dmarc?.policy;
   const label = (tone: Tone) => (tone === 'neutral' ? '—' : common.tone[tone]);
   // Forged mail is stopped by DMARC with SPF; the rest adds to that.
   const guarded = tones.dmarc === 'good' && tones.spf === 'good';
   const open = tones.dmarc === 'bad' && tones.spf === 'bad';
+  const inbound = <>
+      <More label={m.mx} open={receiving} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
+        {data.mx.nullMx ? (
+          <Row label="MX">{m.nullMx}</Row>
+        ) : data.mx.records.length ? (
+          <Table columns={[m.priority, t.cols.host]} rows={data.mx.records.map((r) => [`${r.priority}`, <ToolLink key="h" tool="dns" q={r.host} />])} mono={[0, 1]} />
+        ) : (
+          <Row label="MX">{m.noMx}</Row>
+        )}
+      </More>
+
+      {!data.mx.nullMx && <SmtpCheck domain={data.domain} enforced={data.mtaSts.enforced} t={t} locale={locale} />}
+  </>;
   return (
     <>
       <Hero tone={guarded ? 'good' : open ? 'bad' : 'warn'}>
@@ -69,25 +85,10 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
           ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
         ]}
       />
-      {!data.mx.nullMx && <SmtpCheck domain={data.domain} enforced={data.mtaSts.enforced} t={t} locale={locale} />}
-      <div className="mt-4" />
-      <More label={data.spf ? t.maker.spfChange : t.maker.spfNew} open={tones.spf === 'bad'}>
-        <SpfMaker data={data} t={t} common={common} locale={locale} />
-      </More>
-      <More label={data.dmarc ? t.maker.dmarcChange : t.maker.dmarcNew} open={tones.dmarc === 'bad'}>
-        <DmarcMaker data={data} t={t} common={common} locale={locale} />
-      </More>
-      <More label={m.mx} aside={<Badge tone={tones.mx}>{label(tones.mx)}</Badge>}>
-        {data.mx.nullMx ? (
-          <Row label="MX">{m.nullMx}</Row>
-        ) : data.mx.records.length ? (
-          <Table columns={[m.priority, t.cols.host]} rows={data.mx.records.map((r) => [`${r.priority}`, <ToolLink key="h" tool="dns" q={r.host} />])} mono={[0, 1]} />
-        ) : (
-          <Row label="MX">{m.noMx}</Row>
-        )}
-      </More>
-
-      <More label={m.spf} aside={<Badge tone={tones.spf}>{label(tones.spf)}</Badge>}>
+      {receiving && !data.mx.records.length && <p className="my-3 text-sm">{locale === 'ja' ? '受信側の MX 設定を確認してください。メールを受け取らないドメインもあります。' : 'Check the receiving domain’s MX setup. Some domains intentionally accept no mail.'}</p>}
+      {sending && <p className="my-3 text-sm">{locale === 'ja' ? '実際の送信 IP と署名は、受信したメールのヘッダーで確認できます。' : 'Check the received headers for the actual sender IP and signature.'}</p>}
+      {!sending && inbound}
+      <More open={sending} label={m.spf} aside={<Badge tone={tones.spf}>{label(tones.spf)}</Badge>}>
         {data.spf ? (
           <>
             <Row label="TXT" mono>{data.spf.record}</Row>
@@ -114,7 +115,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         )}
       </More>
 
-      <More label={m.dmarc} aside={<Badge tone={tones.dmarc}>{label(tones.dmarc)}</Badge>}>
+      <More open={sending} label={m.dmarc} aside={<Badge tone={tones.dmarc}>{label(tones.dmarc)}</Badge>}>
         {data.dmarc ? (
           <>
             <Row label="TXT" mono>{data.dmarc.record}</Row>
@@ -128,7 +129,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         )}
       </More>
 
-      <More label={m.dkim} aside={<Badge tone={tones.dkim}>{label(tones.dkim)}</Badge>}>
+      <More open={sending} label={m.dkim} aside={<Badge tone={tones.dkim}>{label(tones.dkim)}</Badge>}>
         {data.dkim.found.length ? (
           <Table
             columns={[t.cols.selector, 'k=', 'TXT']}
@@ -148,6 +149,13 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
         <SelectorForm label={m.selector} />
       </More>
 
+      {sending && inbound}
+      <More label={data.spf ? t.maker.spfChange : t.maker.spfNew} open={tones.spf === 'bad'}>
+        <SpfMaker data={data} t={t} common={common} locale={locale} />
+      </More>
+      <More label={data.dmarc ? t.maker.dmarcChange : t.maker.dmarcNew} open={tones.dmarc === 'bad'}>
+        <DmarcMaker data={data} t={t} common={common} locale={locale} />
+      </More>
       <More label={[m.mtaSts, m.tlsRpt, m.bimi].join(common.sep)}>
         <Row label={m.mtaSts}>{data.mtaSts.record ? <><Mono>{data.mtaSts.record}</Mono>{!data.mtaSts.enforced && <span className="block text-sm">{m.mtaStsOff}</span>}</> : <Muted>{m.notSet}</Muted>}</Row>
         {data.mtaSts.policy && (

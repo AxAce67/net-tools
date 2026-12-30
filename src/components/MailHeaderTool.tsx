@@ -53,6 +53,17 @@ export default function MailHeaderTool({ t, locale }: { t: Dictionary['mailheade
           setShown(text);
         }}
       >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 text-sm">
+          <label htmlFor="mail-headers">{locale === 'ja' ? '本文の前の空行までを貼り付けてください。' : 'Paste the headers up to the blank line before the body.'}</label>
+          {!text && <button type="button" className="min-h-10 text-primary" onClick={() => setText([
+            'Received: from relay.example.org by mx.example.net; Wed, 30 Dec 2026 12:00:03 +0000',
+            'Received: from mail.example.org by relay.example.org; Wed, 30 Dec 2026 12:00:00 +0000',
+            'Authentication-Results: mx.example.net; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass header.from=example.org',
+            'From: Sender <sender@example.org>',
+            'To: Reader <reader@example.net>',
+            'Subject: Example',
+          ].join('\n'))}>{locale === 'ja' ? 'サンプルを入力' : 'Use sample headers'}</button>}
+        </div>
         <div className="relative">
           <textarea
             id="mail-headers"

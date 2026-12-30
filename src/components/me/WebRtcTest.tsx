@@ -36,13 +36,14 @@ export default function WebRtcTest({ t, again, locale }: { t: Dictionary['me']['
       </>
     );
 
+  const comparable = site.length > 0 && rtc.publicIps.length > 0;
   const leaked = rtc.publicIps.filter((ip) => !site.includes(ip));
   const addresses = (ips: string[]) => <span className="font-mono">{ips.join('  ')}</span>;
   return (
     <>
-      <Hero tone={leaked.length ? 'bad' : 'good'} note={leaked.length ? fill(t.leakNote, { ips: listText(locale, leaked) }) : undefined}>
+      {!comparable ? <Hero>{ja ? '公開 IP を比較できませんでした' : 'Not enough public IP data to compare'}</Hero> : <Hero tone={leaked.length ? 'bad' : 'good'} note={leaked.length ? fill(t.leakNote, { ips: listText(locale, leaked) }) : undefined}>
         {leaked.length ? t.leak : t.noLeak}
-      </Hero>
+      </Hero>}
       <Checks
         items={[
           { ok: rtc.localIps.length === 0, label: t.local, value: rtc.localIps.length ? addresses(rtc.localIps) : rtc.mdns ? t.localHidden : t.none },

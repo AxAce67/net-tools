@@ -17,6 +17,7 @@ export function StackResult({ data, t, common, locale }: ResultProps<StackData>)
   return (
     <>
       <Hero note={carriers.length || orgs.length ? s.heroNote : undefined}>{carriers[0] ?? orgs[0] ?? s.unknown}</Hero>
+      <p className="mb-3 px-1 text-sm text-muted-foreground">{locale === 'ja' ? '公開情報からの推定です。CDN の背後にある配信元は特定できない場合があります。' : 'Inferred from public signals. A CDN may hide the origin server.'}</p>
       <Checks
         items={[
           ...(carriers.length > 1 ? [{ label: s.delivery, value: list(carriers.slice(1)) }] : []),

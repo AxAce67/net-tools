@@ -14,6 +14,6 @@ test('the best tool comes first, and only fitting ones follow', () => {
 });
 
 test('every tool is in exactly one group', () => {
-  const grouped = TOOL_GROUPS.flatMap((g) => g.tools).filter((x) => x !== 'mailheader' && x !== 'subnet');
+  const grouped = TOOL_GROUPS.flatMap((g) => g.tools).filter((x) => x !== 'mailheader' && x !== 'subnet' && x !== 'transfer');
   assert.deepEqual([...grouped].sort(), [...TOOLS].sort());
 });

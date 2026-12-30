@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { fill, listText } from '@/i18n/text';
 import { probePlace } from '@/lib/place';
 import type { WorldDns, WorldPing } from '@/lib/server/world';
-import { Card, Checks, ErrorBox, Flag, Footnote, Loading, RunButton, Table } from '../../ui';
+import { Card, Checks, ErrorBox, Flag, Footnote, Loading, More, RunButton, Table } from '../../ui';
 import WorldMap from '../../WorldMap';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
@@ -14,6 +14,15 @@ type State<Data> = { status: 'idle' } | { status: 'loading' } | { status: 'error
 
 /** The same question from about twenty countries, on request: the outside service behind it allows only so many. */
 export default function World({ kind, host, extra, t, locale }: { kind: 'ping' | 'dns'; host: string; /** IP family or record type. */ extra: Record<string, string>; t: Dictionary['lookup']; locale: Locale }) {
+  return (
+    <More label={locale === 'ja' ? '世界の約 20 か国で比較' : 'Compare across about 20 countries'} aside="Globalping">
+      <Footnote>{locale === 'ja' ? '測定すると、対象を外部サービス Globalping に送信します。' : 'Starting this test sends the target to Globalping.'}</Footnote>
+      <WorldMeasurement kind={kind} host={host} extra={extra} t={t} locale={locale} />
+    </More>
+  );
+}
+
+function WorldMeasurement({ kind, host, extra, t, locale }: Parameters<typeof World>[0]) {
   const w = t.world;
   const [state, setState] = useKept<State<WorldPing | WorldDns>>(`world:${JSON.stringify([kind, host, extra])}`, { status: 'idle' });
 

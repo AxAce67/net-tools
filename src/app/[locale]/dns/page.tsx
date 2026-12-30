@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageMetadata } from '@/i18n/metadata';
@@ -32,7 +33,7 @@ export default async function DnsPage({ params }: Props) {
   return (
     <>
       <PageHeader title={t.title} lead={t.lead} />
-      <div className="mb-8">
+      <div className="mb-5">
         <Checks items={t.why.map((item) => ({ ok: true, label: item.h, value: item.p }))} />
       </div>
 
@@ -48,6 +49,10 @@ export default async function DnsPage({ params }: Props) {
         </div>
       </Card>
 
+      <Footnote>
+        <Link href={`/${locale}/me/dnsleak`}>{all.me.dnsleak.name} →</Link>{' '}
+        {locale === 'ja' ? '設定後に問い合わせ先を確認できます。暗号化方式は端末の設定でも確認してください。' : 'After setup, verify the resolver here and the encryption mode in your device settings.'}
+      </Footnote>
       <Card title={t.addresses.title}>
         <Table
           columns={[t.addresses.kind, t.addresses.address, '']}

@@ -6,6 +6,7 @@ import { fill } from '@/i18n/text';
 import { classify, expandAddress, formatAddress, parseCidr, type Address, type Family } from '@/lib/ip';
 import { subnetOf } from '@/lib/subnet';
 import { Card, Checks, ClearButton, CopyButton, Row, type Check } from './ui';
+import { useLocale } from '@/i18n/useLocale';
 import { useKept } from './useKept';
 
 const SPLIT_LIST_LIMIT = 64;
@@ -56,6 +57,7 @@ export default function SubnetCalculator({
   common: Dictionary['common'];
   scopes: Record<string, string>;
 }) {
+  const ja = useLocale() === 'ja';
   const [input, setInput] = useKept('subnet:input', '192.168.10.25/22');
   const [splitPrefix, setSplitPrefix] = useKept<number | null>('subnet:split', null);
   // /subnet?q=10.0.0.0/22, as the list of tools links here.
@@ -123,6 +125,7 @@ export default function SubnetCalculator({
         <>
           <Card title={`${formatAddress(addr(result.family, result.network))}/${cidr.prefix}`}>
             <Checks items={facts(cidr.address, cidr.prefix, result)} />
+            {result.family === 4 && <p className="py-2 text-sm text-muted-foreground">{ja ? '通常はネットワークとブロードキャストを除きます。/31 はポイントツーポイント用の 2 アドレス、/32 は単一アドレスです。' : 'Normally the network and broadcast addresses are reserved. A /31 allows two point-to-point endpoints. A /32 denotes one address.'}</p>}
             {result.family === 4 && <Row label={t.binary}>{binary(cidr.address.value, cidr.prefix)}</Row>}
           </Card>
 

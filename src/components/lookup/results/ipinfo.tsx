@@ -121,7 +121,12 @@ export function IpInfoResult({ data, t, common, locale }: ResultProps<IpInfoData
       <div className="mt-3" />
       {!judged && data.addresses.some((info) => info.location) && <Loading label={x.measuring} />}
       {judged && located.length > 0 && <WorldMap points={places.map((info) => ({ lat: info.location!.lat, lon: info.location!.lon, label: (info.location!.sure && cityName(info.location, locale)) || undefined, radius: info.location!.radius }))} />}
-      {(!judged || located.length > 0) && <Footnote>{x.approx}</Footnote>}
+      {(!judged || located.length > 0) && <Footnote>{x.approx} {judged && places.filter((p) => p.location?.radius).map((p) => <span className="block break-all" key={p.ip}>{p.ip} · ±{p.location!.radius} km</span>)}</Footnote>}
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 px-1 text-sm">
+        {(['ping', 'bgp', 'whois'] as const).map((tool) => (
+          <ToolLink key={tool} tool={tool} q={data.domain || data.addresses[0].ip}>{t.tools[tool].name} →</ToolLink>
+        ))}
+      </div>
       <More label={x.forms}>{data.addresses.map(forms)}</More>
     </>
   );

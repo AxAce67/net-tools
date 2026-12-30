@@ -2,6 +2,7 @@
 
 import { ResolverPanel } from './Insights';
 
+import { answerGroups } from '@/lib/comparisons';
 import { useState } from 'react';
 import type { Locale } from '@/i18n/locales';
 import type { DnsData } from '@/lib/server/dnsCheck';
@@ -85,6 +86,10 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
   }
 
   const verdict = dnsVerdict(data, t, locale, common.unknown);
+  const differences = answerGroups([
+    ...data.compare.map((row) => ({ ...row, name: RESOLVER_NAMES[row.resolver] ?? row.resolver })),
+    ...data.authoritative.map((row) => ({ ...row, name: row.server })),
+  ]);
   const groups = Object.entries(data.records).flatMap(([type, answers]) => (answers === null || answers.length ? [{ type, answers }] : []));
   const visible = filter ? groups.filter((group) => group.type === filter) : groups;
   const count = visible.reduce((n, group) => n + (group.answers?.length ?? 0), 0);
@@ -92,8 +97,22 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
     <>
       <Hero tone={verdict.tone} note={verdict.note}>{verdict.headline}</Hero>
       {verdict.checks.length > 0 && <Checks items={verdict.checks} />}
+      {differences.length > 0 && (
+        <Card title={locale === 'ja' ? '回答が異なるレコード' : 'Differing answers'}>
+          {differences.map(({ type, groups }) => (
+            <div key={type} className="py-2">
+              <strong>{type}</strong>
+              {groups.map(([values, names]) => <div key={values} className="mt-2 break-all text-sm">
+                <span className="block text-muted-foreground">{names.join(' · ')}</span>
+                <span className="font-mono">{values || d.none}</span>
+              </div>)}
+            </div>
+          ))}
+          <Note>{locale === 'ja' ? 'CDN や地域別の配信で正常に異なる場合もあります。' : 'Regional delivery and CDNs can legitimately return different addresses.'}</Note>
+        </Card>
+      )}
       {groups.length > 0 && (
-        <div className="mt-8">
+        <div className="mt-5">
           <Card title={d.records} aside={fill(d.count, { count })}>
             <div role="group" aria-label={d.records} className="flex flex-wrap gap-1 border-b border-border py-3">
               {['', ...groups.map((group) => group.type)].map((type) => (

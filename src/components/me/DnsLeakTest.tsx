@@ -34,11 +34,12 @@ export default function DnsLeakTest({ t, again, regions, locale }: { t: Dictiona
   };
   // An address nobody could name says nothing in the headline; all of them are listed below.
   const providers = [...new Set(state.resolvers.map(name).filter((n) => n !== null))];
+  const comparable = myAsn !== undefined && state.resolvers.every((r) => r.asn?.number !== undefined);
   const sameAsLine = myAsn !== undefined && state.resolvers.every((r) => r.asn?.number === myAsn);
   const alsoOwn = myAsn !== undefined && state.resolvers.some((r) => r.asn?.number === myAsn);
   return (
     <>
-      <Hero note={sameAsLine ? t.sameAsLine : alsoOwn ? t.mixed : t.differentFromLine}>{providers.length ? listText(locale, providers) : state.resolvers[0].ip}</Hero>
+      <Hero note={!comparable ? locale === 'ja' ? '回線との比較に必要な情報が不足しています。' : 'Provider information is incomplete.' : sameAsLine ? t.sameAsLine : alsoOwn ? t.mixed : t.differentFromLine}>{providers.length ? listText(locale, providers) : state.resolvers[0].ip}</Hero>
       <Surface className="py-4">
           <p className="mb-1 text-sm text-muted-foreground">{fill(t.servers, { count: state.resolvers.length })}</p>
           <ul className="space-y-1 font-mono text-sm">

@@ -39,7 +39,8 @@ function cluesFrom({ ip, trace, site, rtc }: Facts, t: Dictionary['me']['vpn'], 
     clues.push({ label: t.webrtc, value: t.rtcOff });
   } else {
     const other = rtc.publicIps.filter((a) => !site.includes(a));
-    clues.push({ ok: other.length ? null : true, label: t.webrtc, value: other.length ? fill(t.rtcDiffer, { ips: listText(locale, other) }) : t.rtcSame });
+    if (!site.length || !rtc.publicIps.length) clues.push({ label: t.webrtc, value: locale === 'ja' ? '比較できる公開 IP がありません' : 'No public IP pair to compare' });
+    else clues.push({ ok: other.length ? null : true, label: t.webrtc, value: other.length ? fill(t.rtcDiffer, { ips: listText(locale, other) }) : t.rtcSame });
   }
 
   if (trace) {
@@ -75,7 +76,7 @@ export default function VpnTest({ t, again, locale }: { t: Dictionary['me']['vpn
       <Hero tone={signs ? 'warn' : 'good'}>{signs ? fill(t.likely, { count: signs }) : t.unlikely}</Hero>
       <Checks items={clues} />
       <div className="mt-5"><RunButton onClick={run} running={false} label={again} /></div>
-      <Footnote>{t.note}</Footnote>
+      <Footnote>{t.note} {locale === 'ja' ? '出張中の時差や会社の共用回線でも同様の特徴が出ます。' : 'Travel, corporate gateways and shared networks may give similar signals.'}</Footnote>
     </>
   );
 }

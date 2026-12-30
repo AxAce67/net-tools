@@ -50,7 +50,7 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   const rest = useRest(locale);
   const items = [
     { href: '', label: nav.connection, icon: Wifi, current: rest === '' || rest.startsWith('/me/') },
-    { href: '/lookup', label: nav.tools, icon: Wrench, current: rest.startsWith('/lookup') || rest === '/subnet' || rest === '/mailheader' || rest.startsWith('/guide/') },
+    { href: '/lookup', label: nav.tools, icon: Wrench, current: rest.startsWith('/lookup') || rest === '/transfer' || rest === '/subnet' || rest === '/mailheader' || rest.startsWith('/guide/') },
   ];
   return (
     <nav className="flex text-sm sm:gap-1">
@@ -139,7 +139,7 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
 
 export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
   const rest = useRest(locale);
-  const hasSearch = /^\/(lookup|subnet|mailheader|guide)(\/|$)/.test(rest);
+  const hasSearch = /^\/(lookup|transfer|subnet|mailheader|guide)(\/|$)/.test(rest);
   return (
     <div className="flex min-h-dvh flex-col">
       {/* A bar that floats over the page. The ground behind its upper half hides what scrolls past above it. */}
@@ -161,7 +161,7 @@ export default function AppShell({ locale, nav, footer, children }: { locale: Lo
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-14 sm:px-8 sm:pt-7 sm:pb-20">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16">{children}</main>
 
       {footer}
     </div>

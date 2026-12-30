@@ -402,16 +402,29 @@ export const smtp: View<SmtpData & { enforced?: boolean }> = ({ servers, total }
 
 export const ipv6: View<Ipv6Data> = (data, { t }) => {
   const x = t.lookup.ipv6;
+  const unknown = t.common.unknown;
+  const failed = data.wwwFailed || [...data.mx, ...data.ns].some((h) => h.failed);
   const group = (hosts: Ipv6Data['mx']) => {
+    if (hosts.some((h) => h.failed)) return { ok: null, value: unknown };
     const n = hosts.filter((h) => h.aaaa.length).length;
     return { ok: (!hosts.length ? 'info' : n === hosts.length ? true : n ? null : false) as Ok, value: fill(x.some, { n, total: hosts.length }) };
   };
   const one = (label: string, addresses: string[]) => ({ ok: addresses.length > 0, label, value: addresses.length ? x.yes : x.no });
-  const lines = [one(x.web, data.web), ...(data.www ? [one(x.www, data.www)] : []), { label: x.mail, ...(data.mx.length ? group(data.mx) : { ok: 'info' as const, value: x.noMx }) }, { label: x.dns, ...group(data.ns) }];
+  const lines = [
+    one(x.web, data.web),
+    ...(data.wwwFailed ? [{ ok: null, label: x.www, value: unknown }] : data.www ? [one(x.www, data.www)] : []),
+    { label: x.mail, ...(data.mx.length ? group(data.mx) : { ok: 'info' as const, value: x.noMx }) },
+    { label: x.dns, ...(data.ns.length ? group(data.ns) : { ok: 'info' as const, value: unknown }) },
+  ];
   const verdict = ipv6Verdict(lines, x);
   return {
     ...verdict,
-    blocks: [{ lines }, { title: x.aaaa, lines: [{ label: data.domain, value: orDash(data.web) }, ...(data.www ? [{ label: `www.${data.domain}`, value: orDash(data.www) }] : []), ...[...data.mx, ...data.ns].map((h) => ({ label: h.host, value: orDash(h.aaaa) }))] }],
+    ...(failed ? { headline: unknown, note: '' } : {}),
+    blocks: [{ lines }, { title: x.aaaa, lines: [
+      { label: data.domain, value: orDash(data.web) },
+      ...(data.wwwFailed || data.www ? [{ label: `www.${data.domain}`, value: data.www ? orDash(data.www) : unknown }] : []),
+      ...[...data.mx, ...data.ns].map((h) => ({ label: h.host, value: h.failed ? unknown : orDash(h.aaaa) })),
+    ] }],
     foot: x.note,
   };
 };

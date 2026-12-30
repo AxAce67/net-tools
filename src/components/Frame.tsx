@@ -51,10 +51,10 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
       <nav aria-label={menu} className="max-lg:hidden">
-        <Groups groups={groups} className="sticky top-[68px] -ml-3 -mt-4 max-h-[calc(100dvh-68px)] overflow-y-auto pt-4 pb-4 [scrollbar-width:thin]" />
+        <Groups groups={groups} className="sticky top-[76px] -ml-3 -mt-4 max-h-[calc(100dvh-76px)] overflow-y-auto pt-4 pb-4 [scrollbar-width:thin]" />
       </nav>
       <div className="min-w-0">
-        <div className="mb-4">
+        <div className="mb-3">
           <div className="flex items-center justify-between gap-3">
             <h1 className="min-w-0 text-balance text-xl sm:text-2xl font-semibold tracking-tight">{title}</h1>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:bg-secondary lg:hidden">
@@ -76,7 +76,7 @@ function Frame({ title, lead, answering = false, menu, groups, children }: { tit
 }
 
 type AnyTool = keyof typeof TOOL_ICONS;
-export type ToolNames = Record<'mailheader' | 'subnet', string>;
+export type ToolNames = Record<'mailheader' | 'subnet' | 'transfer', string>;
 
 /** A tool's page. The other tools keep the same target where they can look it up; the order never changes. */
 export function ToolFrame({ tool, query = '', title, lead, t, names, locale, children }: { tool: AnyTool; query?: string; title: string; lead: string; t: Dictionary['lookup']; names: ToolNames; locale: Locale; children: ReactNode }) {
@@ -86,9 +86,9 @@ export function ToolFrame({ tool, query = '', title, lead, t, names, locale, chi
     title: t.finder.groups[group.id],
     items: group.tools.map((id) => ({
       key: id,
-      label: id === 'mailheader' || id === 'subnet' ? names[id] : t.tools[id].name,
+      label: id === 'mailheader' || id === 'subnet' || id === 'transfer' ? names[id] : t.tools[id].name,
       icon: TOOL_ICONS[id],
-      href: id === 'mailheader' || id === 'subnet' ? `/${locale}/${id}` : `/${locale}/lookup/${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
+      href: id === 'mailheader' || id === 'subnet' || id === 'transfer' ? `/${locale}/${id}` : `/${locale}/lookup/${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
       current: id === tool,
       faded: !!query && !fitting.includes(id),
     })),

@@ -56,7 +56,7 @@ export function SslResult({ data, t, common, locale }: ResultProps<SslData>) {
           { label: s.checked, value: leaf?.organization ? withNote(locale, leaf.organization, leaf.country) : s.domainOnly },
         ]}
       />
-      <More label={s.chain} aside={data.chain.length} open>
+      <More label={s.chain} aside={data.chain.length} open={tone !== 'good' || data.chain.some((cert) => cert.link === 'mismatch' || cert.validity !== 'current')}>
         <ol className="ml-3">
           {data.chain.map((cert, i) => (
             <li key={cert.fingerprint256} className="relative pb-5 pl-6 last:pb-0">

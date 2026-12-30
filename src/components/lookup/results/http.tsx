@@ -1,5 +1,6 @@
 'use client';
 
+import { webAction } from '../guides';
 import { kindOf } from '@/lib/query';
 
 import { ProtocolPanel, RegionalWeb } from './Insights';
@@ -17,7 +18,7 @@ function statusTone(status: number): Tone {
   return status < 300 ? 'good' : status < 400 ? 'neutral' : status < 500 ? 'warn' : 'bad';
 }
 
-export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
+export function HttpResult({ data, t, common, locale }: ResultProps<HttpData>) {
   const h = t.http;
   const host = new URL(data.final.url).hostname.replace(/^\[|\]$/g, '');
   const last = data.hops[data.hops.length - 1];
@@ -25,11 +26,20 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
   const header = (name: string) => last.headers.find(([key]) => key === name)?.[1] ?? '—';
   const present = data.security.filter((x) => x.present).length;
   const duration = Math.max(1, data.totalMs);
-  const works = data.final.status < 400;
+  const ja = locale === 'ja';
+  const action = webAction({ status: last.status, redirected: last.status >= 300 && last.status < 400 && !!last.location, challenged: data.challenged });
+  const advice = {
+    redirect: ja ? '転送先まで確認できませんでした。下の一覧で最後の Location と繰り返しを確認してください。' : 'The redirect was not followed to completion. Check the last Location and repeated URLs below.',
+    challenge: ja ? 'アクセス制限の可能性があります。ブラウザでも同じ応答になるか確認してください。' : 'Access may be restricted. Compare the response in your browser.',
+    request: ja ? 'サーバーから応答がありました。URL とアクセス権限を確認してください。' : 'The server replied. Check the URL and permissions.',
+    server: ja ? 'サーバー側のエラーです。配信元やゲートウェイのログと照合してください。' : 'The server returned an error. Check origin and gateway logs.',
+  };
+  const works = !action;
   return (
     <>
+      <p className="mb-2 break-all px-1 font-mono text-sm">GET {data.hops[0].url}</p>
       <Hero
-        tone={data.challenged ? 'warn' : works ? 'good' : 'bad'}
+        tone={data.challenged || action === 'redirect' ? 'warn' : works ? 'good' : 'bad'}
         note={
           <>
             <SiteLink href={data.final.url}>{data.final.url}</SiteLink>
@@ -37,9 +47,11 @@ export function HttpResult({ data, t, common }: ResultProps<HttpData>) {
           </>
         }
       >
-        {data.challenged ? h.challenged : works ? h.ok : fill(h.notOk, { status: data.final.status })}
+        {action === 'redirect' ? ja ? '転送が途中で止まりました' : 'Redirect incomplete' : data.challenged ? h.challenged : works ? h.ok : fill(h.notOk, { status: data.final.status })}
       </Hero>
+      {action && action in advice && <Footnote>{advice[action as keyof typeof advice]}</Footnote>}
       <More label={h.timing} aside={`${data.totalMs} ms`} open>
+        {action === 'redirect' && <p className="break-all pb-2 text-sm">Location · {last.location}</p>}
         <div className="flex justify-between font-mono text-xs tabular-nums text-muted-foreground">
           <span>0 ms</span><span>{data.totalMs / 2} ms</span><span>{data.totalMs} ms</span>
         </div>

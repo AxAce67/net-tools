@@ -17,7 +17,7 @@ export default async function MailHeaderPage({ params }: Props) {
   const locale = await pageLocale(params);
   const t = getDictionary(locale);
   return (
-    <ToolFrame tool="mailheader" title={t.mailheader.title} lead={t.mailheader.description} t={t.lookup} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet }} locale={locale}>
+    <ToolFrame tool="mailheader" title={t.mailheader.title} lead={t.mailheader.description} t={t.lookup} names={{ mailheader: t.mailheader.title, subnet: t.nav.subnet, transfer: t.nav.transfer }} locale={locale}>
       <MailHeaderTool t={t.mailheader} locale={locale} />
     </ToolFrame>
   );

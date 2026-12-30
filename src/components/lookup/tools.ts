@@ -19,14 +19,14 @@ export function toolsFor(query: string): Tool[] {
   return [first[kind], ...fitting.filter((tool) => tool !== first[kind])];
 }
 
-/** How the list of tools is divided. The last two have pages of their own. */
-export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | 'mailheader' | 'subnet')[] }[] = [
+/** How the list of tools is divided. The local tools have pages of their own. */
+export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | 'mailheader' | 'subnet' | 'transfer')[] }[] = [
   { id: 'overview', tools: ['check', 'stack'] },
   { id: 'server', tools: ['ssl', 'http'] },
   { id: 'name', tools: ['dns', 'propagation', 'whois', 'subdomains'] },
   { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'ipv6'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },
-  { id: 'calc', tools: ['subnet'] },
+  { id: 'calc', tools: ['subnet', 'transfer'] },
 ];
 
 /** Shown under an empty search box. */

@@ -173,6 +173,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
         </More>
 
         <More label={t.clock.title}>
+          <Link className="inline-flex min-h-10 items-center text-sm" href={`/${locale}/me/latency#clock`}>{me.latency.name} · NTP →</Link>
           <Row label={t.clock.offset}>
             {clock ? (
               Math.abs(clock.offset) <= clock.margin ? (

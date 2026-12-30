@@ -4,7 +4,7 @@ import type { Tool } from './lookup/tools';
 import type { ME_TESTS } from './me/tests';
 
 /** One icon per tool and per test of the visitor's connection. */
-export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet', LucideIcon> = {
+export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet' | 'transfer', LucideIcon> = {
   check: ShieldCheck,
   stack: Layers,
   ipinfo: MapPin,
@@ -21,6 +21,7 @@ export const TOOL_ICONS: Record<Tool | 'mailheader' | 'subnet', LucideIcon> = {
   blacklist: Ban,
   mailheader: MailSearch,
   subnet: Calculator,
+  transfer: Timer,
 };
 
 export const GUIDE_ICONS: Record<Guide, LucideIcon> = { site: GlobeX, receive: Inbox, junk: MailWarning, moved: Truck, owner: UserSearch };

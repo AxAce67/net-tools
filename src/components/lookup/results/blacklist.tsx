@@ -36,10 +36,15 @@ export function BlacklistResult({ data, t, locale }: ResultProps<BlacklistData>)
   const unavailable = all.filter((r) => r.status === 'unavailable').length;
   return (
     <>
-      <Hero tone={listed.length ? 'bad' : all.length > unavailable ? 'good' : 'neutral'} note={listed.length ? listText(locale, listed) : fill(b.checked, { count: all.length - unavailable })}>
+      <Hero tone={listed.length ? 'bad' : unavailable ? 'neutral' : 'good'} note={listed.length ? listText(locale, listed) : fill(b.checked, { count: all.length - unavailable })}>
         {listed.length ? fill(b.summaryListed, { count: listed.length }) : all.length > unavailable ? b.summaryClean : b.unavailable}
       </Hero>
-      <div className="mt-8">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-sm tabular-nums">
+        <span>{b.listed} {listed.length}</span>
+        <span>{b.clean} {all.length - unavailable - listed.length}</span>
+        <span>{b.unavailable} {unavailable}</span>
+      </div>
+      <div className="mt-5">
         {data.kind === 'domain' && (
           <Card title={b.domainLists}>
             <Lists results={data.domain.results} b={b} />

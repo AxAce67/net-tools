@@ -35,7 +35,7 @@ export default function LatencyTest({ t, regions }: { t: Dictionary['me']['laten
           <Footnote>{t.note}</Footnote>
         </div>
       )}
-      <ClockPanel/>
+      <div id="clock" className="scroll-mt-24"><ClockPanel/></div>
       <div className="mt-6">
         <WorldMap
           points={[...AGENTS.map((a) => ({ lat: a.lat, lon: a.lon, label: label(a.region), kind: 'site' as const })), ...(me ? [{ lat: me.lat, lon: me.lon, label: t.you }] : [])]}

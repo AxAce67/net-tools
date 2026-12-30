@@ -14,7 +14,7 @@ import { CopyButton, ErrorBox, Waiting } from '../ui';
 import HistoryPanel from './HistoryPanel';
 import SearchBox from '../SearchBox';
 import { fill } from '@/i18n/text';
-import { GUIDES, isGuide, nextStep, stepHref } from './guides';
+import { GUIDES, isGuide, nextStep, stepHref, webAction } from './guides';
 import { EXAMPLES, fetchTool, type Snapshot, type Tool } from './tools';
 import { BgpResult } from './results/bgp';
 import { BlacklistResult } from './results/blacklist';
@@ -103,11 +103,29 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
     if (value && value === query) {
       answers.forget(key);
       setAttempt((n) => n + 1);
-    } else if (value) router.push(`${pathname}?${new URLSearchParams({ q: value, ...extras, ...(isGuide(guide) ? { guide } : {}) })}`);
+    } else if (value) router.push(`${pathname}?${new URLSearchParams({ q: value, ...extras, ...(isGuide(guide) ? { guide } : {}), ...(scope ? { scope } : {}) })}`);
   }
 
   const guide = params.get('guide');
-  const next = isGuide(guide) ? nextStep(guide, tool) : null;
+  const failure = tool === 'http' && state?.status === 'error' ? webAction({ error: state.error }) : null;
+  const follow = failure === 'dns' || failure === 'ssl' || failure === 'ping' ? failure : null;
+  const scope = guide === 'moved' && ['mail','web'].includes(params.get('scope') ?? '') ? params.get('scope') : null;
+  function suggestedStep() {
+    if (!isGuide(guide)) return null;
+    if (guide === 'owner' && tool === 'ipinfo') return null;
+    if (scope === 'mail' && tool === 'dns') return 'mail';
+    if (scope === 'web' && tool === 'ssl') return null;
+    if (guide === 'site' && tool === 'http') {
+      if (state?.status === 'error') return follow;
+      if (state?.status === 'done' && 'hops' in state.result.data) {
+        const { final, challenged } = state.result.data;
+        if (challenged || final.status >= 300) return null;
+      }
+    }
+    return nextStep(guide, tool);
+  }
+  const next = suggestedStep();
+  const ja = locale === 'ja';
 
   return (
     <ToolFrame tool={tool} query={query} title={t.tools[tool].name} lead={t.tools[tool].description} t={t} names={names} locale={locale}>
@@ -129,10 +147,26 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
       <div className={state?.status === 'done' ? 'mt-1' : 'mt-4'}>
         {state?.status === 'loading' && <Waiting label={t.checking} />}
         {state?.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
+        {follow && (
+          <div className="mt-3 rounded-3xl bg-card px-5 py-4 text-[15px]">
+            {follow === 'dns' ? ja ? '名前解決で止まりました。DNS の応答と委任先を確認してください。' : 'Check DNS answers and delegation.'
+              : follow === 'ssl' ? ja ? '証明書の検証で止まりました。有効期限と対象ホスト名を確認してください。' : 'Check the certificate expiry and hostname.'
+              : ja ? '接続が完了しませんでした。複数の拠点から応答を比較できます。Ping だけで Web の停止は判定できません。' : 'Compare reachability across regions. A failed ping alone does not prove a web outage.'}
+            {guide !== 'site' && <Link className="mt-2 block w-fit" href={stepHref(locale, 'site', follow, query)}>{t.tools[follow].name} →</Link>}
+          </div>
+        )}
         {state?.status === 'done' && (
           <>
-            <Result result={state.result} t={t} common={common} locale={locale} />
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-muted-foreground">
+            {guide === 'owner' && tool === 'ipinfo' && 'addresses' in state.result.data && (
+              <div className="mb-3 rounded-3xl bg-card px-5 py-3">
+                <p className="text-sm">{ja ? 'BGP で確認する IP を選択' : 'Choose an IP to inspect in BGP'}</p>
+                {state.result.data.addresses.map(({ip}) => (
+                  <Link key={ip} className="block break-all py-1.5 font-mono text-sm" href={stepHref(locale, 'owner', 'bgp', ip)}>{ip} →</Link>
+                ))}
+              </div>
+            )}
+            <Result key={key} result={state.result} t={t} common={common} locale={locale} />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-2 text-[13px] text-muted-foreground">
               <span title={t.cacheNote}>
                 {t.received} <time dateTime={state.result.receivedAt}>{new Date(state.result.receivedAt).toLocaleString(locale)}</time>
                 {' · '}{state.result.elapsedMs} ms
@@ -153,7 +187,7 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
         {isGuide(guide) && (state?.status === 'error' || state?.status === 'done') && (
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
             {next && (
-              <Link href={stepHref(locale, guide, next, query)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 py-2 text-[15px] font-medium text-primary-foreground hover:no-underline">
+              <Link href={stepHref(locale, guide, next, query) + (scope ? '&scope=' + scope : '')} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 py-2 text-[15px] font-medium text-primary-foreground hover:no-underline">
                 {fill(t.guideNext, { step: t.guides[guide].steps[(GUIDES[guide] as readonly string[]).indexOf(next)] })}
                 <ArrowRight aria-hidden className="size-4 shrink-0" />
               </Link>

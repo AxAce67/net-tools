@@ -47,7 +47,7 @@ export function Status({ ok, children }: { ok: boolean | null; children: ReactNo
 /** A headed section. */
 export function Card({ title, aside, children }: { title?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mt-8 first:mt-0">
+    <section className="mt-5 first:mt-0">
       {title && (
         <header className="mb-2.5 flex items-center justify-between gap-3 px-1">
           <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -179,12 +179,12 @@ const VERDICT_COLOUR: Record<Tone, string> = { good: 'text-good', warn: 'text-wa
 export function Hero({ children, note, tone = 'neutral', extra }: { children: ReactNode; note?: ReactNode; tone?: Tone; /** Under the answer, across the card (a bar). */ extra?: ReactNode }) {
   const Icon = VERDICT_ICON[tone];
   return (
-    <div className={cn('mb-3 flex gap-2.5 rounded-3xl p-5 text-foreground sm:gap-3 sm:p-6',
+    <div className={cn('mb-3 flex gap-2.5 rounded-3xl px-5 py-4 text-foreground sm:gap-3 sm:px-6 sm:py-5',
       tone === 'neutral' ? 'bg-card' : { good: 'bg-good-soft', warn: 'bg-warn-soft', bad: 'bg-bad-soft' }[tone],
     )}>
       {Icon && <Icon aria-hidden className={cn('mt-1 size-6 shrink-0 sm:size-7', VERDICT_COLOUR[tone])} />}
       <div className="min-w-0 flex-1">
-        <p className="text-balance text-[21px] font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-[26px]">{children}</p>
+        <p className="text-balance text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-2xl">{children}</p>
         {note && <p className={cn('mt-1 text-[15px] [overflow-wrap:anywhere]', (tone === 'neutral' || tone === 'good') && 'text-muted-foreground')}>{note}</p>}
         {extra}
       </div>
