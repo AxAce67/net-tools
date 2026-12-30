@@ -172,3 +172,16 @@ export function runBy(kind: 'dns' | 'mail', data: StackData, s: Dictionary['look
   if (!server) return s.unknown;
   return withNote(locale, server.own ? s.own : server.host, server.own ? [server.host, server.org].filter(Boolean).join(' / ') : server.org);
 }
+
+/** A mixed MX or NS category still has some AAAA records, even when no category is complete. */
+export function ipv6Verdict(items: { ok: Ok }[], x: Dictionary['lookup']['ipv6']) {
+  const counted = items.filter((item) => item.ok !== 'info');
+  const good = counted.filter((item) => item.ok === true).length;
+  const partial = good > 0 || counted.some((item) => item.ok === null);
+  const complete = counted.length > 0 && good === counted.length;
+  return {
+    tone: (complete ? 'good' : partial ? 'warn' : 'bad') as Tone,
+    headline: complete ? x.all : partial ? x.part : x.nothing,
+    note: fill(x.outOf, { n: good, total: counted.length }),
+  };
+}

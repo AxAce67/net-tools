@@ -3,6 +3,7 @@
 import { DualStack } from './Series';
 
 import { fill } from '@/i18n/text';
+import { ipv6Verdict } from '@/lib/verdicts';
 import type { Ipv6Data } from '@/lib/server/ipv6Check';
 import { Checks, Footnote, Hero, More, Table } from '../../ui';
 import { Lines, type ResultProps } from './shared';
@@ -21,13 +22,10 @@ export function Ipv6Result({ data, t, common }: ResultProps<Ipv6Data>) {
     { ok: mx.ok, label: x.mail, value: data.mx.length ? mx.value : x.noMx },
     { ok: ns.ok, label: x.dns, value: ns.value },
   ];
-  const counted = items.filter((item) => item.ok !== 'info');
-  const good = counted.filter((item) => item.ok === true).length;
+  const verdict = ipv6Verdict(items, x);
   return (
     <>
-      <Hero tone={good === counted.length ? 'good' : good ? 'warn' : 'bad'} note={fill(x.outOf, { n: good, total: counted.length })}>
-        {good === counted.length ? x.all : good ? x.part : x.nothing}
-      </Hero>
+      <Hero tone={verdict.tone} note={verdict.note}>{verdict.headline}</Hero>
       <Checks items={items} />
       <DualStack host={data.domain} common={common}/>
       <Footnote>{x.note}</Footnote>

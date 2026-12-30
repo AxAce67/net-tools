@@ -22,7 +22,7 @@ import type { SubdomainsData } from '../server/subdomains.ts';
 import type { SslData } from '../server/tls.ts';
 import type { WorldDns, WorldPing } from '../server/world.ts';
 import { subnetOf } from '../subnet.ts';
-import { checkLists, checkMark, checkText, companyName, dnsVerdict, pingStats, pingVerdict, propagationVerdict, expiryTone, gradeOf, issuerName, rpkiTone, runBy, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
+import { ipv6Verdict, checkLists, checkMark, checkText, companyName, dnsVerdict, pingStats, pingVerdict, propagationVerdict, expiryTone, gradeOf, issuerName, rpkiTone, runBy, scoreTone, smtpVerdict, type CheckItem, type Ok } from '../verdicts.ts';
 import type { Block, Line, Page } from './print.ts';
 
 // Each tool's answer for a terminal: the same verdict and words as its view in
@@ -408,12 +408,9 @@ export const ipv6: View<Ipv6Data> = (data, { t }) => {
   };
   const one = (label: string, addresses: string[]) => ({ ok: addresses.length > 0, label, value: addresses.length ? x.yes : x.no });
   const lines = [one(x.web, data.web), ...(data.www ? [one(x.www, data.www)] : []), { label: x.mail, ...(data.mx.length ? group(data.mx) : { ok: 'info' as const, value: x.noMx }) }, { label: x.dns, ...group(data.ns) }];
-  const counted = lines.filter((line) => line.ok !== 'info');
-  const good = counted.filter((line) => line.ok === true).length;
+  const verdict = ipv6Verdict(lines, x);
   return {
-    tone: good === counted.length ? 'good' : good ? 'warn' : 'bad',
-    headline: good === counted.length ? x.all : good ? x.part : x.nothing,
-    note: fill(x.outOf, { n: good, total: counted.length }),
+    ...verdict,
     blocks: [{ lines }, { title: x.aaaa, lines: [{ label: data.domain, value: orDash(data.web) }, ...(data.www ? [{ label: `www.${data.domain}`, value: orDash(data.www) }] : []), ...[...data.mx, ...data.ns].map((h) => ({ label: h.host, value: orDash(h.aaaa) }))] }],
     foot: x.note,
   };

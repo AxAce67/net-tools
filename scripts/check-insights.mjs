@@ -32,7 +32,8 @@ if (process.argv.includes('--live')) {
   assert.ok(paths.some(r=>r.paths?.length));
   const clock = await read('clock');
   assert.ok(clock.end >= clock.start);
-  assert.equal(clock.server, 'ntp-jp.aki.sh');
+  assert.ok(['ntp-sg.aki.sh', 'ntp-us.aki.sh'].includes(clock.server));
+  assert.deepEqual(clock.peers.map(p => p.server), ['ntp-sg.aki.sh', 'ntp-us.aki.sh']);
   assert.ok(clock.sample?.stratum >= 1 && clock.sample.stratum <= 15, 'No valid NTP sample');
   console.log({ resolvers:dns.map(r=>[r.resolver,r.samples.length]), tcp:protocols.tcp?.version, quic:protocols.quic?.version, snapshots:paths.filter(r=>r.paths?.length).length, ntp:!!clock.sample });
 }

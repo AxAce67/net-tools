@@ -21,6 +21,25 @@ export function clockSample(t1: number, t2: number, t3: number, t4: number) {
   return { offset: Math.round((t2 - t1 + (t3 - t4)) / 2), delay: Math.max(0, Math.round(t4 - t1 - (t3 - t2))) };
 }
 
+// Positive offsets mean the remote clock is ahead. Use one full exchange
+// per peer. A disjoint pair of half-RTT ranges cannot support one estimate.
+export function compareClocks(data: Partial<Record<'sg' | 'us', unknown>>) {
+  const peers = (['sg', 'us'] as const).map((region) => {
+    const server = `ntp-${region}.aki.sh`;
+    const raw = data[region];
+    if (!raw || typeof raw !== 'object') return { server, sample: null };
+    const { sent, received, transmitted, end, stratum } = raw as Record<string, number>;
+    const timing = clockSample(sent, received, transmitted, end);
+    const valid = timing && timing.delay <= 3000 && Number.isInteger(stratum) && stratum >= 1 && stratum <= 15;
+    return { server, sample: valid ? { ...timing, stratum, measuredAt: end } : null };
+  });
+  const usable = peers.flatMap(({ server, sample }) => sample ? [{ server, sample }] : []).sort((a, b) => a.sample.delay - b.sample.delay);
+  const [a, b] = usable;
+  const conflict = !!b && Math.abs(a.sample.offset - b.sample.offset) > (a.sample.delay + b.sample.delay) / 2 + 2;
+  const chosen = conflict ? null : a;
+  return { peers, conflict, server: chosen?.server ?? null, sample: chosen?.sample ?? null };
+}
+
 // Keep all four timestamps from one exchange. A long initial HTTP connection
 // or a queued response can otherwise dominate the estimated offset.
 export function bestClockReading<T extends { start: number; end: number; data: { start: number; end: number } }>(readings: T[]) {

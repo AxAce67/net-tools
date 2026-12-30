@@ -1,8 +1,8 @@
 import { Agent, fetch as dohFetch } from 'undici';
 import { execFile } from 'node:child_process';
-import { createSocket } from 'node:dgram';
-import { percentile, clockSample, routePaths } from '../measurement';
-import { askAll } from './agents';
+import { remoteClocks } from '../../../agent/ntp.mjs';
+import { percentile, compareClocks, routePaths } from '../measurement';
+import { askAll, askAgent } from './agents';
 import { mtuReply, webReply } from './agentClient';
 import { encodeQuestion, parseAnswers } from './dnsTcp';
 import { rcodeName } from './doh';
@@ -105,52 +105,13 @@ async function pathHistory(ip: string) {
   );
 }
 
-// Only the fixed time service can be queried. Bind the reply to this request.
-export function ntp() {
-  return new Promise<{ offset: number; delay: number; stratum: number }>((resolve, reject) => {
-    const socket = createSocket('udp4');
-    let closed = false;
-    function finish(success?: { offset: number; delay: number; stratum: number }) {
-      if (closed) return;
-      closed = true;
-      clearTimeout(timer);
-      socket.close();
-      if (success) resolve(success);
-      else reject(Error('lookup_failed'));
-    }
-    const timer = setTimeout(finish, 3000);
-    socket.on('error', () => finish());
-    const packet = Buffer.alloc(48);
-    packet[0] = 0x23;
-    let sent = 0;
-    socket.on('message', (data) => {
-      const end = Date.now();
-      if (
-        data.length < 48 ||
-        (data[0] & 7) !== 4 ||
-        data[0] >> 6 === 3 ||
-        data[1] < 1 ||
-        data[1] > 15 ||
-        !data.subarray(24, 32).equals(packet.subarray(40))
-      )
-        return;
-      // Use the NTP era nearest this request, including after the 2036 wrap.
-      const read = (i: number) => {
-        const seconds = data.readUInt32BE(i) - 2208988800 + data.readUInt32BE(i + 4) / 2 ** 32;
-        return (seconds + Math.round((sent / 1000 - seconds) / 2 ** 32) * 2 ** 32) * 1000;
-      };
-      const sample = clockSample(sent, read(32), read(40), end);
-      finish(sample ? { ...sample, stratum: data[1] } : undefined);
-    });
-    // The JP container can reach chrony locally, without NAT on UDP/123.
-    socket.connect(123, process.env.NTP_JP_ADDRESS || 'ntp-jp.aki.sh', () => {
-      if (closed) return;
-      sent = Date.now();
-      packet.writeUInt32BE((Math.floor(sent / 1000) + 2208988800) >>> 0, 40);
-      packet.writeUInt32BE(Math.floor(((sent % 1000) * 2 ** 32) / 1000), 44);
-      socket.send(packet);
-    });
-  });
+async function measureClocks() {
+  if (process.env.NTP_VIA_AGENT !== '1') return compareClocks(await remoteClocks());
+  const response = await askAgent('jp', '/measure/clock', 4500);
+  if (!response.ok) throw Error('clock_unavailable');
+  const data = await response.json();
+  if (data?.region !== 'jp') throw Error('invalid_response');
+  return compareClocks(data);
 }
 
 export const insights = {
@@ -161,8 +122,8 @@ export const insights = {
   regions: (host: string) => askAll('/measure/web?' + new URLSearchParams({ host }), 12000, webReply),
   clock: async () => {
     const start = Date.now();
-    const sample = await cached('clock:ntp', 15000, ntp).catch(() => null);
-    return { start, end: Date.now(), sample, server: 'ntp-jp.aki.sh' };
+    const clocks = await cached('clock:ntp', 15000, measureClocks).catch(() => compareClocks({}));
+    return { start, end: Date.now(), ...clocks };
   },
 };
 export type Insights = { [K in keyof typeof insights]: Awaited<ReturnType<(typeof insights)[K]>> };

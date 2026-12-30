@@ -257,26 +257,45 @@ export function ClockPanel() {
       title={ja ? '時刻のずれ・NTP' : 'Clock offset and NTP'}
       note={
         ja
-          ? '最大 3 回測り、往復時間が最短の結果から端末と大阪のサーバーの時差を推定します。プラスはサーバーの時計が進んでいることを示します。'
-          : 'Estimated difference from Osaka using the shortest of up to three round trips. Positive means the server is ahead.'
+          ? '端末と大阪の時差を最大 3 回測り、往復時間が最短の結果を使います。大阪の時計はシンガポールと米国の NTP サーバーで確認します。'
+          : 'We use the fastest of up to three browser round trips to Osaka. Two NTP servers in Singapore and the US check the Osaka clock.'
       }
     >
       {(r, start, end) => {
         const local = clockSample(start, r.start, r.end, end);
+        const offset = local && r.sample ? local.offset + r.sample.offset : null;
+        const uncertainty = local && r.sample ? Math.ceil((local.delay + r.sample.delay) / 2) + 2 : 0;
+        const ms = (n: number) => (n > 0 ? '+' : '') + n + ' ms';
         return (
           <>
+            <Row label={ja ? '端末の時計のずれ' : 'Device clock offset'}>
+              {offset === null
+                ? ja ? '推定できません' : 'Unavailable'
+                : Math.abs(offset) <= uncertainty
+                  ? ja ? `通信遅延の範囲内（推定 ${ms(-offset)}）` : `Within network uncertainty (estimate ${ms(-offset)})`
+                : ja ? `約 ${Math.abs(offset)} ms ${offset > 0 ? '遅れ' : '進み'}`
+                : `About ${Math.abs(offset)} ms ${offset > 0 ? 'behind' : 'ahead'}`}
+            </Row>
+            <Footnote>
+              {r.conflict
+                ? ja ? '2 台の時刻が通信遅延を考慮しても一致しません。' : 'The two clocks disagree beyond the network delay estimates.'
+                : !r.sample || !local
+                  ? ja ? '有効な測定結果が足りません。再測定してください。' : 'Insufficient valid readings. Try again.'
+                  : ja ? `${r.server} を基準に推定。通信遅延と丸めによる誤差の目安は ±${uncertainty} ms です。`
+                  : `Estimated against ${r.server}. Estimated network and rounding uncertainty ±${uncertainty} ms.`}
+            </Footnote>
             <Table
               columns={[ja ? '比較先' : 'Clocks', ja ? '時差' : 'Offset', 'RTT']}
               rows={[
-                [ja ? '端末 → サーバー' : 'Browser → server', local ? local.offset + ' ms' : '—', local ? local.delay + ' ms' : '—'],
+                [ja ? '端末 → 大阪' : 'Device → Osaka', local ? ms(local.offset) : '—', local ? local.delay + ' ms' : '—'],
+                ...r.peers.map(({ server, sample }) => [
+                  <span key={server}>{server}<small className="block text-muted-foreground">{sample ? 'Stratum ' + sample.stratum : ja ? '応答なし' : 'No reply'}</small></span>,
+                  sample ? ms(sample.offset) : '—',
+                  sample ? sample.delay + ' ms' : '—',
+                ]),
               ]}
             />
-            <Row label={r.server}>
-              {r.sample
-                ? `Stratum ${r.sample.stratum} · RTT ${r.sample.delay} ms`
-                : ja ? 'NTP の応答を確認できませんでした' : 'No valid NTP reply'}
-            </Row>
-            <Footnote>{ja ? '本番環境では NTP が Web と同じホストで稼働しています。応答の確認用で、時計の正確さは検証できません。' : 'In production, NTP runs on the same host. This checks availability, not independent time accuracy.'}</Footnote>
+            <Footnote>{ja ? 'NTP の時差は大阪が基準です。プラスは比較先の時計が進んでいることを示します。NTP の測定結果は 15 秒間共有されます。' : 'NTP offsets are relative to Osaka. Positive means the remote clock is ahead. NTP readings are shared for 15 seconds.'}</Footnote>
           </>
         );
       }}

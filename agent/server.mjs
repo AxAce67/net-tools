@@ -10,6 +10,7 @@ import { request as httpsRequest } from 'node:https';
 import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import dgram from 'node:dgram';
+import { remoteClocks } from './ntp.mjs';
 import { execFile } from 'node:child_process';
 import { lookup, Resolver } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
@@ -229,6 +230,7 @@ async function measure(req, res, url) {
   running++;
   try {
     const kind = url.pathname.split('/')[2];
+    if (kind === 'clock' && REGION === 'jp') return send(res, 200, { region: REGION, ...(await remoteClocks(true)) });
     if (kind === 'dns') return send(res, 200, { region: REGION, ...(await dnsQuery(url.searchParams.get('name') ?? '', (url.searchParams.get('type') ?? 'A').toUpperCase())) });
     if (kind === 'leak') {
       const entry = leaks.get((url.searchParams.get('id') ?? '').toLowerCase());

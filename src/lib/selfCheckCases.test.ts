@@ -24,7 +24,7 @@ test('names are unique', () => {
 
 test('the clock endpoint must have a usable NTP reply even when HTTP succeeds', () => {
   const clock = named('NTP');
-  const server = 'ntp-jp.aki.sh';
+  const server = 'ntp-sg.aki.sh';
   assert.ok(judge(clock, 200, { server, sample: null }));
   assert.ok(judge(clock, 200, { server, sample: { stratum: 16, delay: 1 } }));
   assert.equal(judge(clock, 200, { server, sample: { stratum: 2, delay: 0 } }), null);

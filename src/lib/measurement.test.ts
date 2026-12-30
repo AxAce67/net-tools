@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bestClockReading, clockSample, mappingChanged, percentile, routePaths } from './measurement.ts';
+import { compareClocks, bestClockReading, clockSample, mappingChanged, percentile, routePaths } from './measurement.ts';
 import { mtuReply, webReply } from './server/agentClient.ts';
 
 test('P95 uses observed samples, not zeros for lost replies', () => {
@@ -46,4 +46,19 @@ test('clock readings discard queue delays and ignore impossible samples', () => 
   const invalid = { start: 800, data: { start: 850, end: 900 }, end: 801 };
   assert.equal(bestClockReading([slow, quick, invalid]), quick);
   assert.equal(bestClockReading([invalid]), undefined);
+});
+
+test('only remote NTP peers can correct the web host clock', () => {
+  const sg = { sent: 1000, received: 1043, transmitted: 1044, end: 1081, stratum: 2 };
+  const us = { ...sg, received: 1058, transmitted: 1059, end: 1121 };
+  const paired = compareClocks({ us, sg });
+  assert.equal(paired.server, 'ntp-sg.aki.sh');
+  assert.equal(paired.sample?.offset, 3);
+  assert.equal(paired.sample?.delay, 80);
+  assert.equal(compareClocks({ us, sg: { ...sg, stratum: 16 } }).server, 'ntp-us.aki.sh');
+  assert.equal(compareClocks({ sg: null, us: { ...us, end: NaN } }).sample, null);
+  const conflict = compareClocks({ sg, us: { ...us, received: 1500, transmitted: 1501 } });
+  assert.ok(conflict.conflict);
+  assert.equal(conflict.sample, null);
+  assert.equal(conflict.peers.length, 2);
 });
