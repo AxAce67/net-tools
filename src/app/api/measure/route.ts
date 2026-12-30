@@ -10,8 +10,8 @@ function checked<T extends PingData | RouteData>(data: T): T {
   return data;
 }
 
-const ping = diagnosticRoute('ping', ({ target, options }) => pingFromAll(target, options.family ?? null).then(checked));
-const route = diagnosticRoute('route', ({ target, options }) => routeFromAll(target, options.family ?? null).then(checked));
+const ping = diagnosticRoute('ping', ({ target, options },_request,notify) => pingFromAll(target, options.family ?? null,notify).then(checked));
+const route = diagnosticRoute('route', ({ target, options },_request,notify) => routeFromAll(target, options.family ?? null,notify).then(checked));
 
 export function GET(request: NextRequest) {
   return request.nextUrl.searchParams.get('kind') === 'route' ? route(request) : ping(request);

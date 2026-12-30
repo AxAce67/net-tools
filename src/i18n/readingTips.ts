@@ -56,6 +56,17 @@ const webrtc: Tip = [
   'Checks addresses available to the browser. Privacy controls can leave too little information to compare.',
 ];
 export const readingTips: Record<string, Tip[]> = {
+  aggregate: [['CIDR', '入力した範囲に含まれないアドレスは追加しません。', 'Only the addresses covered by the inputs are included.']],
+  range: [['IP', '開始と終了の両方を含みます。', 'Both endpoints are included.']],
+  overlap: [['CIDR', 'ホスト部分を除いたネットワーク同士を比較します。', 'Host bits are cleared before comparing the networks.']],
+  ipv6format: [['IPv6', '表記が違っても同じ 128 ビットの値を表します。', 'Each form represents the same 128-bit address.']],
+  mac: [['OUI', '登録先は端末のブランドと異なる場合があります。', 'The registrant can differ from the device brand.']],
+  idn: [['IDN', '見た目が似た文字でも異なるドメインになることがあります。', 'Similar-looking characters can belong to different domains.']],
+  url: [['URL', '入力先にはアクセスしません。', 'The entered URL is never visited.']],
+  har: [['HAR', 'リクエストは並行するため、所要時間の合計は読み込み時間と異なります。', 'Requests can overlap. Total request time differs from page load time.']],
+  resolvers: [['DoH', '測定元はこのサービスのサーバーです。経路やキャッシュで結果は変わります。', 'Measured from our server. Routes and cache state affect results.']],
+  delegation: [['NS', '親から委任情報を取得できない場合は未確認と表示します。', 'An unavailable parent referral is marked unverified.']],
+
   ping: [
     delay,
     [

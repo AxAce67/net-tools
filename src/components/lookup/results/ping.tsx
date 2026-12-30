@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import type {Progress} from '@/lib/progress';
+import RegionProgress from '../RegionProgress';
 import { MtuPanel } from './Insights';
 import { DualStack, Series } from './Series';
 
@@ -11,7 +13,7 @@ import RegionStatusPanel from './RegionStatusPanel';
 import { AGENTS, type Region } from '@/lib/agents';
 import { average, routeMap } from '@/lib/routeMap';
 import type { PingData, RouteData } from '@/lib/server/measure';
-import { Card, pill, ErrorBox, Footnote, Hero, Loading, More, RunButton, Table } from '../../ui';
+import { Card, pill, ErrorBox, Footnote, Hero, More, RunButton, Table } from '../../ui';
 import WorldMap from '../../WorldMap';
 import { useKept } from '../../useKept';
 import { fetchTool } from '../tools';
@@ -19,7 +21,7 @@ import Choice from './Choice';
 import { ToolLink, type ResultProps } from './shared';
 import World from './World';
 
-type RouteState = { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: string } | { status: 'done'; results: RouteData['results'] };
+type RouteState = { status: 'idle' } | { status: 'loading';progress?:Progress[] } | { status: 'error'; error: string } | { status: 'done'; results: RouteData['results'] };
 
 export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
   const m = t.measure;
@@ -28,7 +30,7 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
 
   async function loadRoute() {
     setRoute({ status: 'loading' });
-    const result = await fetchTool('route', data.host, family ? { family } : {});
+    const result = await fetchTool('route', data.host, family ? { family } : {},row=>setRoute(prev=>prev.status==='loading'?{...prev,progress:[...prev.progress??[],row]}:prev));
     setRoute(result.ok ? { status: 'done', results: result.data.results } : { status: 'error', error: result.error });
   }
 
@@ -146,7 +148,7 @@ export function PingResult({ data, t, common, locale }: ResultProps<PingData>) {
             <ErrorBox message={t.errors[route.error] ?? m.failed} />
           </div>
         )}
-        {route.status === 'loading' && <Loading label={m.routeRunning} />}
+        {route.status === 'loading' && <RegionProgress rows={route.progress??[]} common={common} t={t}/>}
 
         <div className="mt-4">
           <WorldMap

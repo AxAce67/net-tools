@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { cn } from 'cn';
 import { Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
-import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
-import { kindOf } from '@/lib/query';
-import { toolsFor } from './lookup/tools';
+import type { Entry } from './lookup/ToolFinder';
+import { suggestions } from './lookup/suggestions';
 import { applyTheme, toggleTheme } from './theme';
 import { useKept } from './useKept';
 
@@ -28,7 +28,13 @@ function LanguageLink({ locale }: { locale: Locale }) {
   const query = params.toString();
   const other: Locale = locale === 'ja' ? 'en' : 'ja';
   return (
-    <Link href={`/${other}${rest}${query ? `?${query}` : ''}`} hrefLang={other} replace scroll={false} className="inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm text-muted-foreground hover:bg-accent hover:no-underline sm:px-3">
+    <Link
+      href={`/${other}${rest}${query ? `?${query}` : ''}`}
+      hrefLang={other}
+      replace
+      scroll={false}
+      className="inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-sm text-muted-foreground hover:bg-accent hover:no-underline sm:px-3"
+    >
       <Languages aria-hidden className="size-4" />
       <span className="max-sm:sr-only">{other === 'ja' ? '日本語' : 'English'}</span>
     </Link>
@@ -39,7 +45,13 @@ function ThemeButton({ label }: { label: string }) {
   // Switching the language rebuilds <html>, and the mark on it is lost.
   useLayoutEffect(applyTheme, []);
   return (
-    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className="inline-flex h-10 w-9 sm:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent">
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      title={label}
+      className="inline-flex h-10 w-9 sm:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+    >
       <Moon aria-hidden className="size-4 dark:hidden" />
       <Sun aria-hidden className="hidden size-4 dark:block" />
     </button>
@@ -50,7 +62,18 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
   const rest = useRest(locale);
   const items = [
     { href: '', label: nav.connection, icon: Wifi, current: rest === '' || rest.startsWith('/me/') },
-    { href: '/lookup', label: nav.tools, icon: Wrench, current: rest.startsWith('/lookup') || ['/dnssec','/rpki','/certificate','/transfer'].includes(rest) || rest === '/subnet' || rest === '/mailheader' || rest.startsWith('/guide/') },
+    {
+      href: '/lookup',
+      label: nav.tools,
+      icon: Wrench,
+      current:
+        rest.startsWith('/tools/') ||
+        rest.startsWith('/lookup') ||
+        ['/dnssec', '/rpki', '/certificate', '/transfer'].includes(rest) ||
+        rest === '/subnet' ||
+        rest === '/mailheader' ||
+        rest.startsWith('/guide/'),
+    },
   ];
   return (
     <nav className="flex text-sm sm:gap-1">
@@ -85,17 +108,33 @@ function Mark() {
 }
 
 /** Look something up from a page that has no search box of its own: opens the first tool for it, or the list of tools. */
-function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
+function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry>; locale: Locale; label: string }) {
   const router = useRouter();
   const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useKept('quick', '');
+  const [active, choose] = useState(-1);
+  const [focused, focus] = useState(false);
+  const options = focused ? suggestions(entries, text.trim(), locale).slice(0, 6) : [];
+  function visit(href: string) {
+    setText('');
+    choose(-1);
+    focus(false);
+    router.push(href);
+  }
   const [, setView] = useKept('finder:view', 'all');
   const [, setFinder] = useKept('finder', '');
 
   // "/" goes to the box, as on the list of tools.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return;
+      if (
+        event.key !== '/' ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')
+      )
+        return;
       if (!box.current?.offsetParent) return; // not shown on a narrow screen
       event.preventDefault();
       box.current.focus();
@@ -110,11 +149,9 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
       onSubmit={(event) => {
         event.preventDefault();
         const query = text.trim();
-        const q = encodeURIComponent(query);
-        const [tool] = toolsFor(query);
+        const target = options[active] ?? options[0];
+        if (target) return visit(target.href);
         setText('');
-        if (kindOf(query) === 'cidr') return router.push(`/${locale}/subnet?q=${q}`);
-        if (tool) return router.push(`/${locale}/lookup/${tool}?q=${q}`);
         setView('all');
         setFinder(query);
         router.push(`/${locale}/lookup`);
@@ -125,7 +162,32 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
       <input
         ref={box}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={!!options.length}
+        aria-controls="quick-options"
+        aria-activedescendant={options[active] ? 'quick-' + active : undefined}
+        onFocus={() => focus(true)}
+        onBlur={() => {
+          focus(false);
+          choose(-1);
+        }}
+        onChange={(event) => {
+          setText(event.target.value);
+          choose(-1);
+          focus(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Escape') {
+            focus(false);
+            choose(-1);
+          }
+          if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            e.preventDefault();
+            choose(e.key === 'ArrowDown' ? (active + 1) % options.length : active <= 0 ? options.length - 1 : active - 1);
+          }
+        }}
         placeholder={label}
         aria-label={label}
         enterKeyHint="search"
@@ -135,25 +197,62 @@ function QuickSearch({ locale, label }: { locale: Locale; label: string }) {
         autoComplete="off"
         className="h-10 w-full rounded-full border border-transparent bg-muted pr-4 pl-10 text-sm outline-none placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary"
       />
+      <ul
+        role="listbox"
+        aria-label={label}
+        id="quick-options"
+        hidden={!options.length}
+        className="absolute inset-x-0 top-12 rounded-2xl border bg-card p-2 shadow-lg"
+      >
+        {options.map((item, i) => (
+          <li
+            role="option"
+            aria-selected={active === i}
+            key={item.id}
+            id={'quick-' + i}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => visit(item.href)}
+            className="cursor-pointer truncate rounded-xl px-3 py-2 text-sm hover:bg-accent aria-selected:bg-secondary"
+          >
+            {item.name}
+          </li>
+        ))}
+      </ul>
     </form>
   );
 }
 
-export default function AppShell({ locale, nav, footer, children }: { locale: Locale; nav: Nav; footer: ReactNode; children: ReactNode }) {
+export default function AppShell({
+  locale,
+  nav,
+  footer,
+  children,
+  entries,
+}: {
+  entries: Record<string, Entry>;
+  locale: Locale;
+  nav: Nav;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
   const rest = useRest(locale);
-  const hasSearch = /^\/(lookup|dnssec|rpki|certificate|transfer|subnet|mailheader|guide)(\/|$)/.test(rest);
+  const hasSearch = /^\/(tools|lookup|dnssec|rpki|certificate|transfer|subnet|mailheader|guide)(\/|$)/.test(rest);
   return (
     <div className="flex min-h-dvh flex-col">
       {/* A bar that floats over the page. The ground behind its upper half hides what scrolls past above it. */}
       <header className="pointer-events-none sticky top-0 z-30 bg-linear-to-b from-background from-60% to-transparent to-60% px-3 pt-2 sm:px-8 sm:pt-3">
         <div className="pointer-events-auto mx-auto flex h-13 max-w-[68rem] items-center gap-1 rounded-full border border-border bg-card pr-1.5 pl-2.5 whitespace-nowrap sm:h-14 sm:pr-2 sm:pl-3">
-          <Link href={`/${locale}`} aria-label="net.aki.sh" className="flex h-10 items-center gap-2 pr-1 text-[17px] font-semibold tracking-tight text-foreground hover:no-underline sm:gap-2.5 sm:pr-4 sm:text-lg">
+          <Link
+            href={`/${locale}`}
+            aria-label="net.aki.sh"
+            className="flex h-10 items-center gap-2 pr-1 text-[17px] font-semibold tracking-tight text-foreground hover:no-underline sm:gap-2.5 sm:pr-4 sm:text-lg"
+          >
             <Mark />
             {/* Where the row is too narrow for it, the sign stands alone. */}
             <span className={locale === 'ja' ? 'max-[374px]:hidden' : 'max-[424px]:hidden'}>net.aki.sh</span>
           </Link>
           <MainNav locale={locale} nav={nav} />
-          {!hasSearch && <QuickSearch locale={locale} label={nav.search} />}
+          {!hasSearch && <QuickSearch entries={entries} locale={locale} label={nav.search} />}
           <span className={cn('ml-auto flex items-center', !hasSearch && 'lg:ml-1')}>
             <ThemeButton label={nav.theme} />
             <Suspense>

@@ -1,5 +1,6 @@
 'use client';
 
+import {useLocale} from '@/i18n/useLocale';
 import Link from 'next/link';
 
 import { ResolverPanel } from './Insights';
@@ -19,7 +20,10 @@ const withoutDot = (name: string) => name.replace(/\.$/, '');
 
 /** A record's value, with the address or host in it linked to the tool that knows more. */
 function Value({ type, data }: { type: string; data: string }) {
-  if (type === 'A' || type === 'AAAA') return <ToolLink tool="ipinfo" q={data} />;
+  const locale=useLocale();
+  if (type === 'A' || type === 'AAAA') return <><ToolLink tool="ipinfo" q={data} /><span className="flex flex-wrap gap-x-4 font-sans text-xs">
+    {['ping','bgp','ssl'].map(id=><Link key={id} className="inline-flex min-h-9 items-center" href={`/${locale}/lookup/${id}?q=${encodeURIComponent(data)}`}>{id==='ssl'?'TLS':id==='bgp'?'BGP':'ping'}</Link>)}
+  </span></>;
   if (type === 'NS' || type === 'CNAME') return <ToolLink tool="dns" q={withoutDot(data)} />;
   if (type === 'MX') {
     const [priority, host = ''] = data.split(/\s+/);
@@ -98,6 +102,8 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
   return (
     <>
       <Hero tone={verdict.tone} note={verdict.note}>{verdict.headline}</Hero>
+      <div className="flex flex-wrap gap-x-4 px-1 text-sm">{(['resolvers','delegation'] as const).map((id,i)=>
+        <Link key={id} className="py-3" href={`/${locale}/tools/${id}?q=${encodeURIComponent(data.domain)}`}>{(locale==='ja'?['リゾルバー比較','委任チェック']:['Compare resolvers','Check delegation'])[i]} →</Link>)}</div>
       {verdict.checks.length > 0 && <Checks items={verdict.checks} />}
       {differences.length > 0 && (
         <Card title={locale === 'ja' ? '回答が異なるレコード' : 'Differing answers'}>

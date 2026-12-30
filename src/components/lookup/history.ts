@@ -3,7 +3,7 @@ import { isTool, type Tool } from './tools.ts';
 
 import { isMeTest, type ME_TESTS } from '../me/tests.ts';
 
-export type AdditionalTest = typeof ME_TESTS[number] | 'dnssec' | 'rpki';
+export type AdditionalTest = typeof ME_TESTS[number] | 'dnssec' | 'rpki' | 'resolvers' | 'delegation';
 
 // Stored payloads may be stale or edited. Only show them as text, never
 // pass them back to a typed result renderer.
@@ -22,7 +22,7 @@ export function target(entry: Entry) {
 
 export function historyHref(locale: string, entry: Entry) {
   if (isMeTest(entry.tool)) return '/' + locale + '/me/' + entry.tool;
-  return '/' + locale + (isTool(entry.tool) ? '/lookup/' : '/') + entry.tool + '?' +
+  return '/' + locale + (entry.tool === 'resolvers' || entry.tool === 'delegation' ? '/tools/' : isTool(entry.tool) ? '/lookup/' : '/') + entry.tool + '?' +
     new URLSearchParams({ ...entry.parameters, q: entry.query });
 }
 
@@ -41,7 +41,7 @@ function valid(value: unknown): value is Entry {
   if (!record(value) || typeof value.tool !== 'string') return false;
   const tool = value.tool;
   const allowed: readonly string[] | null = isTool(tool) ? DIAGNOSTICS[tool].params :
-    tool === 'rpki' ? ['asn'] : tool === 'dnssec' || isMeTest(tool) ? [] : null;
+    tool === 'rpki' ? ['asn'] : tool === 'resolvers' || tool === 'delegation' || tool === 'dnssec' || isMeTest(tool) ? [] : null;
   return allowed !== null
     && typeof value.query === 'string' && !!value.query && record(value.parameters)
     && Object.keys(value.parameters).every((key) => allowed.includes(key))

@@ -1,5 +1,6 @@
 'use client';
 
+import {highlights} from './highlights';
 import { useKept } from '../useKept';
 import { isTool } from './tools';
 import Picker from '../Picker';
@@ -128,6 +129,7 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
           <details key={entryId(item)} className="border-t py-2">
             <summary className="cursor-pointer">
               {isTool(item.tool) && t.tools[item.tool].name} · {item.query} {new URLSearchParams(item.parameters).toString()}
+              <span className="block text-sm font-medium tabular-nums text-primary">{highlights(item,locale==='ja')}</span>
               <span className="ml-2 text-xs text-muted-foreground">{date(item)}</span>
             </summary>
             <div className="flex gap-5">

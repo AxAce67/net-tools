@@ -5,6 +5,18 @@ export const en: Dictionary = {
     title: 'net.aki.sh — network tools',
     description: 'IP address, IPv6 readiness, browser details, subnet calculator and other tools for looking at networks.',
   },
+  utilities: {
+    aggregate: { name: 'CIDR aggregation', description: 'Merge adjacent and overlapping networks without adding addresses.' },
+    range: { name: 'IP range converter', description: 'Convert between inclusive IP ranges and CIDR blocks.' },
+    overlap: { name: 'CIDR comparison', description: 'Check two networks for overlap and containment.' },
+    ipv6format: { name: 'IPv6 formatter', description: 'Show compressed, expanded, decimal and reverse DNS forms.' },
+    mac: { name: 'MAC vendor lookup', description: 'Look up an IEEE assignment by MAC address or OUI.' },
+    idn: { name: 'IDN converter', description: 'Convert international domain names to and from Punycode.' },
+    url: { name: 'URL inspector', description: 'Inspect URL components and decode query parameters.' },
+    har: { name: 'HAR viewer', description: 'Inspect request timings and errors in a browser network capture.' },
+    resolvers: { name: 'DNS resolver comparison', description: 'Compare response times and A records across four DNS providers.' },
+    delegation: { name: 'DNS delegation check', description: 'Compare parent referrals with NS records at each level.' },
+  },
   nav: {
     dnssec: 'DNSSEC',
     dnssecLead: 'Follow signed delegations and keys from the root to a domain.',

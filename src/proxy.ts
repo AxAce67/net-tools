@@ -65,5 +65,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except Next's own files, so the ipv4./ipv6. hosts answer on any path.
-  matcher: ['/((?!_next/|map/|profiles/|favicon.ico|icon.svg|robots.txt|sitemap.xml).*)'],
+  matcher: ['/((?!_next/|map/|profiles/|oui[.]json|favicon.ico|icon.svg|robots.txt|sitemap.xml).*)'],
 };

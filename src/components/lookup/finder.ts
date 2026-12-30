@@ -13,6 +13,13 @@ export function favorites(raw: string | null) {
 }
 
 const aliases: Record<string, string> = {
+  aggregate: 'cidr 集約 統合 merge summarize',
+  overlap: 'cidr 重複 包含 contains compare',
+  range: 'ip range cidr 範囲',
+  mac: 'oui メーカー ベンダー vendor',
+  har: 'http network requests 通信記録',
+  resolvers: 'doh google cloudflare quad9 nextdns',
+  delegation: '委任 親ゾーン ネームサーバー ns',
   speed: '速度 回線が遅い ネットが遅い wifi slow download upload speed test',
   quality: '不安定 途切れる ラグ packet loss jitter unstable',
   latency: '遅延 ping latency',

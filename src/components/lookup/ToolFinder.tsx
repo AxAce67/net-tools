@@ -7,16 +7,16 @@ import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { useKept } from '../useKept';
 import { fill } from '@/i18n/text';
-import { kindOf } from '@/lib/query';
+import { suggestions } from './suggestions';
 import { GUIDE_ICONS, TOOL_ICONS, TEST_ICONS } from '../icons';
 import { GUIDE_IDS } from './guides';
 import { LinkList, Surface, pill } from '../ui';
 import SearchBox from '../SearchBox';
-import { TOOL_GROUPS, toolsFor } from './tools';
+import { TOOL_GROUPS } from './tools';
 
 import { ME_TESTS } from '../me/tests';
 import { Favorite, useFavorites } from './Favorite';
-import { matches, search } from './finder';
+import { matches } from './finder';
 import SavedResults from './SavedResults';
 import { useHistory } from './HistoryPanel';
 
@@ -49,20 +49,15 @@ export default function ToolFinder({
   const pinned = pins.map((id) => entries[id]).filter(Boolean);
   const [input, setInput] = useKept('finder', '');
   const text = input.trim();
-  const target = encodeURIComponent(text);
-  const records = text ? history.entries.filter((item) =>
-    matches(text, [item.tool, entries[item.tool].name, item.query, new URLSearchParams(item.parameters)].join(' ')),
-  ) : history.entries;
+
+  const records = text
+    ? history.entries.filter((item) =>
+        matches(text, [item.tool, entries[item.tool].name, item.query, new URLSearchParams(item.parameters)].join(' ')),
+      )
+    : history.entries;
   const hasHistoryMatches = !starred && !saved && text && records.length > 0;
 
-  const fitting =
-    kindOf(text) === 'cidr'
-      ? [{ ...entries.subnet, href: `/${locale}/subnet?q=${target}` }]
-      : toolsFor(text).map((tool) => ({ ...entries[tool], href: `/${locale}/lookup/${tool}?q=${target}` }));
-  const kind = kindOf(text);
-  const extra = kind === 'domain' ? 'dnssec' : kind === 'ip' || kind === 'cidr' ? 'rpki' : null;
-  if (extra) fitting.push({ ...entries[extra], href: `/${locale}/${extra}?q=${target}` });
-  const results = fitting.length ? fitting : search(Object.values(entries), text);
+  const results = suggestions(entries, text, locale);
   const shown = starred ? (text ? results.filter((item) => pins.includes(item.id)) : pinned) : results;
   // "/" goes to the box, as on many sites, unless something is being typed already.
   useEffect(() => {
@@ -94,7 +89,25 @@ export default function ToolFinder({
   );
 
   return (
-    <>
+    <div
+      onKeyDown={(event) => {
+        if (saved || !text || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+        const links = Array.from(event.currentTarget.querySelectorAll<HTMLAnchorElement>('#suggestions a'));
+        const index = links.findIndex((link) => link === event.target);
+        const box = document.getElementById('finder');
+        if (index < 0 && event.target !== box) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (index < 0) setInput('');
+          box?.focus();
+          return;
+        }
+        if (!links.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'ArrowDown' ? index + 1 : index < 0 ? links.length - 1 : index - 1;
+        (links[next] ?? box)?.focus();
+      }}
+    >
       <SearchBox
         id="finder"
         value={input}
@@ -102,7 +115,7 @@ export default function ToolFinder({
         onSubmit={() => {
           if (saved) document.querySelector<HTMLElement>('#history-results summary')?.focus();
           else if (shown.length) router.push(shown[0].href);
-          else if(hasHistoryMatches) setView('history');
+          else if (hasHistoryMatches) setView('history');
         }}
         placeholder={saved ? (ja ? 'ツール名・診断対象' : 'Tool or target') : t.finder.placeholder}
         submit={saved ? (ja ? '検索' : 'Search') : t.submit}
@@ -172,7 +185,9 @@ export default function ToolFinder({
           </div>
           <div className="mt-2">
             {shown.length ? (
-              <Surface className="px-2 sm:px-3">{list(shown, 'sm:grid sm:grid-cols-2 sm:gap-x-6')}</Surface>
+              <div id="suggestions" className="[&_a]:scroll-mt-24 [&_a:focus-visible]:bg-secondary">
+                <Surface className="px-2 sm:px-3">{list(shown)}</Surface>
+              </div>
             ) : text || starred ? null : (
               <>
                 {pinned.length > 0 && (
@@ -234,6 +249,6 @@ export default function ToolFinder({
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

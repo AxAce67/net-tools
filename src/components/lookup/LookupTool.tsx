@@ -12,6 +12,8 @@ import { curlFor } from '@/lib/cli/commands';
 import { ToolFrame, type ToolNames } from '../Frame';
 import { ResultActions } from '../ResultActions';
 import { ErrorBox, Waiting } from '../ui';
+import RegionProgress from './RegionProgress';
+import type {Progress} from '@/lib/progress';
 import HistoryPanel from './HistoryPanel';
 import SearchBox from '../SearchBox';
 import { fill } from '@/i18n/text';
@@ -33,7 +35,7 @@ import { StackResult } from './results/stack';
 import { SubdomainsResult } from './results/subdomains';
 import { WhoisResult } from './results/whois';
 
-type State = { key: string } & ({ status: 'loading' } | { status: 'error'; error: string } | { status: 'done'; result: Snapshot<Tool> });
+type State = { key: string } & ({ status: 'loading';progress?:Progress[] } | { status: 'error'; error: string } | { status: 'done'; result: Snapshot<Tool> });
 
 // Each renderer knows the shape of its own tool's response.
 const RENDERERS: { [K in Tool]: (props: ResultProps<DiagnosticData[K]>) => ReactNode } = {
@@ -63,8 +65,8 @@ function Result<K extends Tool>({ result, ...props }: { result: Snapshot<K> } & 
   return <Render data={result.data} {...props} />;
 }
 
-async function loadResult(tool: Tool, query: string, extra: string): Promise<Snapshot<Tool>> {
-  const response = await fetchTool(tool, query, Object.fromEntries(new URLSearchParams(extra)));
+async function loadResult(tool: Tool, query: string, extra: string,notify:(row:Progress)=>void): Promise<Snapshot<Tool>> {
+  const response = await fetchTool(tool, query, Object.fromEntries(new URLSearchParams(extra)),notify);
   if (!response.ok) throw new Error(response.error);
   return response;
 }
@@ -90,7 +92,9 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
     if (!query) return;
     let live = true;
     setCurrent({ key, status: 'loading' });
-    void answers.get(key, KEEP_MS, () => loadResult(tool, query, extra)).then(
+    void answers.get(key, KEEP_MS, () => loadResult(tool, query, extra,row=>{
+      if(live)setCurrent(prev=>prev?.key===key&&prev.status==='loading'?{...prev,progress:[...prev.progress??[],row]}:prev);
+    })).then(
       (result) => { if (live) setCurrent({ key, status: 'done', result }); },
       (error: Error) => { if (live) setCurrent({ key, status: 'error', error: error.message }); },
     );
@@ -146,7 +150,7 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
         tool, query, parameters: extras, data: state.result.data, receivedAt: state.result.receivedAt,
       } : undefined} />
       <div className={state?.status === 'done' ? 'mt-1' : 'mt-4'}>
-        {state?.status === 'loading' && <Waiting label={t.checking} />}
+        {state?.status === 'loading' && (tool==='ping'||tool==='propagation'?<RegionProgress rows={state.progress??[]} common={common} t={t}/>:<Waiting label={t.checking} />)}
         {state?.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
         {follow && (
           <div className="mt-3 rounded-3xl bg-card px-5 py-4 text-[15px]">

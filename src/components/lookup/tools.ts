@@ -1,8 +1,33 @@
-import { accepts, diagnosticMetadata, diagnosticUrl, isDiagnosticError, type Diagnostic, type DiagnosticData, type DiagnosticError, type Tool } from '../../lib/diagnostics.ts';
+import { readProgress, streamType, type Progress } from '../../lib/progress.ts';
+import {
+  accepts,
+  diagnosticMetadata,
+  diagnosticUrl,
+  isDiagnosticError,
+  type Diagnostic,
+  type DiagnosticData,
+  type DiagnosticError,
+  type Tool,
+} from '../../lib/diagnostics.ts';
 export type { Tool } from '../../lib/diagnostics.ts';
 import { kindOf, type QueryKind } from '../../lib/query.ts';
 
-export const TOOLS = ['check', 'stack', 'ipinfo', 'ping', 'dns', 'propagation', 'whois', 'ssl', 'http', 'mail', 'ipv6', 'subdomains', 'bgp', 'blacklist'] as const;
+export const TOOLS = [
+  'check',
+  'stack',
+  'ipinfo',
+  'ping',
+  'dns',
+  'propagation',
+  'whois',
+  'ssl',
+  'http',
+  'mail',
+  'ipv6',
+  'subdomains',
+  'bgp',
+  'blacklist',
+] as const;
 
 export function isTool(value: string): value is Tool {
   return (TOOLS as readonly string[]).includes(value);
@@ -20,18 +45,34 @@ export function toolsFor(query: string): Tool[] {
 }
 
 /** How the list of tools is divided. The local tools have pages of their own. */
-export const EXTRA_TOOLS = ['mailheader','subnet','transfer','dnssec','rpki','certificate'] as const;
-export type ExtraTool = typeof EXTRA_TOOLS[number];
+export const UTILITIES = [
+  'aggregate',
+  'range',
+  'overlap',
+  'ipv6format',
+  'mac',
+  'idn',
+  'url',
+  'har',
+  'resolvers',
+  'delegation',
+] as const;
+export type Utility = (typeof UTILITIES)[number];
+export function isUtility(id: string): id is Utility {
+  return UTILITIES.some((item) => item === id);
+}
+export const EXTRA_TOOLS = [...UTILITIES, 'mailheader', 'subnet', 'transfer', 'dnssec', 'rpki', 'certificate'] as const;
+export type ExtraTool = (typeof EXTRA_TOOLS)[number];
 export function isExtraTool(id: Tool | ExtraTool): id is ExtraTool {
-  return EXTRA_TOOLS.some(tool=>tool===id);
+  return EXTRA_TOOLS.some((tool) => tool === id);
 }
 export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | ExtraTool)[] }[] = [
   { id: 'overview', tools: ['check', 'stack'] },
-  { id: 'server', tools: ['ssl', 'http', 'certificate'] },
-  { id: 'name', tools: ['dns', 'dnssec', 'propagation', 'whois', 'subdomains'] },
-  { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'rpki', 'ipv6'] },
+  { id: 'server', tools: ['ssl', 'http', 'certificate', 'url', 'har'] },
+  { id: 'name', tools: ['dns', 'dnssec', 'propagation', 'resolvers', 'delegation', 'idn', 'whois', 'subdomains'] },
+  { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'rpki', 'ipv6', 'ipv6format', 'mac'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },
-  { id: 'calc', tools: ['subnet', 'transfer'] },
+  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer'] },
 ];
 
 /** Shown under an empty search box. */
@@ -59,18 +100,32 @@ export type Snapshot<K extends Diagnostic> = {
   elapsedMs: number;
 } & ReturnType<typeof diagnosticMetadata>;
 
-export async function fetchTool<K extends Diagnostic>(tool: K, query: string, extra: Record<string, string> = {}): Promise<
-  ({ ok: true } & Snapshot<K>) | { ok: false; error: DiagnosticError }
-> {
+export async function fetchTool<K extends Diagnostic>(
+  tool: K,
+  query: string,
+  extra: Record<string, string> = {},
+  notify?: (info: Progress) => void,
+): Promise<({ ok: true } & Snapshot<K>) | { ok: false; error: DiagnosticError }> {
   const start = performance.now();
   try {
-    const response = await fetch(diagnosticUrl(tool, query, extra), { cache: 'no-store' });
-    const body = await response.json();
+    const stream = notify && ['ping', 'route', 'propagation'].includes(tool);
+    const response = await fetch(diagnosticUrl(tool, query, extra), {
+      cache: 'no-store',
+      headers: stream ? { Accept: streamType } : undefined,
+    });
+    const body =
+      stream && response.body && response.headers.get('content-type')?.startsWith(streamType)
+        ? await readProgress(response.body, notify)
+        : await response.json();
     if (!response.ok) return { ok: false, error: isDiagnosticError(body?.error) ? body.error : 'lookup_failed' };
     if (!body || typeof body !== 'object' || 'error' in body) return { ok: false, error: 'lookup_failed' };
     return {
-      ok: true, tool, data: body, ...diagnosticMetadata(response.headers),
-      receivedAt: new Date().toISOString(), elapsedMs: Math.round(performance.now() - start),
+      ok: true,
+      tool,
+      data: body,
+      ...diagnosticMetadata(response.headers),
+      receivedAt: new Date().toISOString(),
+      elapsedMs: Math.round(performance.now() - start),
     };
   } catch {
     return { ok: false, error: 'lookup_failed' };

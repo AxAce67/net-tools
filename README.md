@@ -227,3 +227,18 @@ sessions run up to 10 and 3 rounds respectively and stop scheduling when
 the page goes away. P95 uses nearest rank over actual replies. Jitter uses
 adjacent replies within each round. Intermediate hops can suppress ICMP.
 The WAN IPv4 field on the WebRTC page is evaluated only in the browser.
+
+### Browser utilities
+
+The calculators, IDN, URL and HAR tools process input locally. MAC vendor
+lookup uses a bundled snapshot of the IEEE MA-L registry (24-bit assignments).
+To refresh the snapshot, review and commit the generated JSON after running
+
+```sh
+curl -fsSL https://standards-oui.ieee.org/oui/oui.csv -o /tmp/ieee-oui.csv
+python3 scripts/update-oui.py /tmp/ieee-oui.csv
+```
+
+Ping, route and propagation clients can request `Accept: application/x-ndjson`
+to receive one progress frame per region followed by a result frame. Ordinary
+requests retain the JSON format. Check the final frame for errors even on HTTP 200.

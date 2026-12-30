@@ -5,6 +5,16 @@ import type { ME_TESTS } from './me/tests';
 
 /** One icon per tool and per test of the visitor's connection. */
 export const TOOL_ICONS: Record<Tool | ExtraTool, LucideIcon> = {
+  aggregate: Layers,
+  range: ArrowRightLeft,
+  overlap: ListTree,
+  ipv6format: Network,
+  mac: Cable,
+  idn: Globe,
+  url: Waypoints,
+  har: Activity,
+  resolvers: Timer,
+  delegation: ListTree,
   check: ShieldCheck,
   stack: Layers,
   ipinfo: MapPin,

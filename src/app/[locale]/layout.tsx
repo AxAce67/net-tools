@@ -4,6 +4,7 @@ import Script from 'next/script';
 import { LOCALES } from '@/i18n/locales';
 import { getDictionary } from '@/i18n/dictionaries';
 import { pageLocale } from '@/i18n/pageLocale';
+import {catalog} from '@/components/lookup/catalog';
 import AppShell from '@/components/AppShell';
 import Footer from '@/components/Footer';
 import { THEME_SCRIPT } from '@/components/themeScript';
@@ -36,7 +37,7 @@ export default async function LocaleLayout({ children, params }: Props) {
           data-exclude-hash="true"
           strategy="afterInteractive"
         />
-        <AppShell
+        <AppShell entries={catalog(t,locale)}
           locale={locale}
           nav={t.nav}
           footer={<Footer t={t} locale={locale} />}

@@ -3,4 +3,4 @@ import { dnsFromAll } from '@/lib/server/measure';
 
 export const dynamic = 'force-dynamic';
 
-export const GET = diagnosticRoute('propagation', ({ query, options }) => dnsFromAll(query.domain, options.type ?? 'A'));
+export const GET = diagnosticRoute('propagation', ({ query, options },_request,notify) => dnsFromAll(query.domain, options.type ?? 'A',notify));

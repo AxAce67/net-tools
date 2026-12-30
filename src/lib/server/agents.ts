@@ -11,12 +11,14 @@ export function askAgent(region: Region, path: string, timeoutMs: number) {
 
 const health = (region: Region) => askAgent(region, '/health', 3_000);
 
-export async function askAll<T extends object>(path: string, timeoutMs: number, decode: (body: Record<string, unknown>) => T | null) {
+export async function askAll<T extends object>(path: string, timeoutMs: number, decode: (body: Record<string, unknown>) => T | null, report?: (value: Partial<T> & {region:Region;error?:string})=>void) {
   return Promise.all(AGENTS.map(async ({ region }): Promise<{ region: Region; error?: string } & Partial<T>> => {
     const ready = await cached(`agent:${region}`, 30_000, () => agentReply(region, () => health(region), healthReply));
     const reply = ready.error ? { error: ready.error } : await agentReply(region, () => askAgent(region, path, timeoutMs), decode);
     const data: Partial<T> = reply.data ?? {};
-    return { ...data, region, error: reply.error };
+    const row={ ...data, region, error: reply.error };
+    report?.(row);
+    return row;
   }));
 }
 

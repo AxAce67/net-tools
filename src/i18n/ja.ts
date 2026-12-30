@@ -4,6 +4,18 @@ export const ja = {
     title: 'net.aki.sh — ネットワークツール',
     description: 'IP アドレス、IPv6 の対応状況、ブラウザの情報、サブネット計算など、ネットワークを調べる道具。',
   },
+  utilities: {
+    aggregate: { name: 'CIDR 集約', description: '連続・重複するネットワークを最小限の CIDR にまとめます。' },
+    range: { name: 'IP 範囲変換', description: '開始・終了アドレスと CIDR を相互変換します。' },
+    overlap: { name: 'CIDR 比較', description: '2 つのネットワークの重複範囲と包含関係を調べます。' },
+    ipv6format: { name: 'IPv6 表記変換', description: '省略形・完全形・整数・逆引き名を表示します。' },
+    mac: { name: 'MAC アドレス検索', description: 'MAC アドレスの先頭から IEEE の登録組織を確認します。' },
+    idn: { name: 'IDN 変換', description: '日本語などの国際化ドメインと Punycode を相互変換します。' },
+    url: { name: 'URL 解析', description: 'URL を分解してパスやクエリの値を読み取ります。' },
+    har: { name: 'HAR ビューア', description: 'ブラウザの通信記録から遅いリクエストやエラーを探します。' },
+    resolvers: { name: 'DNS リゾルバー比較', description: '4 社の DNS の応答時間と A レコードを比較します。' },
+    delegation: { name: 'DNS 委任チェック', description: '親ゾーンの委任先と各ゾーンの NS レコードを照合します。' },
+  },
   nav: {
     dnssec: 'DNSSEC',
     dnssecLead: 'ルートから対象まで、署名鍵と親ゾーンの委任を確認します。',

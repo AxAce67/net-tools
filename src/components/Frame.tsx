@@ -13,7 +13,7 @@ import { CircleHelp, LayoutGrid, X, ChevronDown, type LucideIcon } from 'lucide-
 import type { Dictionary } from '@/i18n/dictionaries';
 import type { Locale } from '@/i18n/locales';
 import { TEST_ICONS, TOOL_ICONS } from './icons';
-import { TOOL_GROUPS, toolsFor, isExtraTool, type ExtraTool } from './lookup/tools';
+import { TOOL_GROUPS, isUtility, toolsFor, isExtraTool, type ExtraTool } from './lookup/tools';
 import { ME_TESTS } from './me/tests';
 
 // The frame of a tool's or test's page: its name on top, and the way to the
@@ -164,6 +164,77 @@ function Sheet({
   );
 }
 
+function MobileIndex() {
+  const ja = useLocale() === 'ja';
+  const [visible, show] = useState(false);
+  const [items, set] = useState<HTMLElement[]>([]);
+  useEffect(() => {
+    const update = () =>
+      show(
+        window.scrollY > window.innerHeight * 0.65 &&
+          (document.querySelector('main')?.getBoundingClientRect().bottom ?? 0) > window.innerHeight - 80,
+      );
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+  if (!visible) return null;
+  return (
+    <div className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 flex items-center rounded-full border bg-card shadow-lg lg:hidden">
+      <button
+        type="button"
+        className="size-11 rounded-full text-lg text-primary"
+        aria-label={ja ? '先頭へ' : 'Back to top'}
+        onClick={() => window.scrollTo(0, 0)}
+      >
+        ↑
+      </button>
+      <div
+        onClickCapture={() =>
+          set(
+            Array.from(document.querySelectorAll<HTMLElement>('#tool-body h2, #tool-body details.group > summary')).filter(
+              (el) => el.offsetHeight > 0,
+            ),
+          )
+        }
+      >
+        <Sheet
+          mobile
+          title={ja ? '目次' : 'Contents'}
+          trigger={
+            <>
+              <LayoutGrid aria-hidden className="size-4" />
+              {ja ? '目次' : 'Contents'}
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              {!items.length && <p className="p-3">{ja ? '見出しがありません。' : 'No headings.'}</p>}
+              {items.map((el, i) => (
+                <button
+                  key={i}
+                  className="block min-h-11 w-full truncate rounded-xl px-3 text-left hover:bg-accent"
+                  onClick={() => {
+                    close();
+                    if (el.parentElement instanceof HTMLDetailsElement) el.parentElement.open = true;
+                    requestAnimationFrame(() => {
+                      el.style.scrollMarginTop = '6rem';
+                      el.scrollIntoView();
+                    });
+                  }}
+                >
+                  {el.querySelector('span')?.textContent || el.textContent}
+                </button>
+              ))}
+            </>
+          )}
+        </Sheet>
+      </div>
+    </div>
+  );
+}
+
 function Frame({
   title,
   lead,
@@ -235,7 +306,8 @@ function Frame({
           </div>
           <p className={cn('mt-1 text-[15px] text-muted-foreground', answering && 'max-lg:hidden')}>{lead}</p>
         </div>
-        {children}
+        <div id="tool-body">{children}</div>
+        <MobileIndex />
       </div>
     </div>
   );
@@ -266,7 +338,7 @@ export function ToolFrame({
 }) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
   const kind = kindOf(query);
-  if (kind === 'domain') fitting.push('dnssec');
+  if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn');
   if (kind === 'ip' || kind === 'cidr') fitting.push('rpki');
   const groups = TOOL_GROUPS.map((group) => ({
     key: group.id,
@@ -275,7 +347,7 @@ export function ToolFrame({
       key: id,
       label: isExtraTool(id) ? names[id] : t.tools[id].name,
       icon: TOOL_ICONS[id],
-      href: `/${locale}/${isExtraTool(id) ? '' : 'lookup/'}${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
+      href: `/${locale}/${isUtility(id) ? 'tools/' : isExtraTool(id) ? '' : 'lookup/'}${id}${fitting.includes(id) ? `?q=${encodeURIComponent(query)}` : ''}`,
       current: id === tool,
       faded: !!query && !fitting.includes(id),
     })),

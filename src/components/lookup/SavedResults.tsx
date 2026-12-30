@@ -1,5 +1,6 @@
 'use client';
 
+import {highlights} from './highlights';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, History } from 'lucide-react';
@@ -150,7 +151,8 @@ function SavedRow({
         <span className="min-w-0 flex-1">
           <strong className="font-medium">{name}</strong>
           {(!isMeTest(item.tool) || item.query !== item.tool) && ' · ' + item.query} {new URLSearchParams(item.parameters).toString()}
-          <span className="block text-xs tabular-nums text-muted-foreground">
+          <span className="block text-sm font-medium tabular-nums text-primary">{highlights(item,locale==='ja')}</span>
+              <span className="block text-xs tabular-nums text-muted-foreground">
             {date(item)}
             {baseline && ' · ' + h.compare}
           </span>
