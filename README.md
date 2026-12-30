@@ -242,3 +242,31 @@ python3 scripts/update-oui.py /tmp/ieee-oui.csv
 Ping, route and propagation clients can request `Accept: application/x-ndjson`
 to receive one progress frame per region followed by a result frame. Ordinary
 requests retain the JSON format. Check the final frame for errors even on HTTP 200.
+
+## Public API, offline tools and optional monitoring
+
+See [Developers](https://net.aki.sh/en/developers) and the
+[OpenAPI document](https://net.aki.sh/api/v1/openapi.json). The public
+GET endpoints share a sliding 30 requests/minute budget per IP per process.
+The underlying tools retain their own limits. API and CLI clients should
+handle 429 and wait at least one minute before trying again.
+
+On Monitor, save the offline pack for the current language while connected.
+Open Tools for cached calculators, local parsers and saved history.
+Refresh the pack after updates. Browser scheduling runs only on Monitor,
+every 15 minutes while the tab can run timers. Notification permission is
+optional. DNS answers can rotate. A change is not proof of an incident.
+Missing expiry dates may reflect registry policy.
+
+For unattended checks, run the optional client on your own server with
+Node 22.18 or later and a private home directory. For example in crontab
+
+    */15 * * * * cd /path/to/net-tools && /usr/bin/node --experimental-strip-types scripts/watch.mjs example.org
+
+Replace the domain with one you manage. The script sends the domain to
+the public DNS, WHOIS and TLS API endpoints, keeps 12 snapshots per
+domain in ~/.net-aki-watch (or NET_WATCH_DIR) and emits JSON changes
+on stdout including failures, recoveries and 30/7/0 day thresholds.
+Route stdout through your own alert service or cron mail. It installs
+no schedules and sends no email itself. Treat event data as untrusted
+text. Remove the cron entry to stop, then remove the host file to forget it.

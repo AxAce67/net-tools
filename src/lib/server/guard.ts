@@ -16,7 +16,7 @@ const LONGEST_WINDOW_MS = 10 * 60_000;
 const hits = new Map<string, number[]>();
 
 /** True when this visitor has made too many lookups in the last minute (or more of the costly kind `name` than its own limit allows). */
-export function rateLimited(request: NextRequest, { name, limit, windowMs } = PER_MINUTE): boolean {
+export function consume(request: NextRequest, { name, limit, windowMs } = PER_MINUTE) {
   const { address } = clientIp(request.headers, request.headers.get('host') ?? '');
   const key = `${name}:${address ? formatAddress(address) : 'unknown'}`;
   const now = Date.now();
@@ -27,7 +27,10 @@ export function rateLimited(request: NextRequest, { name, limit, windowMs } = PE
   if (hits.size > 10_000) {
     for (const [k, times] of hits) if (times.every((at) => now - at >= LONGEST_WINDOW_MS)) hits.delete(k);
   }
-  return recent.length > limit;
+  return { limited:recent.length>limit, remaining:Math.max(0,limit-recent.length) };
+}
+export function rateLimited(request: NextRequest, policy=PER_MINUTE) {
+ return consume(request,policy).limited;
 }
 
 export function fail(error: string, status = 400) {

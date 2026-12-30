@@ -26,7 +26,7 @@ export default function SpeedTest({
   regions: Record<Region, string>;
   locale: Locale;
 }) {
-  const [region, setRegion] = useKept<Region>('speed:region', 'jp');
+  const [preferred]=useKept<Region>('default:region','jp');const [override,setRegion]=useKept<Region|null>('speed:region',null);const region=override??preferred;
   type Speed = { region: Region; down: number | null; up: number | null };
   const [last, setLast] = useKept<Speed | null>('speed:last', null);
   const [, setRate] = useKept('transfer:rate', '100');

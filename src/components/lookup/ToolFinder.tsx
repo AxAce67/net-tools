@@ -61,6 +61,7 @@ export default function ToolFinder({
   const shown = starred ? (text ? results.filter((item) => pins.includes(item.id)) : pinned) : results;
   // "/" goes to the box, as on many sites, unless something is being typed already.
   useEffect(() => {
+    if(location.hash==="#finder")document.getElementById("finder")?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (
         event.key !== '/' ||

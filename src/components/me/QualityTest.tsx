@@ -1,5 +1,6 @@
 'use client';
 
+import {useKept} from '../useKept'
 import { SaveResult } from '../lookup/SavedResults';
 import { useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
@@ -29,7 +30,7 @@ function format(n: number | null, unit = 'ms') {
 export default function QualityTest({ regions }: { regions: Record<Region, string> }) {
   const ja = useLocale() === 'ja';
   const monitor = useMonitor();
-  const [region, setRegion] = useState<Region>('jp');
+  const [preferred]=useKept<Region>('default:region','jp');const [override,setRegion]=useState<Region|null>(null);const region=override??preferred;
   const [minutes, setMinutes] = useState(1);
   const [points, setPoints] = useState<Point[]>([]);
   const [loss, setLoss] = useState<Point[]>([]);

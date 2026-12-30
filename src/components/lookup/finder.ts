@@ -18,7 +18,7 @@ const aliases: Record<string, string> = {
   range: 'ip range cidr 範囲',
   mac: 'oui メーカー ベンダー vendor',
   har: 'http network requests 通信記録',
-  resolvers: 'doh google cloudflare quad9 nextdns',
+  resolvers: 'dot doh google cloudflare quad9 nextdns',
   delegation: '委任 親ゾーン ネームサーバー ns',
   expiry: 'tls ssl 証明書 更新 期限切れ expiration renewal',
   http: 'waterfall ウォーターフォール 応答待ち',

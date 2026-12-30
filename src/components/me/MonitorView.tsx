@@ -77,7 +77,7 @@ export function MonitorState({ phase }: { phase: ReturnType<typeof useMonitor>['
 }
 
 export function time(at: number) {
-  return new Date(at).toLocaleTimeString([], { hour12: false });
+  if(at>1e12)return new Date(at).toLocaleString([], {month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});return new Date(at).toLocaleTimeString([], { hour12: false });
 }
 
 export function Trend({ title, points, unit }: { title: string; points: Point[]; unit: string }) {

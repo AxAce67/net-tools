@@ -17,7 +17,7 @@ export function generateStaticParams() {
 }
 
 // Titles, descriptions and preview images are set by each page (src/i18n/metadata.ts).
-export const metadata: Metadata = { metadataBase: new URL('https://net.aki.sh') };
+export const metadata: Metadata = { manifest:'/manifest.webmanifest',icons:{apple:'/app-192.png'},metadataBase: new URL('https://net.aki.sh') };
 
 export default async function LocaleLayout({ children, params }: Props) {
   const locale = await pageLocale(params);

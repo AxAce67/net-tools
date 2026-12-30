@@ -59,13 +59,16 @@ function GroupLinks({ group, close }: { group: Group; close?: () => void }) {
   );
 }
 
+const scrollPositions=new Map<string,number>();
 function Sidebar({ groups, menu }: { groups: Group[]; menu: string }) {
   const nav = useRef<HTMLElement>(null);
   const [collapsed, setCollapsed] = useKept<string[]>('nav:collapsed', []);
+  const section=groups[0]?.key;
   const selected = groups.flatMap((g) => g.items).find((item) => item.current)?.key;
   useEffect(() => {
     const node = nav.current;
     if (!node) return;
+    node.scrollTop = scrollPositions.get(section) ?? 0;
     const reveal = () => {
       const current = node.querySelector('[aria-current="page"]');
       if (!current || !node.clientHeight) return;
@@ -76,10 +79,10 @@ function Sidebar({ groups, menu }: { groups: Group[]; menu: string }) {
     reveal();
     window.addEventListener('resize', reveal);
     return () => window.removeEventListener('resize', reveal);
-  }, [selected, collapsed]);
+  }, [selected, collapsed,section]);
   return (
     <nav
-      ref={nav}
+      ref={nav} onScroll={e=>{scrollPositions.set(section,e.currentTarget.scrollTop)}}
       aria-label={menu}
       className="sticky top-20 -ml-3 -mt-2 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto overscroll-contain py-1 pr-1 [scrollbar-width:thin] max-lg:hidden"
     >

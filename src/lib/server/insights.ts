@@ -1,3 +1,4 @@
+import { connect } from 'node:tls';
 import { Agent, fetch as dohFetch } from 'undici';
 import { execFile } from 'node:child_process';
 import { remoteClocks } from '../../../agent/ntp.mjs';
@@ -19,28 +20,59 @@ const resolvers = {
   NextDNS: 'https://dns.nextdns.io/dns-query',
 };
 
+// Fixed TLS destinations only. Include handshake in each DoT sample.
+function dotPacket(host: string, question: Buffer) {
+  return new Promise<Buffer>((resolve, reject) => {
+    const socket = connect({ host, servername: host, port: 853 }, () =>
+      socket.write(Buffer.concat([Buffer.from([question.length >> 8, question.length & 255]), question])),
+    );
+    const timer = setTimeout(() => socket.destroy(Error('timeout')), 3500);
+    let data = Buffer.alloc(0);
+    socket.on('data', (chunk: Buffer) => {
+      data = Buffer.concat([data, chunk]);
+      if (data.length >= 2 && data.length >= data.readUInt16BE(0) + 2) {
+        resolve(data.subarray(2, 2 + data.readUInt16BE(0)));
+        socket.destroy();
+      }
+    });
+    socket.once('error', reject);
+    socket.once('close', () => {
+      clearTimeout(timer);
+      reject(Error('closed'));
+    });
+  });
+}
 export async function benchmark(name: string) {
   const question = encodeQuestion(name, 1, 0);
   question.writeUInt16BE(0x0120, 2); // recursion desired and AD understood
   return Promise.all(
-    Object.entries(resolvers).map(async ([resolver, url]) => {
+    Object.entries({
+      ...resolvers,
+      'Cloudflare · DoT': 'cloudflare-dns.com',
+      'Google · DoT': 'dns.google',
+      'Quad9 · DoT': 'dns.quad9.net',
+    }).map(async ([resolver, url]) => {
       const samples: number[] = [];
       let last: { status: string; ad: boolean; addresses: string[] } | null = null;
       for (let i = 0; i < 3; i++) {
         const start = performance.now();
         try {
-          const response = await dohFetch(url + '?dns=' + question.toString('base64url'), {
-            dispatcher,
-            headers: { Accept: 'application/dns-message' },
-            redirect: 'error',
-            cache: 'no-store',
-            signal: AbortSignal.timeout(3500),
-          });
-          if (!response.ok) {
-            await response.body?.cancel();
-            throw Error();
+          let packet: Buffer;
+          if (!url.startsWith('https:')) packet = await dotPacket(url, question);
+          else {
+            const response = await dohFetch(url + '?dns=' + question.toString('base64url'), {
+              dispatcher,
+              headers: { Accept: 'application/dns-message' },
+              redirect: 'error',
+              cache: 'no-store',
+              signal: AbortSignal.timeout(3500),
+            });
+            if (!response.ok) {
+              await response.body?.cancel();
+              throw Error();
+            }
+            packet = Buffer.from(await response.arrayBuffer());
           }
-          const packet = Buffer.from(await response.arrayBuffer());
           const flags = packet.readUInt16BE(2);
           if (!(flags & 0x8000) || flags & 0x0200 || packet.readUInt16BE(0) !== 0) throw Error();
           const status = rcodeName(flags & 15);
@@ -48,7 +80,7 @@ export async function benchmark(name: string) {
           last = { status, ad: Boolean(flags & 32), addresses };
           samples.push(Math.round(performance.now() - start));
         } catch {
-          /* keep other trials */
+          if (!samples.length && !url.startsWith('https:')) break;
         }
       }
       return { resolver, samples, median: samples.length === 2 ? (samples[0] + samples[1]) / 2 : percentile(samples, 0.5), last };

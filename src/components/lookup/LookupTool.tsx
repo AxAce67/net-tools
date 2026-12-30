@@ -150,8 +150,8 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
         tool, query, parameters: extras, data: state.result.data, receivedAt: state.result.receivedAt,
       } : undefined} />
       <div className={state?.status === 'done' ? 'mt-1' : 'mt-4'}>
-        {state?.status === 'loading' && (tool==='ping'||tool==='propagation'?<RegionProgress rows={state.progress??[]} common={common} t={t}/>:<Waiting label={t.checking} />)}
-        {state?.status === 'error' && <ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} />}
+        {state?.status === 'loading' && (tool==='ping'||tool==='propagation'?<RegionProgress rows={state.progress??[]} common={common} t={t}/>:<Waiting label={t.tools[tool].name+" · "+t.checking} />)}
+        {state?.status === 'error' && <><ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} /><button className="min-h-11 px-3 text-sm text-primary" onClick={submit}>{ja?'再試行':'Retry'}</button></>}
         {follow && (
           <div className="mt-3 rounded-3xl bg-card px-5 py-4 text-[15px]">
             {follow === 'dns' ? ja ? '名前解決で止まりました。DNS の応答と委任先を確認してください。' : 'Check DNS answers and delegation.'

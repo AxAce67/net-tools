@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import LabView from './LabView'
+import {LABS,type Lab} from './lookup/tools'
 import CertificateDates from './CertificateDates';
 import Link from 'next/link';
 import { useLocale } from '@/i18n/useLocale';
@@ -417,16 +419,17 @@ function ResolverView({ rows }: { rows: Insights['dns'] }) {
       </Card>
       <Footnote>
         {ja
-          ? 'サーバーから各社に DoH で 3 回照会し、最後の回答を表示。結果は最大 30 秒間再利用します。'
-          : 'Three server-side DoH queries per resolver. Last answer shown. Cached for up to 30 seconds.'}
+          ? '最大 3 回の中央値。DoT は毎回 TLS 接続を含み、DoH は接続を再利用します。結果は最大 30 秒間再利用します。'
+          : 'Median of up to 3 samples. DoT includes each TLS handshake, DoH can reuse connections. Cached for 30 seconds.'}
       </Footnote>
     </>
   );
 }
 export default function UtilityView({ tool }: { tool: Utility }) {
   const q = useSearchParams().get('q') ?? '';
+  if((LABS as readonly string[]).includes(tool))return <LabView key={tool} tool={tool as Lab}/>;
   if(tool==='expiry')return <CertificateDates key={q} initial={q}/>;
   if (tool === 'har') return <Har />;
   if (tool === 'resolvers' || tool === 'delegation') return <DnsUtility key={q} tool={tool} q={q} />;
-  return <Calculator key={q} tool={tool} initial={q} />;
+  return <Calculator key={q} tool={tool as Local} initial={q} />;
 }

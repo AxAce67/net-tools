@@ -1,8 +1,12 @@
 'use client';
 
+import { Runtime } from './Preferences';
+import { useFavorites } from './lookup/Favorite';
+import { useHistory } from './lookup/HistoryPanel';
+import { historyHref } from './lookup/history';
 import Link from 'next/link';
 import { cn } from 'cn';
-import { Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
+import { Activity, Code, Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
 import { Suspense, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
@@ -11,9 +15,6 @@ import type { Entry } from './lookup/ToolFinder';
 import { suggestions } from './lookup/suggestions';
 import { applyTheme, toggleTheme } from './theme';
 import { useKept } from './useKept';
-
-// Two places only: "your connection" (what the Internet sees of you) and
-// "tools" (look something else up). Keeping them apart is the point.
 
 type Nav = Dictionary['nav'];
 
@@ -74,18 +75,21 @@ function MainNav({ locale, nav }: { locale: Locale; nav: Nav }) {
         rest === '/mailheader' ||
         rest.startsWith('/guide/'),
     },
+    { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest === '/monitor' },
+    { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest === '/developers' },
   ];
   return (
     <nav className="flex text-sm sm:gap-1">
       {items.map(({ icon: Icon, ...item }) => (
         <Link
           key={item.href}
+          title={item.label}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`inline-flex h-10 items-center gap-2 rounded-full px-1.5 hover:no-underline min-[390px]:px-2.5 sm:px-4 ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`inline-flex h-10 items-center gap-1.5 rounded-full justify-center max-md:w-10 md:px-2 lg:px-3 hover:no-underline ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
-          <Icon aria-hidden className="size-4 max-sm:hidden" />
-          {item.label}
+          <Icon aria-hidden className="size-[18px]" />
+          <span className="max-md:sr-only">{item.label}</span>
         </Link>
       ))}
     </nav>
@@ -156,7 +160,7 @@ function QuickSearch({ locale, label, entries }: { entries: Record<string, Entry
         setFinder(query);
         router.push(`/${locale}/lookup`);
       }}
-      className="relative ml-auto hidden w-72 lg:block"
+      className="relative ml-auto hidden w-48 xl:block"
     >
       <Search aria-hidden className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground" />
       <input
@@ -236,6 +240,28 @@ export default function AppShell({
   children: ReactNode;
 }) {
   const rest = useRest(locale);
+  const router = useRouter();
+  const [, view] = useKept('finder:view', 'all');
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.altKey) {
+        e.preventDefault();
+        const quick = document.querySelector<HTMLInputElement>('#quick-options')?.parentElement?.querySelector('input');
+        if (quick?.offsetParent) {
+          quick.focus();
+          quick.select();
+          return;
+        }
+        view('all');
+        if (rest !== '/lookup') router.push('/' + locale + '/lookup#finder');
+        else document.getElementById('finder')?.focus();
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [locale, rest, router, view]);
+  const pins = useFavorites();
+  const recent = useHistory().entries.slice(0, 3);
   const hasSearch = /^\/(tools|lookup|dnssec|rpki|certificate|transfer|subnet|mailheader|guide)(\/|$)/.test(rest);
   return (
     <div className="flex min-h-dvh flex-col">
@@ -249,11 +275,11 @@ export default function AppShell({
           >
             <Mark />
             {/* Where the row is too narrow for it, the sign stands alone. */}
-            <span className={locale === 'ja' ? 'max-[374px]:hidden' : 'max-[424px]:hidden'}>net.aki.sh</span>
+            <span className="max-[466px]:hidden">net.aki.sh</span>
           </Link>
           <MainNav locale={locale} nav={nav} />
           {!hasSearch && <QuickSearch entries={entries} locale={locale} label={nav.search} />}
-          <span className={cn('ml-auto flex items-center', !hasSearch && 'lg:ml-1')}>
+          <span className={cn('ml-auto flex items-center', !hasSearch && 'xl:ml-1')}>
             <ThemeButton label={nav.theme} />
             <Suspense>
               <LanguageLink locale={locale} />
@@ -262,7 +288,24 @@ export default function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16">{children}</main>
+      <Runtime />
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16">
+        {rest === '' && (pins.length > 0 || recent.length > 0) && (
+          <div className="mb-4 flex gap-2 overflow-x-auto whitespace-nowrap text-sm">
+            {pins.slice(0, 5).map((id) => (
+              <Link key={id} className="rounded-full bg-secondary px-4 py-2" href={entries[id].href}>
+                ★ {entries[id].name}
+              </Link>
+            ))}
+            {recent.map((r, i) => (
+              <Link key={i} className="max-w-56 shrink-0 truncate rounded-full bg-card px-4 py-2" href={historyHref(locale, r)}>
+                ↻ {entries[r.tool].name} · {r.query}
+              </Link>
+            ))}
+          </div>
+        )}
+        {children}
+      </main>
 
       {footer}
     </div>

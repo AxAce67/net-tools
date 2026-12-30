@@ -149,3 +149,6 @@ html {
     font-variant-ligatures: none;
   }
 }
+
+.compact main .rounded-3xl { padding-block: .5rem; }
+.compact main nav li a { min-height: 2rem; padding-block: .25rem; }

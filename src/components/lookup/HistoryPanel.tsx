@@ -108,7 +108,7 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
         <span className="inline-flex min-h-10 items-center gap-1.5 hover:text-primary">
           <History aria-hidden className="size-4" />
           {all.length ? h.title + ' (' + all.length + ')' : h.saveMenu}
-          {baseline && <span className="text-primary">· {h.compare}</span>}
+          {baseline && <span className="text-primary">· {h.compare} ({current && changes(baseline,current).length})</span>}
           <ChevronDown aria-hidden className="size-4 group-open/history:rotate-180" />
         </span>
         {current && <span className="ml-auto tabular-nums">

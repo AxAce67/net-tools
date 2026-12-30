@@ -45,7 +45,31 @@ export function toolsFor(query: string): Tool[] {
 }
 
 /** How the list of tools is divided. The local tools have pages of their own. */
+export const LABS = [
+  'dnscompare',
+  'caa',
+  'zone',
+  'headers',
+  'csp',
+  'cookies',
+  'robots',
+  'sitemap',
+  'ogp',
+  'socket',
+  'vlsm',
+  'ipformat',
+  'mss',
+  'bdp',
+  'asncompare',
+  'spf',
+  'dmarc',
+  'dkim',
+  'bimi',
+  'mtasts',
+] as const;
+export type Lab = (typeof LABS)[number];
 export const UTILITIES = [
+  ...LABS,
   'expiry',
   'aggregate',
   'range',
@@ -67,13 +91,22 @@ export type ExtraTool = (typeof EXTRA_TOOLS)[number];
 export function isExtraTool(id: Tool | ExtraTool): id is ExtraTool {
   return EXTRA_TOOLS.some((tool) => tool === id);
 }
-export const TOOL_GROUPS: { id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc'; tools: (Tool | ExtraTool)[] }[] = [
+export const TOOL_GROUPS: {
+  id: 'overview' | 'name' | 'network' | 'server' | 'mail' | 'calc' | 'routing' | 'analysis' | 'tls';
+  tools: (Tool | ExtraTool)[];
+}[] = [
   { id: 'overview', tools: ['check', 'stack'] },
-  { id: 'server', tools: ['ssl', 'http', 'certificate', 'expiry', 'url', 'har'] },
-  { id: 'name', tools: ['dns', 'dnssec', 'propagation', 'resolvers', 'delegation', 'idn', 'whois', 'subdomains'] },
-  { id: 'network', tools: ['ipinfo', 'ping', 'bgp', 'rpki', 'ipv6', 'ipv6format', 'mac'] },
-  { id: 'mail', tools: ['mail', 'blacklist', 'mailheader'] },
-  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer'] },
+  { id: 'server', tools: ['http', 'url', 'robots', 'sitemap', 'ogp', 'socket'] },
+  { id: 'tls', tools: ['ssl', 'certificate', 'expiry'] },
+  { id: 'analysis', tools: ['har', 'headers', 'csp', 'cookies'] },
+  { id: 'routing', tools: ['bgp', 'rpki', 'asncompare'] },
+  {
+    id: 'name',
+    tools: ['dns', 'dnssec', 'propagation', 'resolvers', 'delegation', 'idn', 'whois', 'subdomains', 'dnscompare', 'caa', 'zone'],
+  },
+  { id: 'network', tools: ['ipinfo', 'ping', 'ipv6', 'ipv6format', 'mac'] },
+  { id: 'mail', tools: ['mail', 'blacklist', 'mailheader', 'spf', 'dmarc', 'dkim', 'bimi', 'mtasts'] },
+  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer', 'vlsm', 'ipformat', 'mss', 'bdp'] },
 ];
 
 /** Shown under an empty search box. */
