@@ -181,23 +181,29 @@ html {
   .page-tabs {
     @apply flex gap-1 overflow-x-auto pb-1.5 [scrollbar-width:none] sm:gap-2;
   }
-  .page-tabs > button {
+  .page-tabs > :is(button,a) {
     @apply relative min-h-11 flex-1 whitespace-nowrap rounded-full px-1 text-sm font-medium text-muted-foreground focus-visible:-outline-offset-2 sm:flex-none sm:px-4;
   }
   @media (hover: hover) {
-    .page-tabs > button:hover {
+    .page-tabs > :is(button,a):hover {
       @apply bg-foreground/[0.06] text-foreground;
     }
   }
-  .page-tabs > button:active {
+  .page-tabs > :is(button,a):active {
     @apply bg-foreground/[0.10];
   }
-  .page-tabs > button[aria-pressed=true] {
+  .page-tabs > :is(button,a):is([aria-pressed=true],[aria-current=page]) {
     @apply text-primary;
   }
-  .page-tabs > button[aria-pressed=true]::after {
+  .page-tabs > :is(button,a):is([aria-pressed=true],[aria-current=page])::after {
     content: '';
     @apply absolute inset-x-2 -bottom-1.5 h-[3px] rounded-full bg-primary;
+  }
+  .page-title {
+    @apply text-balance text-[22px] font-semibold leading-snug tracking-tight sm:text-2xl;
+  }
+  .page-lead {
+    @apply mt-1 max-w-[68ch] text-pretty text-sm leading-relaxed text-muted-foreground sm:text-[15px];
   }
   .section-heading {
     @apply mb-3 px-1 text-lg font-semibold tracking-tight;

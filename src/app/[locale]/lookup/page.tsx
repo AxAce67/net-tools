@@ -19,7 +19,7 @@ export default async function ToolsPage({ params, searchParams }: Props & { sear
   const entries = catalog(t, locale);
   return (
     <>
-      <PageHeader title={t.nav.tools} lead={t.lookup.finder.lead} />
+      <PageHeader title={t.nav.tools} />
       <ToolFinder category={(await searchParams).category} t={t.lookup} common={t.common} entries={entries} locale={locale} />
     </>
   );

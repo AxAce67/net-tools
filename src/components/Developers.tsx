@@ -46,7 +46,7 @@ func main() {
   const field = 'h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-base';
   return (
     <section id="playground">
-      <h2 className="section-heading">API Playground</h2>
+      <h2 className="section-heading">{ja ? 'API を試す' : 'API Playground'}</h2>
       <div className="rounded-3xl bg-card p-4 sm:p-6">
         <form
           onSubmit={async (e) => {
@@ -182,7 +182,7 @@ export default function Developers({ method }: { method?: Method }) {
         </Link>
         <Link className={link} href="#playground">
           <Play className="size-4" />
-          API Playground
+          {ja ? 'API を試す' : 'API Playground'}
         </Link>
         <p className="mt-4 mb-1 px-3 text-[13px] font-medium text-muted-foreground">{reference}</p>
         {keys.map((k) => (
@@ -201,9 +201,24 @@ export default function Developers({ method }: { method?: Method }) {
         </div>
       </nav>
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        <details className="group mb-4 rounded-2xl bg-card p-3 text-sm lg:hidden">
+        {method && (
+          <Link className="mb-2 inline-block text-sm" href={root}>
+            {title} / {reference}
+          </Link>
+        )}
+        <PageHeader
+          title={info ? info[ja ? 0 : 1] + ' API' : title}
+          lead={
+            info
+              ? info[ja ? 2 : 3]
+              : ja
+                ? 'API キー不要。診断結果は JSON で返ります。'
+                : 'JSON responses. No API key required.'
+          }
+        />
+        <details className="group mb-4 rounded-2xl bg-card px-3 py-2.5 text-sm lg:hidden">
           <summary className="cursor-pointer list-none px-1 font-medium flex items-center justify-between [&::-webkit-details-marker]:hidden">
-            {ja ? '開発者メニュー' : 'Developer menu'}
+            {ja ? 'API 一覧と目次' : 'API index'}
             <ChevronRight className="size-4 rotate-90 text-muted-foreground group-open:rotate-270" />
           </summary>
           <div
@@ -230,21 +245,6 @@ export default function Developers({ method }: { method?: Method }) {
             ))}
           </div>
         </details>
-        {method && (
-          <Link className="mb-2 inline-block text-sm" href={root}>
-            {title} / {reference}
-          </Link>
-        )}
-        <PageHeader
-          title={info ? info[ja ? 0 : 1] + ' API' : title}
-          lead={
-            info
-              ? info[ja ? 2 : 3]
-              : ja
-                ? 'API キーなしで、9 種類のネットワーク診断を JSON で取得できます。'
-                : 'Get JSON results from nine network diagnostics without an API key.'
-          }
-        />
         {method && info && (
           <div className="mb-5 rounded-3xl bg-card p-5 sm:p-6">
             <h2 className="mb-2 font-semibold">{ja ? 'パラメーター' : 'Parameters'}</h2>

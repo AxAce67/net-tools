@@ -102,7 +102,7 @@ export default function TransferCalculator() {
         </div>
       </Surface>
       <div aria-live="polite">
-        <Hero note={seconds ? (ja ? '一定の速度で転送した場合の目安' : 'Estimated at a constant rate') : undefined}>
+        <Hero note={seconds ? (ja ? '推定転送時間' : 'Estimated transfer time') : undefined}>
           {seconds ? duration(seconds) : ja ? '容量と速度に正の数を入力してください' : 'Enter positive values for size and speed'}
         </Hero>
       </div>

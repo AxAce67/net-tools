@@ -37,7 +37,7 @@ export default function PublicStatus({ site }: { site: string }) {
   return (
     <div className="mx-auto max-w-3xl space-y-4 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{ja ? '稼働状況' : 'Service status'}</h1>
+        <h1 className="page-title">{ja ? '稼働状況' : 'Service status'}</h1>
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           {state?.data && (
             <time>
@@ -71,12 +71,12 @@ export default function PublicStatus({ site }: { site: string }) {
               )}
               <MonitorStatus site={data} now={state.time} />
               {data.updates?.map((n) => (
-                <article key={n.at} className="rounded-3xl bg-card p-5">
+                <article key={n.at} className="rounded-3xl bg-card p-4 sm:p-5">
                   <time className="text-xs text-muted-foreground">{new Date(n.at).toLocaleString(locale)}</time>
                   <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
                 </article>
               ))}
-              <section className="rounded-3xl bg-card p-5">
+              <section className="rounded-3xl bg-card p-4 sm:p-5">
                 <h2 className="mb-2 text-lg font-semibold">{ja ? '障害・復旧履歴' : 'Incident history'}</h2>
                 {!data.events.length && (
                   <p className="text-sm text-muted-foreground">
@@ -84,7 +84,7 @@ export default function PublicStatus({ site }: { site: string }) {
                   </p>
                 )}
                 {data.events.map((e, i) => (
-                  <div key={i} className="flex flex-wrap justify-between gap-2 rounded-2xl bg-muted px-4 py-3 text-sm mt-2">
+                  <div key={i} className="flex flex-wrap justify-between gap-2 border-b border-border/60 py-3 text-sm last:border-0">
                     <strong className={e.kind === 'down' ? 'text-bad' : 'text-good'}>
                       {e.kind === 'down' ? (ja ? '障害発生' : 'Outage') : ja ? '復旧' : 'Recovered'}
                     </strong>

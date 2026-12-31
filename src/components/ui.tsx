@@ -47,7 +47,7 @@ export function Status({ ok, children }: { ok: boolean | null; children: ReactNo
 /** A headed section. */
 export function Card({ title, aside, children }: { title?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mt-5 first:mt-0">
+    <section className="mt-5 first:mt-0 sm:mt-6 sm:first:mt-0">
       {title && (
         <header className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 [overflow-wrap:anywhere]">
           <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
@@ -135,7 +135,7 @@ export function Table({ columns, rows, mono = [], nowrap = [], stack = false }: 
 }
 
 export function Note({ children }: { children: ReactNode }) {
-  return <div className="mt-2 text-[13px] text-muted-foreground">{children}</div>;
+  return <div className="mt-2 text-sm leading-relaxed text-muted-foreground">{children}</div>;
 }
 
 export function CopyButton({ text, labels, small = false }: { text: string | (() => string); labels: { copy: string; copied: string }; /** The icon alone, for a list of values. */ small?: boolean }) {
@@ -186,13 +186,13 @@ const VERDICT_COLOUR: Record<Tone, string> = { good: 'text-good', warn: 'text-wa
 export function Hero({ children, note, tone = 'neutral', extra }: { children: ReactNode; note?: ReactNode; tone?: Tone; /** Under the answer, across the card (a bar). */ extra?: ReactNode }) {
   const Icon = VERDICT_ICON[tone];
   return (
-    <div className={cn('mb-3 flex gap-2.5 rounded-3xl px-5 py-4 text-foreground sm:gap-3 sm:px-6 sm:py-5',
-      tone === 'neutral' ? 'bg-card' : { good: 'bg-good-soft', warn: 'bg-warn-soft', bad: 'bg-bad-soft' }[tone],
+    <div className={cn('mb-3 flex gap-3 rounded-3xl px-4 py-4 text-foreground sm:px-6 sm:py-5',
+      tone === 'warn' ? 'bg-warn-soft' : tone === 'bad' ? 'bg-bad-soft' : 'bg-card',
     )}>
-      {Icon && <Icon aria-hidden className={cn('mt-1 size-6 shrink-0 sm:size-7', VERDICT_COLOUR[tone])} />}
+      {Icon && <Icon aria-hidden className={cn('mt-0.5 size-6 shrink-0', VERDICT_COLOUR[tone])} />}
       <div className="min-w-0 flex-1">
-        <p className="text-balance text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere] sm:text-2xl">{children}</p>
-        {note && <p className={cn('mt-1 text-[15px] [overflow-wrap:anywhere]', (tone === 'neutral' || tone === 'good') && 'text-muted-foreground')}>{note}</p>}
+        <p className={cn('text-pretty font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]', tone === 'neutral' ? 'text-2xl' : 'text-lg sm:text-xl')}>{children}</p>
+        {note && <p className={cn('mt-1 text-sm leading-relaxed [overflow-wrap:anywhere]', (tone === 'neutral' || tone === 'good') && 'text-muted-foreground')}>{note}</p>}
         {extra}
       </div>
     </div>
@@ -240,8 +240,8 @@ export function TextSections({ sections }: { sections: { h: string; p: string[] 
 export function PageHeader({ title, lead }: { title: ReactNode; lead?: ReactNode }) {
   return (
     <div className="mb-5">
-      <h1 className="text-balance text-2xl font-semibold tracking-tight">{title}</h1>
-      {lead && <p className="mt-1 text-[15px] text-muted-foreground">{lead}</p>}
+      <h1 className="page-title">{title}</h1>
+      {lead && <p className="page-lead">{lead}</p>}
     </div>
   );
 }
@@ -302,8 +302,8 @@ export function Checks({ items }: { items: Check[] }) {
 /** One topic of supporting detail, closed by default. One `More` per topic, so that its label says exactly what opens. */
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="group mt-3 rounded-3xl bg-card open:ring-1 open:ring-border">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl group-open:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+    <details open={open} className="group mt-3 rounded-2xl bg-card open:ring-1 open:ring-border">
+      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-2xl group-open:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
         {aside !== undefined && <span className="max-w-[45%] text-right text-sm font-normal tabular-nums text-muted-foreground [overflow-wrap:anywhere]">{aside}</span>}
         <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180 group-open:text-primary" />
@@ -411,12 +411,12 @@ export function LinkList({ items, className }: { items: LinkItem[]; className?: 
       {items.map(({ href, name, description, icon: Icon, action }) => (
         <li key={href} className="flex items-center">
           <Link href={href} className="flex min-w-0 flex-1 min-h-14 items-center gap-3 rounded-xl px-2 py-2.5 text-foreground hover:bg-accent hover:no-underline">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+            <span className="flex size-6 shrink-0 items-center justify-center text-primary">
               <Icon aria-hidden className="size-[18px]" />
             </span>
             <span className="min-w-0">
-              <span className="block text-[15px] font-medium leading-snug">{name}</span>
-              <span className="block text-[13px] leading-snug text-muted-foreground">{description}</span>
+              <span className="block text-[15px] font-medium leading-5">{name}</span>
+              <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{description}</span>
             </span>
           </Link>
           {action}

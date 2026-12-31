@@ -92,10 +92,10 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
     <>
       <div className="grid gap-3 lg:grid-cols-2">
         <div>
-          <Surface className="py-5 sm:py-6">
+          <Surface className="py-4 sm:py-5">
             <h1 className="text-sm text-muted-foreground">{t.yourIp}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 break-all text-[min(2.5rem,9vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? <Pending className="h-8 w-52 sm:h-10" /> : common.unknown)}</span>
+              <span className="min-w-0 break-all text-[min(2.25rem,8vw)] font-semibold leading-tight tracking-tight tabular-nums">{info?.ip ?? (main.state === 'loading' ? <Pending className="h-8 w-52 sm:h-10" /> : common.unknown)}</span>
               {info?.ip && <CopyButton text={info.ip} labels={common} />}
             </div>
             <div className="mt-4 border-t border-border">
@@ -122,7 +122,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
         </div>
 
         {/* The map's place is kept, so that nothing below moves when it comes. */}
-        {main.state === 'loading' && <Skeleton aria-hidden className="h-60 rounded-lg bg-card motion-reduce:animate-none sm:h-[380px]" />}
+        {main.state === 'loading' && <Skeleton aria-hidden className="h-60 rounded-2xl bg-card motion-reduce:animate-none sm:h-[380px]" />}
         {info?.location && (
           <div>
             <WorldMap tall points={[{ lat: info.location.lat, lon: info.location.lon, label: (info.location.sure && cityName(info.location, locale)) || undefined, radius: info.location.radius }]} />
@@ -131,8 +131,8 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
         )}
       </div>
 
-      <section className="mt-8">
-        <h2 className="mb-2.5 px-1 text-lg font-semibold tracking-tight">{me.title}</h2>
+      <section className="mt-6">
+        <h2 className="section-heading">{me.title}</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           {[
             {title:locale==='ja'?'速度と回線品質':'Speed and quality',tests:['speed','quality','latency']},
@@ -140,15 +140,15 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
             {title:locale==='ja'?'接続状態':'Connectivity',tests:['conn','port']},
             {title:locale==='ja'?'時刻精度':'Clock accuracy',tests:['clock']}
           ].map(group=><Surface key={group.title} className="px-2 sm:px-3">
-            <h3 className="px-3 pt-2 text-sm font-semibold text-muted-foreground">{group.title}</h3>
+            <h3 className="px-2 pt-2 pb-1 text-base font-semibold">{group.title}</h3>
             <LinkList items={ME_TESTS.filter(test=>group.tests.includes(test)).map(test=>({href:`/${locale}/me/${test}`,name:me[test].name,description:me[test].description,icon:TEST_ICONS[test]}))}/>
           </Surface>)}
         </div>
       </section>
 
       {info?.ip && (
-        <section className="mt-8">
-          <h2 className="mb-2.5 px-1 text-lg font-semibold tracking-tight">{t.lookUpIp}</h2>
+        <section className="mt-6">
+          <h2 className="section-heading">{t.lookUpIp}</h2>
           <ul className="flex flex-wrap gap-2">
             {OWN_IP_TOOLS.map((tool) => {
               const Icon = TOOL_ICONS[tool];
@@ -165,7 +165,7 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
         </section>
       )}
 
-      <div className="mt-8">
+      <div className="mt-6">
         <More label={t.details}>
           <Row label={t.hostname} mono>{info ? info.hostname ?? <Muted>{info.hostnameFailed ? common.unknown : common.none}</Muted> : missing}</Row>
           <Row label={lookup.ipinfo.network} mono>{info?.network ?? missing}</Row>

@@ -650,7 +650,7 @@ export default function Desk({
       )}
       <div className="min-w-0 space-y-3">
         <div className={(accountOnly ? '' : 'max-lg:sr-only max-lg:mb-0 ') + 'flex items-center gap-2'}>
-          <h1 className="mr-auto text-2xl font-semibold tracking-tight">{names[pageId]}</h1>
+          <h1 className="page-title mr-auto">{names[pageId]}</h1>
           <div className="hidden lg:flex lg:gap-2">
             {refresh}
             {[0, 8].includes(pageId) && !!data.targets.length && create}
@@ -712,7 +712,7 @@ export default function Desk({
                         {label} <span aria-hidden>›</span>
                       </button>
                     </dt>
-                    <dd className={'mt-1 text-xl sm:text-2xl font-semibold tabular-nums ' + tone}>{value}</dd>
+                    <dd className={'mt-1 text-xl sm:text-2xl font-medium tabular-nums ' + tone}>{value}</dd>
                   </div>
                 ))}
               </dl>
@@ -743,9 +743,9 @@ export default function Desk({
             )}
             {pageId === 8 && data.targets.length ? (
               <>
-                <section className="rounded-3xl bg-card p-3 sm:p-5">
+                <section className="rounded-3xl bg-card p-2 sm:p-4">
                   <div className="flex items-center justify-between px-2">
-                    <h2 className="font-semibold">{names[0]}</h2>
+                    <h2 className="text-base font-semibold">{names[0]}</h2>
                     <button
                       className="min-h-11 text-sm text-primary"
                       onClick={() => {
@@ -768,7 +768,7 @@ export default function Desk({
                         className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-sm hover:bg-accent"
                       >
                         <span className="min-w-0 flex-1">
-                          <strong className="block truncate">{t.label || checkName(t)}</strong>
+                          <span className="block truncate font-medium">{t.label || checkName(t)}</span>
                           <span className="block truncate text-xs text-muted-foreground">
                             {t.label ? checkName(t) : t.checks?.mode || 'HTTPS'}
                           </span>
@@ -780,31 +780,34 @@ export default function Desk({
                       </button>
                     ))}
                 </section>
-                <section className="rounded-3xl bg-card p-3 sm:p-5">
-                  <div className="flex items-center justify-between px-2">
-                    <h2 className="font-semibold">{ja ? '最近の障害' : 'Recent incidents'}</h2>
-                    <button className="min-h-11 text-sm text-primary" onClick={() => navigate(1)}>
-                      {names[1]} →
-                    </button>
-                  </div>
-                  {!incidents.length && (
-                    <p className="p-2 text-sm text-muted-foreground">{ja ? '障害の記録はありません' : 'No incidents'}</p>
-                  )}
-                  {incidents.slice(0, 3).map(({ t, i }) => (
-                    <button
-                      key={t.id + i.started}
-                      onClick={() => navigate(1)}
-                      className="block w-full rounded-xl p-2 text-left text-sm hover:bg-accent"
-                    >
-                      <span className="block truncate">
-                        {t.label || checkName(t)} · {i.reason}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {date(i.started)} · {i.ended ? (ja ? '復旧済み' : 'Resolved') : ja ? '未復旧' : 'Open'}
-                      </span>
-                    </button>
-                  ))}
-                </section>
+                {incidents.length > active.length && (
+                  <section className="rounded-3xl bg-card p-2 sm:p-4">
+                    <div className="flex items-center justify-between px-2">
+                      <h2 className="text-base font-semibold">{ja ? '最近の復旧' : 'Recently resolved'}</h2>
+                      <button className="min-h-11 text-sm text-primary" onClick={() => navigate(1)}>
+                        {names[1]} →
+                      </button>
+                    </div>
+                    {incidents
+                      .filter(({ i }) => i.ended)
+                      .sort((a, b) => Date.parse(b.i.ended!) - Date.parse(a.i.ended!))
+                      .slice(0, 3)
+                      .map(({ t, i }) => (
+                        <button
+                          key={t.id + i.started}
+                          onClick={() => navigate(1)}
+                          className="block w-full rounded-xl p-2 text-left text-sm hover:bg-accent"
+                        >
+                          <span className="block truncate">
+                            {t.label || checkName(t)} · {i.reason}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {date(i.started)} – {i.ended && date(i.ended)}
+                          </span>
+                        </button>
+                      ))}
+                  </section>
+                )}
               </>
             ) : data.targets.length ? (
               <>

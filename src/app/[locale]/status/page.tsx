@@ -31,14 +31,14 @@ export default async function Page({ params, searchParams }: Props) {
   const title = ja ? '稼働状況' : 'Service status';
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="page-title">{title}</h1>
       <nav className="page-tabs" aria-label={title}>
         {['', '?view=history', '?view=network'].map((path, i) => (
           <Link
             key={path}
             href={'/' + locale + '/status' + path}
             aria-current={i === (network ? 2 : history ? 1 : 0) ? 'page' : undefined}
-            className="relative inline-flex min-h-11 items-center justify-center rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:no-underline aria-[current=page]:text-primary aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2 aria-[current=page]:after:-bottom-1.5 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-primary max-sm:flex-1 sm:px-4"
+            className="inline-flex items-center justify-center hover:no-underline"
           >
             {(ja ? ['現在', '稼働履歴', '通信品質'] : ['Overview', 'History', 'Network'])[i]}
           </Link>

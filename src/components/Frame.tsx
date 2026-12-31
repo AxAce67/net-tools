@@ -354,7 +354,7 @@ function Frame({
         <div className="mb-3">
           <div className="flex items-center justify-between gap-1">
             <div className="flex min-w-0 items-center gap-1">
-              <h1 className="min-w-0 text-balance text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+              <h1 className="page-title min-w-0">{title}</h1>
               {active && <Favorite id={active.key} name={active.label} />}
               {tips && (
                 <Sheet title={ja ? '結果の見方' : 'Reading the results'} trigger={<CircleHelp aria-hidden className="size-[18px]" />}>
@@ -389,7 +389,7 @@ function Frame({
               {(close) => <Sidebar groups={groups} menu={menu} close={close} />}
             </Sheet>
           </div>
-          <p className={cn('mt-1 text-[15px] text-muted-foreground', answering && 'max-lg:hidden')}>{lead}</p>
+          <p className={cn('page-lead', answering && 'hidden')}>{lead}</p>
         </div>
         <div id="tool-body">{children}</div>
         <MobileIndex />

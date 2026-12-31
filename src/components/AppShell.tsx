@@ -402,7 +402,7 @@ export default function AppShell({
       <main
         id="main-content"
         tabIndex={-1}
-        className="outline-none mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16"
+        className="outline-none mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-10 sm:px-8 sm:pt-6 sm:pb-12"
       >
         {rest === '' && (pins.length > 0 || recent.length > 0) && (
           <div className="mb-4 flex gap-2 overflow-x-auto whitespace-nowrap text-sm">

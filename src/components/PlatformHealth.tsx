@@ -95,7 +95,7 @@ export default function PlatformHealth({ history }: { history: boolean }) {
     { name: ja ? '公開 API' : 'Public API', note: 'GET /api/v1/ip', status: data?.api ?? 'unknown' },
     {
       name: ja ? '定期監視' : 'Monitoring',
-      note: ja ? 'データベース・ワーカー・測定の遅延' : 'Database, worker and overdue checks',
+      note: ja ? '監視処理とデータベース' : 'Worker and database',
       status: data?.monitor ?? 'unknown',
     },
   ];
@@ -151,7 +151,7 @@ export default function PlatformHealth({ history }: { history: boolean }) {
             : '…'}
       </span>
       <a className="inline-flex min-h-11 items-center text-primary" href="https://status.aki.sh/">
-        {ja ? 'Kener で見る' : 'View on Kener'} ↗
+        {ja ? '全体の稼働状況' : 'Infrastructure status'} ↗
       </a>
     </div>
   );
@@ -236,11 +236,9 @@ export default function PlatformHealth({ history }: { history: boolean }) {
           )}
         </Card>
         <Card title={ja ? '外部からの Web 監視' : 'External website monitoring'}>
-          <ServerHistory ja={ja} label="net.aki.sh · Kener" server={servers?.web} loading={!data} />
+          <ServerHistory ja={ja} label="net.aki.sh" server={servers?.web} loading={!data} />
           <p className={muted}>
-            {ja
-              ? 'Kener が2分ごとにトップページへ接続します。上の3拠点測定とは測定元と間隔が異なります。'
-              : 'Kener checks the homepage every two minutes, independently of the three-region checks above.'}
+            {ja ? '外部から2分ごとにトップページを確認します。' : 'The homepage is checked externally every two minutes.'}
           </p>
         </Card>
       </div>
@@ -269,7 +267,11 @@ export default function PlatformHealth({ history }: { history: boolean }) {
                   : title[status]}
             </h2>
             {affected.length > 0 && <p className="text-sm text-bad">{affected.join(ja ? '、' : ', ')}</p>}
-            {issues.length > 0 && <p className="text-sm text-warn">Kener · {issues.map((s) => s.name).join(ja ? '、' : ', ')}</p>}
+            {issues.length > 0 && (
+              <p className="text-sm text-warn">
+                {ja ? '外部監視' : 'External checks'} · {issues.map((s) => s.name).join(ja ? '、' : ', ')}
+              </p>
+            )}
             <p className="mt-1 text-sm text-muted-foreground">
               {data && format(data.at) + ' · '}
               {ja ? '毎分更新' : 'Updates every minute'}
@@ -364,13 +366,7 @@ export default function PlatformHealth({ history }: { history: boolean }) {
                         ))}
                       </dl>
                     </div>
-                    <ServerHistory
-                      location={name}
-                      label={ja ? 'サーバー · Kener' : 'Host · Kener'}
-                      server={host}
-                      ja={ja}
-                      loading={!data}
-                    />
+                    <ServerHistory location={name} label={ja ? 'サーバー' : 'Host'} server={host} ja={ja} loading={!data} />
                   </div>
                 </details>
               );
@@ -393,8 +389,8 @@ export default function PlatformHealth({ history }: { history: boolean }) {
       <More label={ja ? '判定方法と対象範囲' : 'Scope and methodology'}>
         <p className={muted}>
           {ja
-            ? 'サーバーは Kener が取得するオンライン状態です。診断機能は公開接続、エージェント、DNS の実測で判定します。Kener の取得失敗だけで障害とは判定しません。'
-            : 'Host status comes from Kener’s online checks. Diagnostics test the public endpoint, agent and DNS separately. Missing Kener data does not imply an outage.'}
+            ? 'サーバーのオンライン状態と、公開接続・エージェント・DNS の動作を別々に確認します。外部監視の欠測は判定保留です。'
+            : 'Host availability is checked separately from public access, the agent and DNS. Missing checks are marked unknown.'}
         </p>
         <p className={muted}>
           {ja

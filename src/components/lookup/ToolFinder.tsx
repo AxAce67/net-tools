@@ -11,6 +11,7 @@ import { suggestions } from './suggestions';
 import { GUIDE_ICONS, TOOL_ICONS, TEST_ICONS } from '../icons';
 import { GUIDE_IDS } from './guides';
 import { LinkList, Surface, pill } from '../ui';
+import { ChevronDown } from 'lucide-react';
 import Picker from '../Picker';
 import SearchBox from '../SearchBox';
 import { TOOL_GROUPS } from './tools';
@@ -131,21 +132,21 @@ export default function ToolFinder({
         submit={saved ? (ja ? '検索' : 'Search') : t.submit}
         clear={common.clear}
       />
-      <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
+      <div className="page-tabs mt-2">
         {[
           ['all', ja ? 'すべて' : 'All'],
           ['favorites', favoriteLabel, pins.length],
-          ['history', ja ? t.history.title : 'History', records.length],
+          ['history', ja ? '履歴' : 'History', records.length],
         ].map(([id, label, count]) => (
           <button
             key={id}
             type="button"
             aria-pressed={view === id}
-            className={pill(view === id) + ' max-sm:px-2.5 max-sm:text-[13px]'}
+            className="inline-flex items-center justify-center gap-1.5"
             onClick={() => setView(String(id))}
           >
             {label}
-            {!!count && <span className="text-xs tabular-nums">{count}</span>}
+            {!!count && <span className="hidden text-xs tabular-nums sm:inline">{count}</span>}
           </button>
         ))}
       </div>
@@ -156,7 +157,7 @@ export default function ToolFinder({
       ) : (
         <>
           <div
-            className="mt-1.5 flex min-h-9 flex-wrap items-center gap-x-3 px-1 text-[13px] sm:gap-x-4 sm:text-sm text-muted-foreground"
+            className="empty:hidden mt-1.5 flex min-h-9 flex-wrap items-center gap-x-3 px-1 text-[13px] sm:gap-x-4 sm:text-sm text-muted-foreground"
             aria-live="polite"
           >
             {shown.length ? (
@@ -177,21 +178,7 @@ export default function ToolFinder({
               ) : (
                 'No matches. Try a different search.'
               )
-            ) : (
-              <>
-                {t.empty}
-                {EXAMPLE_INPUTS.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    onClick={() => setInput(example)}
-                    className="min-h-9 text-primary hover:underline"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </>
-            )}
+            ) : null}
           </div>
           <div className="mt-2">
             {shown.length ? (
@@ -216,52 +203,56 @@ export default function ToolFinder({
                     </div>
                   </section>
                 )}
-                {/* Small and apart from the tools: as rows among them, they pushed half of the list out of sight. */}
-                <section className="mb-4 sm:mb-5">
-                  <h2 className="mb-2 px-1 text-sm font-medium text-muted-foreground">{t.guideTitle}</h2>
-                  <ul className="flex flex-wrap gap-2">
-                    {GUIDE_IDS.map((id) => {
-                      const Icon = GUIDE_ICONS[id];
-                      return (
-                        <li key={id}>
-                          <Link
-                            href={`/${locale}/guide/${id}`}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-card px-2.5 text-[13px] sm:gap-2 sm:px-3.5 sm:text-sm text-foreground hover:bg-secondary hover:no-underline"
-                          >
-                            <Icon aria-hidden className="size-4 shrink-0 text-primary" />
-                            {t.guideLabels[id]}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-                <div className="mb-3 sm:hidden">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                   <Picker
                     label={ja ? 'カテゴリー' : 'Categories'}
                     value={selected?.id ?? 'all'}
                     items={categories}
                     onChange={(id) => router.push(categoryHref(id), { scroll: false })}
                   />
+
+                  <details className="group min-w-0 open:order-last open:w-full">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-full px-2 text-sm font-medium text-primary hover:bg-accent [&::-webkit-details-marker]:hidden">
+                      {t.guideTitle}
+                      <ChevronDown className="size-4 group-open:rotate-180" aria-hidden />
+                    </summary>
+                    <ul className="flex flex-wrap gap-2">
+                      {GUIDE_IDS.map((id) => {
+                        const Icon = GUIDE_ICONS[id];
+                        return (
+                          <li key={id}>
+                            <Link
+                              href={`/${locale}/guide/${id}`}
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-card px-2.5 text-[13px] sm:gap-2 sm:px-3.5 sm:text-sm text-foreground hover:bg-secondary hover:no-underline"
+                            >
+                              <Icon aria-hidden className="size-4 shrink-0 text-primary" />
+                              {t.guideLabels[id]}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                      {t.empty}
+                      {EXAMPLE_INPUTS.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          onClick={() => setInput(example)}
+                          className="min-h-9 text-primary hover:underline"
+                        >
+                          {example}
+                        </button>
+                      ))}
+                    </div>
+                  </details>
                 </div>
-                <nav className="mb-4 hidden flex-wrap gap-1.5 sm:flex" aria-label={ja ? 'カテゴリー' : 'Categories'}>
-                  {categories.map((c) => (
-                    <Link
-                      key={c.value}
-                      href={categoryHref(c.value)}
-                      scroll={false}
-                      aria-current={c.value === (selected?.id ?? 'all') ? 'page' : undefined}
-                      className={pill(c.value === (selected?.id ?? 'all'))}
-                    >
-                      {c.label}
-                    </Link>
-                  ))}
-                </nav>
                 <div className={selected ? '' : 'gap-4 md:columns-2'}>
                   {(selected ? [selected] : TOOL_GROUPS).map((group) => (
                     <section key={group.id} className="mb-3 break-inside-avoid sm:mb-4">
                       <Surface className="px-2 sm:px-3">
-                        <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">{t.finder.groups[group.id]}</h2>
+                        <h2 className="px-2 pt-2 pb-1 text-base font-semibold">{t.finder.groups[group.id]}</h2>
                         {list(
                           group.tools.map((id) => entries[id]),
                           selected ? 'md:grid md:grid-cols-2 md:gap-x-3' : undefined,
@@ -272,9 +263,7 @@ export default function ToolFinder({
                   {!selected && (
                     <section className="mb-3 break-inside-avoid">
                       <Surface className="px-2 sm:px-3">
-                        <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">
-                          {ja ? '自分の接続' : 'My connection'}
-                        </h2>
+                        <h2 className="px-2 pt-2 pb-1 text-base font-semibold">{ja ? '自分の接続' : 'My connection'}</h2>
                         {list(ME_TESTS.map((id) => entries[id]))}
                       </Surface>
                     </section>

@@ -758,7 +758,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
     <div
       className={
         'mx-auto space-y-3 [overflow-wrap:anywhere] ' +
-        (guest ? 'max-w-[944px] md:pt-6' : adding ? 'max-w-2xl' : current ? 'max-w-4xl' : 'max-w-6xl')
+        (guest ? 'max-w-[944px] md:pt-2' : adding ? 'max-w-2xl' : current ? 'max-w-4xl' : 'max-w-6xl')
       }
     >
       {!data && error && (
@@ -817,10 +817,10 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
         </section>
       )}
       {data && guest && (
-        <section className="grid items-center gap-7 rounded-3xl bg-card p-5 sm:p-9 md:grid-cols-2 md:gap-12 md:rounded-[32px] lg:gap-20 lg:p-12">
+        <section className="grid items-center gap-5 rounded-3xl bg-card p-5 sm:p-8 md:grid-cols-2 md:gap-10 lg:gap-16 lg:p-10">
           <div className="min-w-0">
             <div className="flex items-center gap-3 md:block">
-              <svg aria-hidden viewBox="0 0 128 88" className="w-16 shrink-0 text-primary md:mb-6 md:w-32" fill="none">
+              <svg aria-hidden viewBox="0 0 128 88" className="hidden text-primary md:mb-5 md:block md:w-24" fill="none">
                 <path d="M10 59V33Q10 24 19 24H110Q119 24 119 33V52" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4" />
                 <circle cx="10" cy="59" r="5" fill="currentColor" />
                 <circle cx="119" cy="52" r="5" fill="currentColor" />
@@ -837,16 +837,16 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
                 <circle cx="94" cy="66" r="18" className="fill-good stroke-card" strokeWidth="4" />
                 <path d="m87 66 5 5 9-10" className="stroke-card" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
               </svg>
-              <h1 className="text-[22px] font-semibold tracking-tight md:text-3xl">{ja ? 'サイトの稼働監視' : 'Uptime monitoring'}</h1>
+              <h1 className="page-title md:text-3xl">{ja ? 'サイトの稼働監視' : 'Uptime monitoring'}</h1>
             </div>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground md:text-base md:leading-7">
+            <p className="page-lead md:mt-3">
               {ja
-                ? '大阪・フェニックス・シンガポールの3拠点から監視し、障害や復旧をメール、Discord、Webhook でお知らせします。'
-                : 'Monitor from Osaka, Phoenix and Singapore. Get downtime and recovery alerts by email, Discord or webhook.'}
+                ? '3拠点から監視し、障害と復旧をメール、Discord、Webhook で通知します。'
+                : 'Monitor from three locations. Get downtime and recovery alerts by email, Discord or webhook.'}
             </p>
           </div>
           <div className="min-w-0">
-            <h2 className="mb-4 text-xl font-semibold">
+            <h2 className="mb-3 text-lg font-semibold">
               {data.pending
                 ? ja
                   ? '二段階認証'
@@ -1235,14 +1235,6 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
           )}
         </>
       )}
-      <Link
-        className={
-          'inline-flex min-h-11 items-center px-2 text-sm text-primary ' + (data?.email && !current && !adding ? 'lg:hidden' : '')
-        }
-        href={'/' + locale + '/status'}
-      >
-        {ja ? 'サービス稼働状況' : 'Service status'} ↗
-      </Link>
       {legacy && (
         <More label={ja ? '以前の端末内データ' : 'Previous local data'}>
           <p className="mb-3 text-sm">
