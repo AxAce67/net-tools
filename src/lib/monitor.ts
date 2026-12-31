@@ -37,6 +37,9 @@ export type Dashboard = {
   linked?: string[];
   keys?: { id: string; created: string }[];
   devices?: { id: string; device: string; expires: string; current: boolean }[];
+  standby?: string;
+  invitations?: { owner: string; role: string; expires: string }[];
+  outgoing?: { email: string; role: string; expires: string }[];
   members?: { email: string; role: string }[];
   teams?: { owner: string; role: string }[];
   workspace?: string;
@@ -137,6 +140,7 @@ export type Incident = {
   notes: { at: string; author: string; body: string; shared: boolean }[];
 };
 export type Operations = {
+  standbySamples?: { at: string; good: boolean; ms: number | null }[];
   label?: string;
   tags?: string;
   checks?: Checks;
@@ -182,4 +186,14 @@ export function summary(t: Target, now: number, period = 30) {
   const total = days.reduce((n, d) => n + d.total, 0),
     good = days.reduce((n, d) => n + d.good, 0);
   return { days, total, good, rate: total ? ((100 * good) / total).toFixed(2) + '%' : '—' };
+}
+
+export const monitorLimit = 25;
+export function checkName(t: Pick<Target, 'checks' | 'host'>) {
+  const c = t.checks;
+  return t.host + (c?.mode === 'tcp' ? ':' + c.port : c?.mode === 'https' || c?.mode === 'http' ? (c.path === '/' ? '' : c.path) : '');
+}
+export function addressOf(v: unknown) {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return s.length <= 254 && /^[-a-z0-9._+]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(s) ? s : '';
 }

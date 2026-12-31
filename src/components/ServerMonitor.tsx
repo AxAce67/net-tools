@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Desk, { SignInOptions, CheckFields, Samples } from './MonitorDesk';
-import type { Checks } from '@/lib/monitor';
+import { monitorLimit, checkName, type Checks } from '@/lib/monitor';
 import { RefreshCw, Mail, Activity } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
 import { watches } from '@/lib/watch';
@@ -306,6 +306,12 @@ export default function ServerMonitor() {
     [saved, setSaved] = useState<string[]>([]);
   const [selection, choose] = useState('');
   const [confirming, review] = useState(false);
+  const [notice, tell] = useState('');
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => tell(''), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [adding, add] = useState(false);
   const current = data?.targets.find((t) => t.id === selection);
   const [tab, setTab] = useState('summary'),
@@ -333,7 +339,8 @@ export default function ServerMonitor() {
         limit: '時間をおいて再度お試しください。',
         code: 'コードが違うか、有効期限が切れています。',
         expired: '再度ログインしてください。',
-        duplicate: '登録済みか、上限の5件に達しています。',
+        duplicate: '同じ監視方法・パスまたはポートが登録済みか、上限の25件に達しています。',
+        missing: '対象が見つかりません。画面を更新してください。',
         host: '名前解決できる公開ドメインを指定してください。',
         mail: 'メールを送信できませんでした。',
       }
@@ -344,15 +351,20 @@ export default function ServerMonitor() {
         limit: 'Please wait before retrying.',
         code: 'Incorrect or expired code.',
         expired: 'Please sign in again.',
-        duplicate: 'Already registered or five domains reached.',
+        duplicate: 'This method and path or port already exists, or you reached 25 monitors.',
+        missing: 'No longer available. Refresh this page.',
         host: 'Use a publicly resolvable domain.',
         mail: 'Email delivery failed.',
       };
   const run: Command = async (action, params = {}) => {
-    if (pending.current) return false;
+    if (pending.current) {
+      setError(ja ? '保存中です。完了後に再度お試しください。' : 'Saving changes. Please try again in a moment.');
+      return false;
+    }
     pending.current = true;
     serial.current++;
     setBusy(true);
+    tell('');
     setError('');
     try {
       const r = await fetch(
@@ -415,6 +427,20 @@ export default function ServerMonitor() {
           setHost('');
         }
       }
+      if (!['refresh', 'login', 'code', 'logout', 'erase', 'test'].includes(action))
+        tell(
+          action === 'invite'
+            ? ja
+              ? '招待メールを送信しました'
+              : 'Invitation sent'
+            : action === 'accept'
+              ? ja
+                ? '参加しました。チームを選択できます。'
+                : 'Joined. Select your workspace.'
+              : ja
+                ? '変更を保存しました'
+                : 'Changes saved',
+        );
       return true;
     } catch {
       setError(message);
@@ -494,11 +520,27 @@ export default function ServerMonitor() {
           aria-label={ja ? '表示を更新' : 'Refresh'}
           onClick={() => void run('refresh')}
         >
-          <RefreshCw className="size-4" />
+          <RefreshCw className={busy ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
         </button>
       </div>
+      {busy && (
+        <div
+          role="status"
+          className="fixed bottom-6 inset-x-0 z-50 mx-auto w-fit rounded-full bg-foreground text-background px-5 py-3 text-sm"
+        >
+          {ja ? '処理中…' : 'Working…'}
+        </div>
+      )}
+      {notice && (
+        <div
+          className="fixed inset-x-4 bottom-6 z-50 mx-auto w-fit max-w-[90vw] rounded-2xl bg-foreground px-5 py-3 text-sm text-background shadow-lg pointer-events-none"
+          role="status"
+        >
+          {notice}
+        </div>
+      )}
       {error && (
-        <p role="alert" className="rounded-2xl bg-bad-soft p-3 text-sm text-bad">
+        <p role="alert" className="sticky top-24 z-20 rounded-2xl bg-bad-soft p-3 text-sm text-bad">
           {error}
         </p>
       )}
@@ -523,8 +565,8 @@ export default function ServerMonitor() {
           <h2 className="text-xl font-semibold">{ja ? '3拠点からサイトの稼働状況を監視' : 'Monitor uptime from three regions'}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
             {ja
-              ? '大阪・フェニックス・シンガポールから最大5件を定期測定。障害と復旧をメール、Discord、Webhook でお知らせします。'
-              : 'Track five domains from Osaka, Phoenix and Singapore. Get alerts by email, Discord or webhook.'}
+              ? '最大25件を登録できます。標準HTTPSとPingは大阪・フェニックス・シンガポールで測定。障害と復旧をメール、Discord、Webhook でお知らせします。'
+              : 'Add up to 25 monitors. Standard HTTPS and Ping run in Osaka, Phoenix and Singapore. Get alerts by email, Discord or webhook.'}
           </p>
           <form
             className="mt-5"
@@ -599,7 +641,7 @@ export default function ServerMonitor() {
       )}
       {data?.email && (
         <>
-          <div hidden={!!current || adding}>
+          <div hidden={!!current || adding} inert={busy} aria-busy={busy}>
             <Desk
               key={data.workspace}
               data={data}
@@ -612,11 +654,13 @@ export default function ServerMonitor() {
               }}
               add={() => {
                 setTab('summary');
+                window.scrollTo({ top: 0 });
                 review(false);
                 add(true);
               }}
               open={(id, t) => {
                 choose(id);
+                window.scrollTo({ top: 0 });
                 setTab(t);
               }}
               account={
@@ -660,9 +704,25 @@ export default function ServerMonitor() {
           {current && (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-xl font-semibold">{current.host}</h2>
+                <h2 className="text-xl font-semibold">
+                  {checkName(current)} · {current.checks?.mode?.toUpperCase() || 'HTTPS'}
+                </h2>
                 <StatusBadge site={current} now={now} />
               </div>
+              {!!current.standbySamples?.length && (
+                <More label={ja ? 'シンガポールでの代替測定' : 'Standby checks in Singapore'}>
+                  <p className="mb-3 text-sm">
+                    {ja
+                      ? '単一拠点での補足記録です。通常の稼働率には含めません。'
+                      : 'Single-region samples are excluded from normal uptime.'}
+                  </p>
+                  {current.standbySamples.map((s) => (
+                    <p key={s.at} className="py-1 text-sm">
+                      {new Date(s.at).toLocaleString(locale)} · {s.good ? 'OK' : 'NG'} · {s.ms ?? '—'} ms
+                    </p>
+                  ))}
+                </More>
+              )}
               {data.role && data.role !== 'owner' ? (
                 <>
                   <MonitorStatus site={current} now={now} />
@@ -673,7 +733,7 @@ export default function ServerMonitor() {
               )}
             </>
           )}
-          {adding && data.targets.length < 5 && (
+          {adding && data.targets.length < monitorLimit && (
             <form
               className={card}
               onSubmit={(e) => {

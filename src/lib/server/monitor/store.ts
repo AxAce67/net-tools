@@ -63,6 +63,9 @@ export async function dashboard(email: string, token = '', workspace = email) {
   const profile = await db().query(
     `select name,mfa,
  (select at from scheduler where id=1) worker,
+ (select at from scheduler where id=2) standby,
+ array(select json_build_object('owner',owner,'role',role,'expires',sent+interval '7 days') from invitations where email=$1 and sent>now()-interval '7 days') invitations,
+ array(select json_build_object('email',email,'role',role,'expires',sent+interval '7 days') from invitations where owner=$1 and sent>now()-interval '7 days') outgoing,
  exists(select 1 from access_keys where email=$1) as "apiKey",
  array(select provider from identities where email=$1) linked,
  array(select json_build_object('id',id,'created',created) from credentials where email=$1) keys,
@@ -77,6 +80,7 @@ export async function dashboard(email: string, token = '', workspace = email) {
 
   const { rows } = await db().query(
     `SELECT id,host,minutes,paused,notify,latest,publication,label,tags,checks,muted_from,muted_until,heartbeat is not null hasbeat,
+ array(select json_build_object('at',at,'good',good,'ms',ms) from standby_samples where target=t.id order by at desc limit 60) as "standbySamples",
  array(select json_build_object('at',at,'regions',regions,'ms',ms) from samples where target=t.id order by at desc limit 60) samples,
  array(select json_build_object('id',i.id,'started',started,'ended',ended,'reason',reason,'ack',ack,'assignee',assignee,
  'notes',array(select json_build_object('body',body,'author',author,'at',at,'shared',shared) from notes where incident=i.id order by at desc limit 50))

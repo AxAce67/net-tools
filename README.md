@@ -273,7 +273,7 @@ text. Remove the cron entry to stop, then remove the host file to forget it.
 
 Open `/{locale}/monitor` to sign in by email. Local monitor data
 stays in the browser until you select and submit a domain. Each account
-can schedule five distinct domains at 5, 15 or 60 minute intervals.
+can schedule 25 monitors at 5, 15 or 60 minute intervals.
 HTTP 200–399 counts as success, including redirects without following
 them. Uptime is successes divided by completed checks. Missing intervals
 are excluded. Two consecutive failures open an incident and the next
@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, then `scripts/monitor-v3.sql` as the owner. Existing v2 installs only need v3 before deploying. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, then `scripts/monitor-v4.sql` as the owner. Apply missing versions in order before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -352,3 +352,27 @@ passkeys before enabling two-step sign-in. This mode requires email or
 a linked provider followed by a passkey. Team access uses verified
 emails. Viewers can read monitoring settings and internal notes. Operators
 can also acknowledge and comment. Only owners may publish notes.
+
+
+### Team invitations and standby measurements
+
+Owners invite a verified email address. The recipient must sign in with
+that address and accept within seven days. Invites have a ten-minute
+cooldown. Members can leave. Owners can cancel pending invites, change
+roles or remove access. No access is granted by opening an email link.
+Monitors are distinct by domain and check method plus path for HTTP(S)
+or port for TCP. The account limit is 25, including paused monitors.
+
+Build `scripts/monitor-standby.Dockerfile` on a separate host. Set
+MONITOR_STANDBY_KEY to an independent random 32-byte hex secret on the
+web application and standby, and provide the same HTTPS MONITOR_ORIGIN.
+Mount a private persistent volume at /state. No database or SMTP
+credentials are required on the standby. It syncs every 20 seconds
+using POST /api/monitor/standby. When the primary scheduler or endpoint
+stops responding, it runs due checks locally after a grace period.
+The cached target definitions are cleared after 24 hours without sync.
+Queued readings are limited to 100,000 entries and 30 days. They are
+replayed idempotently and shown separately from regional uptime.
+Heartbeat intake, DNS and expiry checks, incident handling, alerts and
+the web UI still require the primary infrastructure. A standby reading
+does not trigger a duplicate notification or change the regional vote.

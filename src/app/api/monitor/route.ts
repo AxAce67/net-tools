@@ -5,7 +5,7 @@ import { providers, configured, db, digest, send, dashboard, transaction } from 
 import { destination, seal } from '@/lib/notifications';
 import { post } from '@/lib/server/monitor/hooks';
 import { domainName } from '@/lib/expiry';
-import { validChecks } from '@/lib/monitor';
+import { validChecks, addressOf, monitorLimit } from '@/lib/monitor';
 import { session, identity, issue, cookie } from '@/lib/server/monitor/session';
 import { assertPublic } from '@/lib/server/safeNet';
 
@@ -37,8 +37,8 @@ export async function POST(req: NextRequest) {
   const ja = b.locale === 'ja';
   try {
     if (action === 'code' || action === 'login') {
-      const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
-      if (email.length > 254 || !/^[-a-z0-9._+]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email)) return fail('email');
+      const email = addressOf(b.email);
+      if (!email) return fail('email');
       if (action === 'code') {
         if (rateLimited(req, { name: 'monitor-mail', limit: 5, windowMs: 600000 })) return fail('limit', 429);
         const code = randomInt(10000000, 100000000).toString();
@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
         await transaction(async (c) => {
           await c.query('delete from codes where email=$1', [email]);
           await c.query('delete from members where email=$1', [email]);
+          await c.query('delete from invitations where email=$1', [email]);
           await c.query("update notes set author='—' where author=$1", [email]);
           await c.query("update incidents set assignee='—' where assignee=$1", [email]);
           await c.query('delete from accounts where email=$1', [email]);
@@ -129,17 +130,77 @@ export async function POST(req: NextRequest) {
           [digest(secret), email],
         );
       } else await db().query('delete from access_keys where email=$1', [email]);
-    } else if (action === 'invite' || action === 'kick') {
-      const address = typeof b.member === 'string' ? b.member.trim().toLowerCase() : '';
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address) || address.length > 254 || address === email) return fail('email');
-      if (action === 'kick') await db().query('delete from members where owner=$1 and email=$2', [email, address]);
-      else if (['operator', 'viewer'].includes(b.role))
-        await db().query('insert into members values($1,$2,$3) on conflict(owner,email) do update set role=$3', [
-          email,
-          address,
-          b.role,
-        ]);
-      else return fail('role');
+    } else if (['accept', 'decline', 'leave'].includes(action)) {
+      const owner = addressOf(b.owner);
+      if (!owner || owner === email) return fail('email');
+      if (action === 'leave') await db().query('delete from members where owner=$1 and email=$2', [owner, email]);
+      else {
+        const result = await transaction(async (c) => {
+          const r = await c.query(
+            "delete from invitations where owner=$1 and email=$2 and sent>now()-interval '7 days' returning role",
+            [owner, email],
+          );
+          if (!r.rowCount) return false;
+          if (action === 'accept')
+            await c.query('insert into members values($1,$2,$3) on conflict(owner,email) do update set role=$3', [
+              owner,
+              email,
+              r.rows[0].role,
+            ]);
+          return true;
+        });
+        if (!result) return fail('missing', 404);
+      }
+    } else if (['invite', 'kick', 'cancel', 'role'].includes(action)) {
+      const address = addressOf(b.member);
+      if (!address || address === email) return fail('email');
+      if (action === 'kick' || action === 'cancel') {
+        await transaction(async (c) => {
+          await c.query('delete from invitations where owner=$1 and email=$2', [email, address]);
+          if (action === 'kick') await c.query('delete from members where owner=$1 and email=$2', [email, address]);
+        });
+      } else if (!['viewer', 'operator'].includes(b.role)) return fail('role');
+      else if (action === 'role') {
+        if (!user.fresh) return fail('fresh', 403);
+        await db().query('update members set role=$3 where owner=$1 and email=$2', [email, address, b.role]);
+      } else {
+        if (rateLimited(req, { name: 'monitor-invite', limit: 5, windowMs: 600000 })) return fail('limit', 429);
+        const inserted = await transaction(async (c) => {
+          await c.query('select email from accounts where email=$1 for update', [email]);
+          return c.query(
+            `insert into invitations(owner,email,role)
+ select $1,$2,$3 where not exists(select 1 from members where owner=$1 and email=$2)
+ and (select count(*) from invitations where owner=$1 and sent>now()-interval '1 day')<20
+ on conflict(owner,email) do update set sent=now(),role=$3 where invitations.sent<now()-interval '10 minutes' returning sent::text`,
+            [email, address, b.role],
+          );
+        });
+        if (!inserted.rowCount) return fail('limit', 429);
+        const link = process.env.MONITOR_ORIGIN + '/' + (ja ? 'ja' : 'en') + '/monitor';
+        const role = b.role === 'operator' ? (ja ? '対応者' : 'operator') : ja ? '閲覧者' : 'viewer';
+        try {
+          await send(
+            address,
+            ja ? '監視チームへの招待' : 'Monitor team invitation',
+            ja
+              ? email +
+                  ' さんが監視チームに招待しました（' +
+                  role +
+                  '）。\n7日以内に、このメールアドレスでログインし、招待を承認してください。\n' +
+                  link +
+                  '\n心当たりがなければ、このメールを破棄してください。'
+              : email +
+                  ' invited you to join their monitoring team as ' +
+                  role +
+                  '. Sign in with this address within 7 days to accept.\n' +
+                  link +
+                  '\nIgnore unexpected invitations.',
+          );
+        } catch {
+          await db().query('delete from invitations where owner=$1 and email=$2 and sent=$3', [email, address, inserted.rows[0].sent]);
+          return fail('mail', 503);
+        }
+      }
     } else if (action === 'note' || action === 'ack') {
       const done = await transaction(async (c) => {
         const result = await c.query(
@@ -231,7 +292,7 @@ export async function POST(req: NextRequest) {
       const added = await transaction(async (c) => {
         await c.query('select email from accounts where email=$1 for update', [email]);
         return c.query(
-          'insert into targets(email,host,minutes,notify,checks,label,tags) select $1,$2,$3,$4,$5,$6,$7 where (select count(*) from targets where email=$1)<5 on conflict do nothing',
+          'insert into targets(email,host,minutes,notify,checks,label,tags) select $1,$2,$3,$4,$5,$6,$7 where (select count(*) from targets where email=$1)<$8 on conflict do nothing',
           [
             email,
             host,
@@ -240,6 +301,7 @@ export async function POST(req: NextRequest) {
             b.checks || {},
             String(b.label || '').slice(0, 64),
             String(b.tags || '').slice(0, 100),
+            monitorLimit,
           ],
         );
       });

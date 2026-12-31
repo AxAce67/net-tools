@@ -159,7 +159,7 @@ async function cleanup() {
  delete from codes where issued<now()-interval '10 minutes';
  delete from daily where date<(now() at time zone 'UTC')::date-89;
  delete from events where at<now()-interval '90 days';
- delete from samples where at<now()-interval '30 days'; delete from incidents where ended<now()-interval '90 days'; delete from challenges where created<now()-interval '5 minutes'`);
+ delete from invitations where sent<now()-interval '7 days';delete from standby_samples where at<now()-interval '30 days';delete from samples where at<now()-interval '30 days'; delete from incidents where ended<now()-interval '90 days'; delete from challenges where created<now()-interval '5 minutes'`);
 }
 export function startMonitoring(standalone = false) {
   if (!configured()) return;

@@ -8,6 +8,7 @@ type Result = { regions?: Probe[]; ms: number | null; status: number | null; tls
 export async function measure(
   job: { host: string; checks: Checks; beat: Date | null; minutes: number },
   standard: (host: string) => Promise<Result>,
+  single = false,
 ): Promise<Result> {
   const { host, checks: c } = job;
   if (!c.mode) return standard(host);
@@ -32,7 +33,7 @@ export async function measure(
       status: times.length >= 2 ? 200 : null,
       ms: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null,
     };
-  } else if (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json) result = await standard(host);
+  } else if (!single && c.mode === 'https' && c.path === '/' && !c.keyword && !c.json) result = await standard(host);
   else
     try {
       if (c.mode === 'tcp') {

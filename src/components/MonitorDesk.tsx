@@ -1,5 +1,6 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import MonitorTeam, { Incoming } from './MonitorTeam';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Activity,
   TriangleAlert,
@@ -12,7 +13,7 @@ import {
   ChevronRight,
   Plus,
 } from 'lucide-react';
-import { displayState, summary, type Dashboard, type Target, type Checks } from '@/lib/monitor';
+import { checkName, monitorLimit, displayState, summary, type Dashboard, type Target, type Checks } from '@/lib/monitor';
 import { useLocale } from '@/i18n/useLocale';
 import { StatusBadge, MonitorStatus } from './MonitorStatus';
 import Picker from './Picker';
@@ -212,6 +213,7 @@ export function Samples({ t }: { t: Target }) {
   );
 }
 
+const sections = ['monitors', 'incidents', 'status', 'maintenance', 'reports', 'notifications', 'team', 'account'];
 export default function Desk({
   data,
   now,
@@ -233,7 +235,20 @@ export default function Desk({
   const [page, setPage] = useState(0),
     [query, search] = useState(''),
     [filter, select] = useState(0);
-  const [role, setRole] = useState('viewer');
+  useEffect(() => {
+    const sync = () => {
+      const i = sections.indexOf(location.hash.slice(1));
+      setPage(Math.max(0, i));
+    };
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  function navigate(i: number) {
+    location.hash = sections[i];
+    setPage(i);
+    window.scrollTo({ top: 0 });
+  }
   const [month, setMonth] = useState('0');
   const owner = !data.role || data.role === 'owner';
   const names = ja
@@ -250,13 +265,14 @@ export default function Desk({
   const list = data.targets
     .filter(
       (t) =>
-        (!filter || group(t) === filter) && [t.host, t.label, t.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+        (!filter || group(t) === filter) &&
+        [checkName(t), t.checks?.mode || 'https', t.label, t.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1));
   const date = (s: string) => new Date(s).toLocaleString(ja ? 'ja' : 'en');
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[196px_minmax(0,1fr)] lg:gap-8">
-      <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
         {!!data.teams?.length && (
           <Picker
             label="Workspace"
@@ -268,7 +284,25 @@ export default function Desk({
             onChange={workspace}
           />
         )}
-        <nav aria-label={ja ? '監視と運用' : 'Operations'} className="flex gap-1 overflow-x-auto lg:flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+          <Picker
+            label={ja ? '監視メニュー' : 'Navigation'}
+            value={String(pageId)}
+            onChange={(v) => navigate(Number(v))}
+            items={names.flatMap((n, i) =>
+              owner || [0, 1, 4].includes(i)
+                ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
+                : [],
+            )}
+          />
+          {pageId === 0 && owner && data.targets.length < monitorLimit && (
+            <button className="primary-action" onClick={add}>
+              <Plus className="size-4" />
+              {ja ? '監視を追加' : 'Add monitor'}
+            </button>
+          )}
+        </div>
+        <nav aria-label={ja ? '監視と運用' : 'Operations'} className="hidden gap-1 lg:flex lg:flex-col">
           {names.map((n, j) => {
             const Icon = icons[j];
             return (
@@ -277,7 +311,7 @@ export default function Desk({
                   key={n}
                   aria-current={pageId === j ? 'page' : undefined}
                   className="flex min-h-11 shrink-0 items-center gap-3 rounded-full px-4 text-sm font-medium hover:bg-accent aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
-                  onClick={() => setPage(j)}
+                  onClick={() => navigate(j)}
                 >
                   <Icon className="hidden size-4 lg:block" />
                   {n}
@@ -289,17 +323,31 @@ export default function Desk({
         </nav>
       </div>
       <div className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="hidden flex-wrap items-center justify-between gap-2 lg:flex">
           <h2 className="text-xl font-semibold">{names[pageId]}</h2>
-          {pageId === 0 && owner && data.targets.length < 5 && (
+          {pageId === 0 && owner && data.targets.length < monitorLimit && (
             <button className="primary-action" onClick={add}>
               <Plus className="size-4" />
               {ja ? '監視を追加' : 'Add monitor'}
             </button>
           )}
         </div>
+        {owner && <Incoming data={data} run={run} />}
         {pageId === 0 && (
           <>
+            <div className="flex flex-wrap justify-between gap-2 px-1 text-xs text-muted-foreground">
+              <span>
+                {data.targets.length}
+                {owner ? ' / ' + monitorLimit : ''} {ja ? '件' : 'monitors'} · {ja ? '更新 ' : 'Updated '}
+                {new Date(now).toLocaleTimeString(ja ? 'ja' : 'en')}
+              </span>
+              {data.standby && (
+                <span className={now - Date.parse(data.standby) > 120000 ? 'text-warn' : ''}>
+                  {ja ? '予備拠点' : 'Standby'} ·{' '}
+                  {now - Date.parse(data.standby) > 120000 ? (ja ? '同期遅延' : 'Delayed') : ja ? '同期済み' : 'Synced'}
+                </span>
+              )}
+            </div>
             {(!data.worker || now - Date.parse(data.worker) > 120000) && (
               <p role="status" className="rounded-2xl bg-muted p-4 text-sm">
                 {ja ? '監視ワーカーの更新を確認できません。' : 'Waiting for worker heartbeat.'}
@@ -307,16 +355,22 @@ export default function Desk({
             )}
             {!!active.length && (
               <button
-                onClick={() => setPage(1)}
+                onClick={() => navigate(1)}
                 className="flex w-full items-center gap-3 rounded-3xl bg-card p-5 text-left hover:bg-accent"
               >
                 <TriangleAlert className="size-5 shrink-0 text-bad" />
                 <span className="flex-1">
                   <strong>
-                    {active[0].t.label || active[0].t.host} · {active[0].i.reason}
+                    {active[0].t.label || checkName(active[0].t)} · {active[0].i.reason}
                   </strong>
                   <span className={'block ' + sub}>
-                    {date(active[0].i.started)} · {active.length}
+                    {new Date(active[0].i.started).toLocaleString(ja ? 'ja' : 'en', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}{' '}
+                    · {active.length}
                     {ja ? ' 件の障害' : ' active'}
                   </span>
                 </span>
@@ -358,9 +412,9 @@ export default function Desk({
                         className="grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-4 text-left text-sm hover:bg-accent md:grid-cols-[2fr_1fr_2fr_1fr_1fr] md:px-4"
                       >
                         <span>
-                          <strong>{t.label || t.host}</strong>
+                          <strong>{t.label || checkName(t)}</strong>
                           <span className={'block ' + sub}>
-                            {t.label && t.host + ' · '}
+                            {t.label && checkName(t) + ' · '}
                             {t.checks?.mode?.toUpperCase() || 'HTTPS'} {t.tags}
                           </span>
                         </span>
@@ -405,7 +459,7 @@ export default function Desk({
             incidents.map(({ i, t }) => (
               <section key={i.id} className={card}>
                 <button className="font-semibold text-primary" onClick={() => open(t.id, 'summary')}>
-                  {t.host} →
+                  {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'} →
                 </button>
                 <p>
                   {date(i.started)} · {i.reason}
@@ -498,7 +552,9 @@ export default function Desk({
               key={t.id}
               onClick={() => open(t.id, pageId === 2 ? 'settings' : 'alerts')}
             >
-              <strong>{t.host}</strong>
+              <strong>
+                {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
+              </strong>
               <span className={sub}>
                 {pageId === 2
                   ? t.publication
@@ -535,7 +591,9 @@ export default function Desk({
                 });
               }}
             >
-              <strong>{t.host}</strong>
+              <strong>
+                {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
+              </strong>
               {t.muted_from && t.muted_until && (
                 <p>
                   {date(t.muted_from)} – {date(t.muted_until)}{' '}
@@ -582,7 +640,9 @@ export default function Desk({
             const monthly = summary(t, until - 1, Math.max(1, Math.ceil((until - since) / 86400000)));
             return (
               <section key={t.id}>
-                <h3 className="mb-2 font-semibold">{t.host}</h3>
+                <h3 className="mb-2 font-semibold">
+                  {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
+                </h3>
                 <p className={sub}>
                   {new Date(since).toISOString().slice(0, 7)} · {monthly.rate} ({monthly.good}/{monthly.total}) · {incidents.length}
                   {ja ? ' 件の障害' : ' incidents'} · {Math.round(downtime / 60000)} min
@@ -591,42 +651,7 @@ export default function Desk({
               </section>
             );
           })}
-        {pageId === 6 && (
-          <section className={card}>
-            <p className={sub}>
-              {ja
-                ? '指定したメールアドレスでログインすると、全監視対象と内部メモを閲覧できます。対応者は対応開始とメモ記入も可能です。招待メールは送信しません。'
-                : 'Grant access to all monitors and notes. Operators can also acknowledge and comment. No invitation email is sent.'}
-            </p>
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void run('invite', { member: new FormData(e.currentTarget).get('member'), role });
-              }}
-            >
-              <input type="email" className={field} name="member" placeholder="team@example.com" required />
-              <Picker
-                label="Role"
-                value={role}
-                onChange={setRole}
-                items={[
-                  { value: 'viewer', label: ja ? '閲覧者' : 'Viewer' },
-                  { value: 'operator', label: ja ? '対応者' : 'Operator' },
-                ]}
-              />
-              <button className="primary-action">{ja ? '権限を設定' : 'Grant access'}</button>
-            </form>
-            {data.members?.map((m) => (
-              <p key={m.email}>
-                {m.email} · {m.role}{' '}
-                <button className={action} onClick={() => void run('kick', { member: m.email })}>
-                  {ja ? '解除' : 'Remove'}
-                </button>
-              </p>
-            ))}
-          </section>
-        )}
+        {pageId === 6 && <MonitorTeam data={data} run={run} />}
         {pageId === 7 && (
           <>
             <section className={card}>
@@ -696,9 +721,39 @@ export default function Desk({
                   {data.mfa ? (ja ? '二段階認証を解除' : 'Disable two-step') : ja ? '二段階認証を有効化' : 'Enable two-step'}
                 </button>
               )}
+              <h3 className="font-semibold">{ja ? 'ログイン端末' : 'Sessions'}</h3>
               {data.devices?.map((d) => (
                 <div key={d.id} className={sub}>
-                  {d.device} · {date(d.expires)}{' '}
+                  <details>
+                    <summary className="cursor-pointer">
+                      {/iPhone|iPad/.test(d.device)
+                        ? 'iOS'
+                        : /Android/.test(d.device)
+                          ? 'Android'
+                          : /Windows/.test(d.device)
+                            ? 'Windows'
+                            : /Macintosh/.test(d.device)
+                              ? 'macOS'
+                              : /Linux/.test(d.device)
+                                ? 'Linux'
+                                : ja
+                                  ? '端末'
+                                  : 'Device'}{' '}
+                      ·{' '}
+                      {/Edg/.test(d.device)
+                        ? 'Edge'
+                        : /Chrome|CriOS/.test(d.device)
+                          ? 'Chrome'
+                          : /Firefox/.test(d.device)
+                            ? 'Firefox'
+                            : /Safari/.test(d.device)
+                              ? 'Safari'
+                              : 'Browser'}{' '}
+                      · {ja ? '期限 ' : 'Expires '}
+                      {date(d.expires)}
+                    </summary>
+                    {d.device}
+                  </details>{' '}
                   {d.current ? (
                     ja ? (
                       'この端末'
