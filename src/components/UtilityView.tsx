@@ -12,8 +12,9 @@ import type { DnsData } from '@/lib/server/dnsCheck';
 import type { Insights } from '@/lib/server/insights';
 import type { Utility } from './lookup/tools';
 import { SaveResult } from './lookup/SavedResults';
+import { ResultActions } from './ResultActions';
 import SearchBox from './SearchBox';
-import { Card, Row, CopyButton, Footnote, Hero, Waiting, ErrorBox, pill } from './ui';
+import { Card, Row, CopyButton, Footnote, Hero, More, Waiting, ErrorBox, pill } from './ui';
 
 const samples = {
   aggregate: '192.0.2.0/25\n192.0.2.128/25',
@@ -268,7 +269,7 @@ function Har() {
 }
 
 type Delegation = Extract<DnsData, { kind: 'domain' }>['delegation'];
-type Report = { steps: Delegation['steps']; truncated: boolean } | { results: Insights['dns'] };
+type Report = Delegation | { results: Insights['dns'] };
 function DnsUtility({ tool, q }: { tool: 'delegation' | 'resolvers'; q: string }) {
   const locale = useLocale(),
     ja = locale === 'ja',
@@ -276,22 +277,29 @@ function DnsUtility({ tool, q }: { tool: 'delegation' | 'resolvers'; q: string }
     path = usePathname();
   const [input, set] = useState(q);
   const [attempt, retry] = useState(0);
-  const [result, update] = useState<Report | 'failed' | null>(null);
+  const [result, update] = useState<{ data: Report; receivedAt: string; elapsedMs: number } | 'failed' | null>(null);
+  const api = (tool === 'resolvers' ? '/api/insights?kind=dns&' : '/api/dns?') + new URLSearchParams({ q });
+  const same = !!q && input.trim() === q;
   useEffect(() => {
     if (!q) return;
     const ctl = new AbortController();
-    const endpoint = tool === 'resolvers' ? '/api/insights?kind=dns&q=' : '/api/dns?q=';
-    void fetch(endpoint + encodeURIComponent(q), { signal: ctl.signal, cache: 'no-store' })
+    const start = performance.now();
+    void fetch(api, { signal: ctl.signal, cache: 'no-store' })
       .then(async (r) => {
         const body = await r.json();
         if (!r.ok || !(tool === 'resolvers' ? Array.isArray(body) : body.delegation)) throw Error();
-        if (!ctl.signal.aborted) update(tool === 'resolvers' ? { results: body } : body.delegation);
+        if (ctl.signal.aborted) return;
+        update({
+          data: tool === 'resolvers' ? { results: body } : body.delegation,
+          receivedAt: new Date().toISOString(),
+          elapsedMs: Math.round(performance.now() - start),
+        });
       })
       .catch(() => {
         if (!ctl.signal.aborted) update('failed');
       });
     return () => ctl.abort();
-  }, [q, tool, attempt]);
+  }, [api, q, tool, attempt]);
   function submit(value: string) {
     if (!value) return;
     if (value === q) {
@@ -307,22 +315,36 @@ function DnsUtility({ tool, q }: { tool: 'delegation' | 'resolvers'; q: string }
         onChange={set}
         onSubmit={() => submit(input.trim())}
         placeholder="example.org"
-        submit={ja ? '調べる' : 'Check'}
+        busy={same && !result}
+        submit={same && result && result !== 'failed' ? (ja ? '再取得' : 'Refresh') : ja ? '調べる' : 'Check'}
         clear={ja ? 'クリア' : 'Clear'}
       />
       {!q ? (
-        <button className="my-3 text-sm text-primary" onClick={() => submit('aki.sh')}>
+        <button className="tool-action my-1 text-primary" onClick={() => submit('aki.sh')}>
           aki.sh
         </button>
       ) : !result ? (
         <Waiting label={ja ? '照会中' : 'Checking'} />
       ) : result === 'failed' ? (
-        <ErrorBox message={ja ? '照会できません。ドメインを確認してください。' : 'Could not complete the lookup. Check the domain.'} />
+        <div className="mt-4">
+          <ErrorBox
+            message={ja ? '照会できません。ドメインを確認してください。' : 'Could not complete the lookup. Check the domain.'}
+          />
+        </div>
       ) : (
         <>
-          {'steps' in result ? <DelegationView data={result} /> : <ResolverView rows={result.results} />}
-          <SaveResult tool={tool} query={q} data={result} />
-          <Link className="inline-block py-3 text-sm" href={'/' + locale + '/lookup/dns?q=' + encodeURIComponent(q)}>
+          <div className="my-1 flex flex-wrap items-center">
+            <SaveResult compact tool={tool} query={q} data={result.data} />
+            <ResultActions
+              api={api}
+              command={`curl 'https://net.aki.sh${api}'`}
+              receivedAt={result.receivedAt}
+              elapsedMs={result.elapsedMs}
+              json={() => JSON.stringify({ query: q, ...result }, null, 2)}
+            />
+          </div>
+          {'steps' in result.data ? <DelegationView data={result.data} /> : <ResolverView rows={result.data.results} />}
+          <Link className="tool-action mt-2 text-primary" href={'/' + locale + '/lookup/dns?q=' + encodeURIComponent(q)}>
             {ja ? 'DNS レコードを開く' : 'View DNS records'} →
           </Link>
         </>
@@ -337,7 +359,10 @@ function DelegationView({ data }: { data: Delegation }) {
   const complete = levels.length > 0 && !data.truncated && levels.every((s) => s.agrees);
   return (
     <>
-      <Hero tone={mismatch ? 'warn' : complete ? 'good' : 'neutral'}>
+      <Hero
+        note={data.steps.map((step) => (step.name === '.' ? (ja ? 'ルート' : 'Root') : step.name)).join(' → ')}
+        tone={mismatch ? 'warn' : complete ? 'good' : 'neutral'}
+      >
         {mismatch
           ? ja
             ? '委任先に差があります'
@@ -350,58 +375,54 @@ function DelegationView({ data }: { data: Delegation }) {
               ? '未確認の階層があります'
               : 'Verification incomplete'}
       </Hero>
-      <ol className="flex flex-wrap gap-2 px-1 text-sm font-medium">
-        {data.steps.map((s, i) => (
-          <li key={s.name} className="break-all">
-            {i ? '→ ' : ''}
-            {s.name === '.' ? 'Root (.)' : s.name}
-          </li>
-        ))}
-      </ol>
-      {data.steps.map((s) => (
-        <Card
-          key={s.name}
-          title={<span className="break-all">{s.name}</span>}
-          aside={
-            s.parent
-              ? s.agrees === null
-                ? ja
-                  ? '未確認'
-                  : 'Unverified'
-                : s.agrees
-                  ? ja
-                    ? '一致'
-                    : 'Match'
+      {data.steps.map((step, index) => {
+        const root = step.name === '.';
+        const verdict =
+          step.agrees === null ? (ja ? '未確認' : 'Unverified') : step.agrees ? (ja ? '一致' : 'Match') : ja ? '不一致' : 'Mismatch';
+        const matched = step.agrees === true;
+        return (
+          <More
+            key={step.name}
+            label={root ? (ja ? 'ルート (.)' : 'Root (.)') : step.name}
+            aside={
+              root ? (
+                step.servers.length ? (
+                  `NS · ${step.servers.length}`
+                ) : (
+                  step.status
+                )
+              ) : (
+                <span className={matched ? 'text-good' : step.agrees === false ? 'text-warn' : undefined}>{verdict}</span>
+              )
+            }
+            open={index === data.steps.length - 1 || (!root && !matched) || (root && !step.servers.length)}
+          >
+            {step.parent && (
+              <Row label={ja ? '委任元' : 'Parent'}>
+                {step.server ?? (step.parent === '.' ? (ja ? 'ルート (.)' : 'Root (.)') : step.parent)}
+              </Row>
+            )}
+            {step.parent && !matched && (
+              <Row label={ja ? '親からの委任先' : 'Parent referral'}>
+                {step.delegated?.length
+                  ? step.delegated.map((name) => <div key={name}>{name}</div>)
                   : ja
-                    ? '不一致'
-                    : 'Mismatch'
-              : s.status
-          }
-        >
-          {s.parent && (
-            <Row label={(ja ? '親からの委任 · ' : 'Referral · ') + (s.server ?? s.parent)}>
-              <span className="break-all">
-                {s.delegated?.map((name) => (
-                  <span className="block" key={name}>
-                    {name}
-                  </span>
-                )) ?? '—'}
-              </span>
+                    ? '取得できませんでした'
+                    : 'Unavailable'}
+              </Row>
+            )}
+            <Row label={matched ? (ja ? '委任先・NS レコード' : 'Referral and NS records') : 'NS · ' + step.status}>
+              {step.servers.length
+                ? step.servers.map((name) => <div key={name}>{name}</div>)
+                : step.status === 'NOERROR'
+                  ? ja
+                    ? 'NS レコードなし'
+                    : 'No NS records'
+                  : '—'}
             </Row>
-          )}
-          <Row label={'NS · ' + s.status}>
-            <span className="break-all">
-              {s.servers.length
-                ? s.servers.map((name) => (
-                    <span className="block" key={name}>
-                      {name}
-                    </span>
-                  ))
-                : '—'}
-            </span>
-          </Row>
-        </Card>
-      ))}
+          </More>
+        );
+      })}
       <Footnote>
         {ja
           ? '親の代表 1 台から得た委任先と、リゾルバー経由の NS を比較しています。'
@@ -418,44 +439,48 @@ function ResolverView({ rows }: { rows: Insights['dns'] }) {
   const max = Math.max(1, ...rows.map((r) => r.median ?? 0));
   return (
     <>
-      <Card title={ja ? '応答時間の中央値' : 'Median response time'}>
-        <p className="text-sm text-muted-foreground">
-          {ja ? '応答パターン（状態と A レコード）' : 'Distinct status and A sets'} · {answers.size} /{' '}
-          {rows.filter((r) => r.last).length} {ja ? '応答' : 'responses'}
-        </p>
-        {sorted.map((r) => (
-          <div className="py-3" key={r.resolver}>
-            <div className="flex justify-between">
-              <b>{r.resolver}</b>
-              {r.median === null ? '—' : r.median + ' ms'}
-            </div>
-            <div className="my-2 h-2 rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary" style={{ width: (100 * (r.median ?? 0)) / max + '%' }} />
-            </div>
-            <div className="break-all text-sm">
-              {r.last ? (
-                <>
-                  {r.last.status} · AD={Number(r.last.ad)}
-                  <div className="flex flex-wrap gap-x-3 font-mono">
-                    {r.last.addresses.map((ip, i) => (
-                      <span key={i}>
-                        {ip} <small>TTL {r.last?.ttls?.[i] ?? '—'} s</small>
-                      </span>
-                    ))}
-                  </div>
-                </>
-              ) : ja ? (
-                '応答なし'
-              ) : (
-                'Unavailable'
+      <div>
+        <Card title={ja ? '応答時間の中央値' : 'Median response time'}>
+          <p className="text-sm text-muted-foreground">
+            {ja ? '応答パターン（状態と A レコード）' : 'Distinct status and A sets'} · {answers.size} /{' '}
+            {rows.filter((r) => r.last).length} {ja ? '応答' : 'responses'}
+          </p>
+          {sorted.map((r) => (
+            <div className="py-3" key={r.resolver}>
+              <div className="flex justify-between">
+                <b>{r.resolver}</b>
+                {r.median === null ? '—' : r.median + ' ms'}
+              </div>
+              <div className="my-2 h-2 rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: (100 * (r.median ?? 0)) / max + '%' }} />
+              </div>
+              <div className="break-all text-sm">
+                {r.last ? (
+                  <>
+                    {r.last.status} · AD={Number(r.last.ad)}
+                    <div className="flex flex-wrap gap-x-3 font-mono">
+                      {r.last.addresses.map((ip, i) => (
+                        <span key={i}>
+                          {ip} <small>TTL {r.last?.ttls?.[i] ?? '—'} s</small>
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                ) : ja ? (
+                  '応答なし'
+                ) : (
+                  'Unavailable'
+                )}
+              </div>
+              {r.samples.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {r.samples.length}/3 · {r.samples.join(' / ')} ms
+                </p>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              {r.samples.length}/3 · {r.samples.join(' / ')} ms
-            </p>
-          </div>
-        ))}
-      </Card>
+          ))}
+        </Card>
+      </div>
       <Footnote>
         {ja
           ? '最大 3 回の中央値。DoT は毎回 TLS 接続を含み、DoH は接続を再利用します。結果は最大 30 秒間再利用します。'

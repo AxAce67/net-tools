@@ -54,6 +54,7 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
     return () => controller.abort();
   }, [api, q, attempt]);
   const cidr = !dns && input.includes('/');
+  const same = !!q && input.trim() === q && (cidr ? origin.trim() : '') === asn;
   function submit() {
     const value = input.trim(),
       source = cidr ? origin.trim() : '';
@@ -70,7 +71,8 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
         value={input}
         onChange={setInput}
         onSubmit={submit}
-        submit={ja ? '調べる' : 'Check'}
+        busy={same && !result}
+        submit={same && result && !('error' in result) ? (ja ? '再取得' : 'Refresh') : ja ? '調べる' : 'Check'}
         clear={ja ? '消去' : 'Clear'}
         placeholder={dns ? 'example.org' : ja ? 'IP アドレスまたは CIDR' : 'IP address or CIDR'}
       />
@@ -88,10 +90,10 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
           />
         </label>
       )}
-      {(!q || (result && "error" in result)) && <div className="my-3 flex flex-wrap gap-x-4 px-1 text-sm">
+      {(!q || (result && "error" in result)) && <div className="my-1 flex flex-wrap gap-x-1">
         {(dns ? ['cloudflare.com', 'example.org'] : ['1.1.1.1', '1.1.1.0/24']).map((example) => (
           <Link
-            className="py-1"
+            className="tool-action text-primary"
             key={example}
             href={path + '?' + new URLSearchParams({ q: example, ...(example.includes('/') ? { asn: 'AS13335' } : {}) })}
           >

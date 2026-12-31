@@ -5,7 +5,8 @@ import { Search, Star } from 'lucide-react';
 import { Favorite, useFavorites } from './lookup/Favorite';
 import Link from 'next/link';
 import { kindOf } from '@/lib/query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Dialog } from 'radix-ui';
 import { useLocale } from '@/i18n/useLocale';
@@ -40,7 +41,7 @@ function GroupLinks({ group, close }: { group: Group; close?: () => void }) {
           <Link
             href={item.href}
             onClick={(event) => {
-              if (item.current && close) event.preventDefault();
+              if (item.current && (close || item.key === 'rpki')) event.preventDefault();
               close?.();
             }}
             aria-current={item.current ? 'page' : undefined}
@@ -96,7 +97,21 @@ function Sidebar({ groups, menu, close }: { groups: Group[]; menu: string; close
       if (!current || !node.clientHeight) return;
       const box = node.getBoundingClientRect(),
         active = current.getBoundingClientRect();
-      if (active.bottom > box.bottom || active.top < box.top) node.scrollTop += active.top - box.top - node.clientHeight / 2;
+      // Align automatic scrolling to a whole row, leaving free scrolling untouched.
+      const top = node.scrollTop;
+      const offset = active.top - box.top + top;
+      const target = active.bottom > box.bottom - 8 || active.top < box.top
+        ? offset - (node.clientHeight - active.height) / 2
+        : top;
+      const desired = Math.max(0, Math.min(target, node.scrollHeight - node.clientHeight));
+      if (desired === 0) {
+        node.scrollTop = 0;
+        return;
+      }
+      const rows = Array.from(node.querySelectorAll('button, a'));
+      const starts = rows.map(row => row.getBoundingClientRect().top - box.top + top);
+      const aligned = starts.findLast(y => y <= desired + 0.5 && y <= offset);
+      node.scrollTop = Math.max(aligned ?? 0, offset + active.height - node.clientHeight);
     };
     reveal();
     window.addEventListener('resize', reveal);
@@ -390,17 +405,7 @@ function Frame({
 type AnyTool = keyof typeof TOOL_ICONS;
 export type ToolNames = Record<ExtraTool, string>;
 
-/** A tool's page. The other tools keep the same target where they can look it up; the order never changes. */
-export function ToolFrame({
-  tool,
-  query = '',
-  title,
-  lead,
-  t,
-  names,
-  locale,
-  children,
-}: {
+type ToolFrameProps = {
   tool: AnyTool;
   query?: string;
   title: string;
@@ -409,7 +414,25 @@ export function ToolFrame({
   names: ToolNames;
   locale: Locale;
   children: ReactNode;
-}) {
+};
+
+// Keep the static frame available while the browser reads the submitted target.
+export function ToolFrame(props: ToolFrameProps) {
+  const frame = <ToolLayout {...props} />;
+  if (!['delegation', 'resolvers', 'dnssec', 'rpki'].includes(props.tool)) return frame;
+  return <Suspense fallback={frame}><QueryFrame {...props} /></Suspense>;
+}
+
+function QueryFrame(props: ToolFrameProps) {
+  const params = useSearchParams();
+  const q = params.get('q')?.trim() ?? '';
+  const kind = kindOf(q);
+  const valid = props.tool === 'rpki' ? kind === 'ip' || kind === 'cidr' : kind === 'domain';
+  return <ToolLayout {...props} query={valid ? q : ''} />;
+}
+
+/** Other tools keep the same target where they can look it up. */
+function ToolLayout({ tool, query = '', title, lead, t, names, locale, children }: ToolFrameProps) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
   const kind = kindOf(query);
   if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn', 'expiry');
