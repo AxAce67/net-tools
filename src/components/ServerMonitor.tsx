@@ -108,11 +108,25 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
   );
 }
 
-function Site({ initial, target: t, run, busy, now }: { initial: string; target: Target; run: Command; busy: boolean; now: number }) {
+function Site({
+  tab,
+  select,
+  target: t,
+  run,
+  busy,
+  now,
+}: {
+  tab: string;
+  select: (tab: string) => void;
+  target: Target;
+  run: Command;
+  busy: boolean;
+  now: number;
+}) {
   const locale = useLocale(),
     ja = locale === 'ja';
   const id = t.id;
-  const [tab, select] = useState(initial);
+
   const names: Record<EventKind, string> = ja
     ? { reminder: '再通知', down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
     : { reminder: 'Reminder', down: 'Outage', recovered: 'Recovery', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
@@ -317,6 +331,41 @@ export default function ServerMonitor() {
   const [tab, setTab] = useState('summary'),
     [space, setSpace] = useState(''),
     [secret, show] = useState('');
+  const scrollPosition = useRef(0);
+  function openDetail(id: string, next: string, replace = false) {
+    const section = location.hash.slice(1).split('/')[0] || 'monitors';
+    const hash = '#' + section + '/' + id + '/' + next;
+    if (replace) history.replaceState(history.state, '', hash);
+    else {
+      scrollPosition.current = window.scrollY;
+      history.pushState({ fromDesk: true }, '', hash);
+    }
+    choose(id);
+    setTab(next);
+    window.scrollTo({ top: 0 });
+  }
+  function closeDetail() {
+    const section = location.hash.split('/')[0];
+    history.replaceState(null, '', section || '#monitors');
+    choose('');
+    add(false);
+    show('');
+    requestAnimationFrame(() => window.scrollTo({ top: scrollPosition.current }));
+  }
+  useEffect(() => {
+    function sync(event?: HashChangeEvent) {
+      const [, id, next] = location.hash.slice(1).split('/');
+      choose(id || '');
+      setTab(['alerts', 'events', 'settings'].includes(next) ? next : 'summary');
+      show('');
+      add(false);
+      if (!id && event && new URL(event.oldURL).hash.includes('/'))
+        requestAnimationFrame(() => window.scrollTo({ top: scrollPosition.current }));
+    }
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   const [checks, setChecks] = useState<Checks>({
     mode: 'https',
     path: '/',
@@ -413,10 +462,11 @@ export default function ServerMonitor() {
         setSent(false);
         setCode('');
         if (!v.email) setEmail('');
-        if (action === 'add' && checks.mode === 'heartbeat') setTab('settings');
+        if (action === 'remove' || action === 'logout' || action === 'erase') closeDetail();
         if (action === 'add') {
           setChecks({ mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 });
-          choose(v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id))?.id ?? '');
+          const created = v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id));
+          if (created) openDetail(created.id, checks.mode === 'heartbeat' ? 'settings' : 'summary');
           add(false);
           setHost('');
           review(false);
@@ -548,7 +598,11 @@ export default function ServerMonitor() {
       {secret && data?.email && (
         <section className={card}>
           <p>{ja ? '今回のみ表示します。安全な場所に保存してください。' : 'Shown once. Save securely.'}</p>
-          <code>{secret}</code>{' '}
+          <code>{secret}</code>
+          <CopyButton
+            text={() => secret}
+            labels={{ copy: ja ? 'キーをコピー' : 'Copy key', copied: ja ? 'コピー済み' : 'Copied' }}
+          />{' '}
           <button className="quiet-action" onClick={() => show('')}>
             {ja ? '閉じる' : 'Close'}
           </button>
@@ -648,21 +702,19 @@ export default function ServerMonitor() {
               run={run}
               now={now}
               workspace={(v) => {
+                history.replaceState(null, '', '#monitors');
                 setSpace(v);
                 setData(null);
                 show('');
               }}
               add={() => {
                 setTab('summary');
+                scrollPosition.current = window.scrollY;
                 window.scrollTo({ top: 0 });
                 review(false);
                 add(true);
               }}
-              open={(id, t) => {
-                choose(id);
-                window.scrollTo({ top: 0 });
-                setTab(t);
-              }}
+              open={openDetail}
               account={
                 <More label={ja ? 'アカウント' : 'Account'}>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -693,9 +745,8 @@ export default function ServerMonitor() {
             <button
               className="quiet-action"
               onClick={() => {
-                choose('');
-                add(false);
-                show('');
+                if (current && history.state?.fromDesk) history.back();
+                else closeDetail();
               }}
             >
               ← {ja ? '戻る' : 'Back'}
@@ -705,6 +756,7 @@ export default function ServerMonitor() {
             <>
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-xl font-semibold">
+                  {current.label && <span className="block text-sm text-muted-foreground">{current.label}</span>}
                   {checkName(current)} · {current.checks?.mode?.toUpperCase() || 'HTTPS'}
                 </h2>
                 <StatusBadge site={current} now={now} />
@@ -729,7 +781,15 @@ export default function ServerMonitor() {
                   <Samples t={current} />
                 </>
               ) : (
-                <Site initial={tab} key={current.id} target={current} run={run} busy={busy} now={now} />
+                <Site
+                  tab={tab}
+                  select={(v) => openDetail(current.id, v, true)}
+                  key={current.id}
+                  target={current}
+                  run={run}
+                  busy={busy}
+                  now={now}
+                />
               )}
             </>
           )}

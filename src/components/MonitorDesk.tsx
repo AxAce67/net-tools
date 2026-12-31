@@ -181,26 +181,40 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
 
 export function Samples({ t }: { t: Target }) {
   const ja = useLocale() === 'ja';
+  const [chosen, selectSample] = useState('');
   const samples = t.samples?.slice().reverse() || [];
   if (!samples.length || t.checks?.mode === 'heartbeat') return null;
+  const matched = samples.findIndex((s) => s.at === chosen);
+  const index = matched < 0 ? samples.length - 1 : matched;
+  const max = Math.max(1, ...samples.flatMap((s) => s.regions?.map((r) => r.ms ?? 0) ?? [s.ms ?? 0]));
   const regions = samples.some((s) => s.regions) ? ['jp', 'us', 'sg'] : [''];
   return (
     <section className={card}>
       <h3 className="font-semibold">{ja ? '応答時間 · 直近の測定' : 'Recent response times'}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <time>{new Date(samples[index].at).toLocaleString(ja ? 'ja' : 'en')}</time>
+        <button className={action} disabled={matched < 0} onClick={() => selectSample('')}>
+          {ja ? '最新の測定' : 'Latest'}
+        </button>
+      </div>
       {regions.map((region, i) => {
         const series = samples.map((s) => ({ at: s.at, ms: region ? s.regions?.find((r) => r.region === region)?.ms : s.ms }));
-        const max = Math.max(1, ...series.map((s) => s.ms ?? 0));
+
         return (
           <div key={region}>
             <p className={sub}>
               {region ? (ja ? ['大阪', 'フェニックス', 'シンガポール'] : ['Osaka', 'Phoenix', 'Singapore'])[i] : 'Worker'} ·{' '}
-              {series.at(-1)?.ms ?? '—'} ms
+              {series[index]?.ms ?? '—'} ms
             </p>
             <div className="mt-2 flex h-14 items-end gap-px">
-              {series.map((s) => (
+              {series.map((s, j) => (
                 <span
                   key={s.at}
-                  className={'max-w-5 flex-1 rounded-sm ' + (s.ms == null ? 'bg-border' : 'bg-primary')}
+                  onPointerEnter={() => selectSample(s.at)}
+                  onClick={() => selectSample(s.at)}
+                  className={
+                    'flex-1 rounded-sm cursor-pointer ' + (s.ms == null ? 'bg-border' : j === index ? 'bg-primary' : 'bg-primary/45')
+                  }
                   style={{ height: Math.max(5, ((s.ms ?? 0) * 100) / max) + '%' }}
                   title={new Date(s.at).toLocaleString() + ' · ' + (s.ms ?? '—') + ' ms'}
                 />
@@ -209,6 +223,20 @@ export function Samples({ t }: { t: Target }) {
           </div>
         );
       })}
+      <input
+        type="range"
+        className="w-full accent-primary"
+        aria-label={ja ? '測定時刻' : 'Sample time'}
+        min={0}
+        max={samples.length - 1}
+        value={index}
+        onChange={(e) => selectSample(samples[Number(e.target.value)].at)}
+      />
+      <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+        {[samples[0], samples.at(-1)!].map((s, i) => (
+          <time key={i}>{new Date(s.at).toLocaleTimeString(ja ? 'ja' : 'en')}</time>
+        ))}
+      </div>
     </section>
   );
 }
@@ -237,7 +265,7 @@ export default function Desk({
     [filter, select] = useState(0);
   useEffect(() => {
     const sync = () => {
-      const i = sections.indexOf(location.hash.slice(1));
+      const i = sections.indexOf(location.hash.slice(1).split('/')[0]);
       setPage(Math.max(0, i));
     };
     sync();
