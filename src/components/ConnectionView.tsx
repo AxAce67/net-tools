@@ -133,9 +133,17 @@ export default function ConnectionView({ locale, t, common, me, lookup }: { loca
 
       <section className="mt-8">
         <h2 className="mb-2.5 px-1 text-lg font-semibold tracking-tight">{me.title}</h2>
-        <Surface className="px-2 sm:px-3">
-          <LinkList className="sm:grid sm:grid-cols-2 sm:gap-x-3" items={ME_TESTS.map((test) => ({ href: `/${locale}/me/${test}`, name: me[test].name, description: me[test].description, icon: TEST_ICONS[test] }))} />
-        </Surface>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            {title:locale==='ja'?'速度と回線品質':'Speed and quality',tests:['speed','quality','latency']},
+            {title:locale==='ja'?'プライバシー':'Privacy',tests:['vpn','dnsleak','webrtc']},
+            {title:locale==='ja'?'接続状態':'Connectivity',tests:['conn','port']},
+            {title:locale==='ja'?'時刻精度':'Clock accuracy',tests:['clock']}
+          ].map(group=><Surface key={group.title} className="px-2 sm:px-3">
+            <h3 className="px-3 pt-2 text-sm font-semibold text-muted-foreground">{group.title}</h3>
+            <LinkList items={ME_TESTS.filter(test=>group.tests.includes(test)).map(test=>({href:`/${locale}/me/${test}`,name:me[test].name,description:me[test].description,icon:TEST_ICONS[test]}))}/>
+          </Surface>)}
+        </div>
       </section>
 
       {info?.ip && (

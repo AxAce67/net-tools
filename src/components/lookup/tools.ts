@@ -57,7 +57,10 @@ export const LABS = [
   'ogp',
   'socket',
   'vlsm',
-  'cron', 'epoch', 'v6split', 'ipformat',
+  'cron',
+  'epoch',
+  'v6split',
+  'ipformat',
   'mss',
   'bdp',
   'asncompare',
@@ -98,15 +101,17 @@ export const TOOL_GROUPS: {
   { id: 'overview', tools: ['check', 'stack'] },
   { id: 'server', tools: ['http', 'url', 'robots', 'sitemap', 'ogp', 'socket'] },
   { id: 'tls', tools: ['ssl', 'certificate', 'expiry'] },
-  { id: 'analysis', tools: ['har', 'headers', 'csp', 'cookies'] },
-  { id: 'routing', tools: ['bgp', 'rpki', 'asncompare'] },
   {
     id: 'name',
     tools: ['dns', 'dnssec', 'propagation', 'resolvers', 'delegation', 'idn', 'whois', 'subdomains', 'dnscompare', 'caa', 'zone'],
   },
-  { id: 'network', tools: ['ipinfo', 'ping', 'ipv6', 'ipv6format', 'mac'] },
+  { id: 'network', tools: ['ipinfo', 'ping', 'ipv6', 'ipv6format', 'mac', 'bgp', 'rpki', 'asncompare'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader', 'spf', 'dmarc', 'dkim', 'bimi', 'mtasts'] },
-  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer', 'vlsm', 'cron', 'epoch', 'v6split', 'ipformat', 'mss', 'bdp'] },
+  { id: 'analysis', tools: ['har', 'headers', 'csp', 'cookies'] },
+  {
+    id: 'calc',
+    tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer', 'vlsm', 'cron', 'epoch', 'v6split', 'ipformat', 'mss', 'bdp'],
+  },
 ];
 
 /** Shown under an empty search box. */

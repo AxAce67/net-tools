@@ -5,7 +5,7 @@ import { AGENTS, type Region } from '@/lib/agents';
 import type { Summary } from '@/lib/observationStats';
 import HistoryChart from './HistoryChart';
 import WorldMap from './WorldMap';
-import { Badge, Card, PageHeader, pill } from './ui';
+import { Badge, Card, pill } from './ui';
 import PageTabs from './PageTabs';
 
 const muted = 'text-sm leading-6 text-muted-foreground';
@@ -65,7 +65,11 @@ export default function Observatory() {
   const links = latest?.links.filter((r) => r.from === active) || [];
   return (
     <div className="space-y-4">
-      <PageHeader title={ja ? 'インターネット観測' : 'Internet observatory'} />
+      <p className={muted}>
+        {ja
+          ? '大阪・フェニックス・シンガポールは診断と監視の拠点です。東京・アムステルダムは HTTPS の補助測定のみを行います。外部サイトの応答は参考情報です。'
+          : 'Osaka, Phoenix and Singapore run diagnostics and monitoring. Tokyo and Amsterdam only measure HTTPS. External sites are shown for comparison.'}
+      </p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1">
           {[1, 7, 30].map((n) => (
@@ -272,7 +276,7 @@ export default function Observatory() {
               ))}
             </Card>
           </div>
-          <Card title={ja ? '主要サイトの応答' : 'Website reachability'}>
+          <Card title={ja ? '主要サイトの応答比較' : 'Website reachability comparison'}>
             <p className={muted}>
               {ja
                 ? 'HTTPSで確認し、2拠点以上の一致で判定します。各サービスの公式発表とは異なる場合があります。'
@@ -340,7 +344,7 @@ export default function Observatory() {
               );
             })}
           </Card>
-          <Card title={ja ? '応答異常カレンダー' : 'Outage calendar'}>
+          <Card title={ja ? 'サイト別の応答異常' : 'Website response calendar'}>
             <p className={muted}>
               UTC ·{' '}
               {ja

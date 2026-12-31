@@ -6,6 +6,7 @@ import Link from 'next/link';
 import MonitorTeam, { Incoming } from './MonitorTeam';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+  LayoutGrid,
   Activity,
   Search,
   RefreshCw,
@@ -37,7 +38,7 @@ import { useLocale } from '@/i18n/useLocale';
 import { Rows, Operations, Transfer } from './MonitorOperations';
 import { baseCheck } from '@/lib/monitorOps';
 import { MonthlyGoal } from './MonitorInsights';
-import { DailyHistory } from './MonitorStatus';
+import { DailyHistory, StatusBadge } from './MonitorStatus';
 import Picker from './Picker';
 import { pill } from './ui';
 
@@ -473,7 +474,8 @@ function MonitorName({ target: t }: { target: Target }) {
   );
 }
 
-const sections = ['monitors', 'incidents', 'status', 'maintenance', 'reports', 'notifications', 'team', 'account'];
+const sections = ['monitors', 'incidents', 'status', 'maintenance', 'reports', 'notifications', 'team', 'account', 'dashboard'];
+const navigation = [8, 0, 1, 2, 3, 4, 5, 6, 7];
 export default function Desk({
   data,
   now,
@@ -494,13 +496,13 @@ export default function Desk({
   workspace: (s: string) => void;
 }) {
   const ja = useLocale() === 'ja';
-  const [page, setPage] = useState(0),
+  const [page, setPage] = useState(8),
     [query, search] = useKept('desk:search:' + (data.workspace ?? data.email), ''),
     [filter, select] = useKept('desk:state:' + (data.workspace ?? data.email), 0);
   useEffect(() => {
     const sync = () => {
       const i = sections.indexOf(location.hash.slice(1).split('/')[0]);
-      setPage(Math.max(0, i));
+      setPage(i < 0 ? 8 : i);
     };
     sync();
     window.addEventListener('hashchange', sync);
@@ -529,10 +531,10 @@ export default function Desk({
   const [month, setMonth] = useState('0');
   const owner = !data.role || data.role === 'owner';
   const names = ja
-    ? ['モニター', '障害対応', 'ステータスページ', 'メンテナンス', 'レポート', '通知先', 'チーム', 'アカウント']
-    : ['Monitors', 'Incidents', 'Status pages', 'Maintenance', 'Reports', 'Channels', 'Team', 'Account'];
-  const icons = [Activity, TriangleAlert, Monitor, CalendarClock, ChartColumn, Bell, Users, UserRound];
-  const pageId = accountOnly ? 7 : owner || [0, 1, 4].includes(page) ? page : 0;
+    ? ['監視対象', '障害対応', 'ステータスページ', 'メンテナンス', 'レポート', '通知先', 'チーム', 'アカウント', 'ダッシュボード']
+    : ['Monitors', 'Incidents', 'Status pages', 'Maintenance', 'Reports', 'Channels', 'Team', 'Account', 'Dashboard'];
+  const icons = [Activity, TriangleAlert, Monitor, CalendarClock, ChartColumn, Bell, Users, UserRound, LayoutGrid];
+  const pageId = accountOnly ? 7 : owner || [0, 1, 4, 8].includes(page) ? page : 0;
   const incidents = data.targets
     .flatMap((t) => (t.incidents || []).map((i) => ({ t, i })))
     .sort((a, b) => Number(!!a.i.ended) - Number(!!b.i.ended) || Date.parse(b.i.started) - Date.parse(a.i.started));
@@ -609,21 +611,22 @@ export default function Desk({
                 label={ja ? '監視メニュー' : 'Navigation'}
                 value={String(pageId)}
                 onChange={(v) => navigate(Number(v))}
-                items={names.flatMap((n, i) =>
-                  owner || [0, 1, 4].includes(i)
-                    ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
+                items={navigation.flatMap((i) =>
+                  owner || [0, 1, 4, 8].includes(i)
+                    ? [{ value: String(i), label: names[i] + (i === 1 && active.length ? ' · ' + active.length : '') }]
                     : [],
                 )}
               />
             </div>
             {refresh}
-            {pageId === 0 && !!data.targets.length && create}
+            {[0, 8].includes(pageId) && !!data.targets.length && create}
           </div>
           <nav aria-label={ja ? '監視と運用' : 'Operations'} className="hidden gap-1 lg:flex lg:flex-col">
-            {names.map((n, j) => {
+            {navigation.map((j) => {
+              const n = names[j];
               const Icon = icons[j];
               return (
-                (owner || [0, 1, 4].includes(j)) && (
+                (owner || [0, 1, 4, 8].includes(j)) && (
                   <button
                     key={n}
                     aria-current={pageId === j ? 'page' : undefined}
@@ -641,7 +644,7 @@ export default function Desk({
             })}
           </nav>
           <Link className="hidden px-4 text-sm text-primary lg:block" href={'/' + (ja ? 'ja' : 'en') + '/status'}>
-            {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+            {ja ? 'サービス稼働状況' : 'Service status'} ↗
           </Link>
         </div>
       )}
@@ -650,11 +653,11 @@ export default function Desk({
           <h1 className="mr-auto text-2xl font-semibold tracking-tight">{names[pageId]}</h1>
           <div className="hidden lg:flex lg:gap-2">
             {refresh}
-            {pageId === 0 && !!data.targets.length && create}
+            {[0, 8].includes(pageId) && !!data.targets.length && create}
           </div>
         </div>
         {owner && <Incoming data={data} run={run} />}
-        {pageId === 0 && (
+        {[0, 8].includes(pageId) && (
           <>
             <div className="flex flex-wrap justify-between gap-2 px-1 text-xs text-muted-foreground">
               <span>
@@ -674,7 +677,7 @@ export default function Desk({
                 {ja ? '監視ワーカーの更新を確認できません。' : 'Waiting for worker heartbeat.'}
               </p>
             )}
-            {!!data.targets.length && (
+            {pageId === 8 && !!data.targets.length && (
               <dl className="grid grid-cols-2 rounded-3xl bg-card p-2 sm:grid-cols-4 sm:p-3">
                 {[
                   [ja ? '正常' : 'Operational', checked.filter((t) => state(t) === 'up').length, 'text-good'],
@@ -703,6 +706,7 @@ export default function Desk({
                           search('');
                           choose('');
                           select(index === 0 ? 3 : 1);
+                          navigate(0);
                         }}
                       >
                         {label} <span aria-hidden>›</span>
@@ -713,7 +717,7 @@ export default function Desk({
                 ))}
               </dl>
             )}
-            {!!active.length && (
+            {pageId === 8 && !!active.length && (
               <button
                 onClick={() => navigate(1)}
                 className="flex w-full items-center gap-3 rounded-2xl bg-bad-soft p-4 text-left hover:brightness-95"
@@ -737,7 +741,72 @@ export default function Desk({
                 <span className="shrink-0 text-sm font-medium text-primary">{ja ? '確認 →' : 'Review →'}</span>
               </button>
             )}
-            {data.targets.length ? (
+            {pageId === 8 && data.targets.length ? (
+              <>
+                <section className="rounded-3xl bg-card p-3 sm:p-5">
+                  <div className="flex items-center justify-between px-2">
+                    <h2 className="font-semibold">{names[0]}</h2>
+                    <button
+                      className="min-h-11 text-sm text-primary"
+                      onClick={() => {
+                        select(0);
+                        choose('');
+                        search('');
+                        navigate(0);
+                      }}
+                    >
+                      {ja ? 'すべて表示' : 'View all'} →
+                    </button>
+                  </div>
+                  {[...data.targets]
+                    .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1) || Number(a.paused) - Number(b.paused))
+                    .slice(0, 5)
+                    .map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => open(t.id, 'summary')}
+                        className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-sm hover:bg-accent"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <strong className="block truncate">{t.label || checkName(t)}</strong>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {t.label ? checkName(t) : t.checks?.mode || 'HTTPS'}
+                          </span>
+                        </span>
+                        <span className="hidden tabular-nums text-muted-foreground sm:block">
+                          {ja ? '30日' : '30d'} · {summary(t, now).rate}
+                        </span>
+                        <StatusBadge site={t} now={now} />
+                      </button>
+                    ))}
+                </section>
+                <section className="rounded-3xl bg-card p-3 sm:p-5">
+                  <div className="flex items-center justify-between px-2">
+                    <h2 className="font-semibold">{ja ? '最近の障害' : 'Recent incidents'}</h2>
+                    <button className="min-h-11 text-sm text-primary" onClick={() => navigate(1)}>
+                      {names[1]} →
+                    </button>
+                  </div>
+                  {!incidents.length && (
+                    <p className="p-2 text-sm text-muted-foreground">{ja ? '障害の記録はありません' : 'No incidents'}</p>
+                  )}
+                  {incidents.slice(0, 3).map(({ t, i }) => (
+                    <button
+                      key={t.id + i.started}
+                      onClick={() => navigate(1)}
+                      className="block w-full rounded-xl p-2 text-left text-sm hover:bg-accent"
+                    >
+                      <span className="block truncate">
+                        {t.label || checkName(t)} · {i.reason}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {date(i.started)} · {i.ended ? (ja ? '復旧済み' : 'Resolved') : ja ? '未復旧' : 'Open'}
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              </>
+            ) : data.targets.length ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   {(ja ? ['すべて', '要確認', '停止中', '正常'] : ['All', 'Review', 'Paused', 'Up']).map((n, i) => (

@@ -461,7 +461,20 @@ imports create paused monitors with email disabled. Review paths and
 conditions before enabling them. Endpoints, credentials, public links,
 dependencies and historical data are excluded.
 
-### Monitor v8 and observatory
+### Service status and network measurements
+
+`/{locale}/status` checks the website, public IP API, monitor scheduler and
+three primary regions. The last 30 UTC days of website checks come from
+`/api/observations?view=platform`. A reading expires after 11 minutes.
+The overview runs on the application itself and can be unavailable during
+a full outage. For external checks, use `/api/monitor/health` for scheduler
+health and `/api/regions` for regional checks.
+
+`/{locale}/observatory` redirects to `/{locale}/status?view=network`.
+Supplemental HTTPS measurements and third-party sites are for comparison
+only. Published monitor pages retain `/{locale}/status?site=...`.
+
+### Monitor v8 and observations
 
 Apply `scripts/monitor-v8.sql` before updating the worker and web service.
 The default observations endpoint keeps its 24-hour array. Use

@@ -84,9 +84,9 @@ function MainNav({ locale, nav, menu = false }: { locale: Locale; nav: Nav; menu
         rest.startsWith('/guide/'),
     },
     { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest.startsWith('/monitor') },
-    { href: '/observatory', label: locale === 'ja' ? 'ネット観測' : 'Observatory', icon: Globe, current: rest === '/observatory' },
-    { href: '/account', label: locale === 'ja' ? 'アカウント' : 'Account', icon: Settings, current: rest === '/account' },
     { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest.startsWith('/developers') },
+    { href: '/status', label: locale === 'ja' ? 'サービス稼働状況' : 'Service status', icon: Globe, current: rest === '/status' },
+    { href: '/account', label: locale === 'ja' ? 'アカウント' : 'Account', icon: Settings, current: rest === '/account' },
     { href: '/settings', label: locale === 'ja' ? '設定' : 'Settings', icon: Settings, current: rest === '/settings' },
   ];
   return (

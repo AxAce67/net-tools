@@ -502,7 +502,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
     [secret, show] = useState('');
   const scrollPosition = useRef(0);
   function openDetail(id: string, next: string, replace = false) {
-    const section = location.hash.slice(1).split('/')[0] || 'monitors';
+    const section = location.hash.slice(1).split('/')[0] || 'dashboard';
     const hash = '#' + section + '/' + id + '/' + next;
     if (replace) history.replaceState(history.state, '', hash);
     else {
@@ -515,7 +515,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
   }
   function closeDetail() {
     const section = location.hash.split('/')[0];
-    history.replaceState(null, '', section || '#monitors');
+    history.replaceState(null, '', section || '#dashboard');
     choose('');
     add(false);
     show('');
@@ -971,13 +971,13 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
               run={run}
               now={now}
               workspace={(v) => {
-                history.replaceState(null, '', '#monitors');
+                history.replaceState(null, '', '#dashboard');
                 setSpace(v);
                 setData(null);
                 show('');
               }}
               add={() => {
-                history.pushState({ fromDesk: true }, '', '#' + (location.hash.slice(1).split('/')[0] || 'monitors') + '/new');
+                history.pushState({ fromDesk: true }, '', '#' + (location.hash.slice(1).split('/')[0] || 'dashboard') + '/new');
                 setTab('summary');
                 scrollPosition.current = window.scrollY;
                 window.scrollTo({ top: 0 });
@@ -1241,7 +1241,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
         }
         href={'/' + locale + '/status'}
       >
-        {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+        {ja ? 'サービス稼働状況' : 'Service status'} ↗
       </Link>
       {legacy && (
         <More label={ja ? '以前の端末内データ' : 'Previous local data'}>

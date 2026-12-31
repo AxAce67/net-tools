@@ -174,7 +174,7 @@ export const en: Dictionary = {
       lead: 'Search tools, connection tests and guides, or enter a domain or IP to see available checks.',
       placeholder: 'Tool, issue, domain or IP',
       opens: '“Look up” opens {tool}. Choose any other tool below.',
-      groups: { tls:'SSL / TLS',routing:'BGP / RPKI',analysis:'Analysis', overview: 'Overview', name: 'Domains and DNS', network: 'IP and networks', server: 'Websites', mail: 'Mail', calc: 'Calculators' },
+      groups: { tls:'SSL / TLS',routing:'BGP / RPKI',analysis:'Analysis', overview: 'Overview', name: 'Domains and DNS', network: 'IP and networks', server: 'Web & HTTP', mail: 'Mail', calc: 'Calculators & converters' },
     },
     cli: {
       copy: 'Copy as a curl command',

@@ -11,6 +11,7 @@ import { suggestions } from './suggestions';
 import { GUIDE_ICONS, TOOL_ICONS, TEST_ICONS } from '../icons';
 import { GUIDE_IDS } from './guides';
 import { LinkList, Surface, pill } from '../ui';
+import Picker from '../Picker';
 import SearchBox from '../SearchBox';
 import { TOOL_GROUPS } from './tools';
 
@@ -29,9 +30,11 @@ const EXAMPLE_INPUTS = ['github.com', '1.1.1.1', 'AS13335', '10.0.0.0/22'];
 export default function ToolFinder({
   t,
   common,
+  category,
   entries,
   locale,
 }: {
+  category?: string;
   t: Dictionary['lookup'];
   common: Dictionary['common'];
   entries: Record<string, Entry>;
@@ -44,6 +47,12 @@ export default function ToolFinder({
   const history = useHistory();
   const ja = locale === 'ja';
   const favoriteLabel = ja ? 'お気に入り' : 'Favorites';
+  const selected = TOOL_GROUPS.find((g) => g.id === category);
+  const categories = [
+    { value: 'all', label: ja ? '全カテゴリー' : 'All categories' },
+    ...TOOL_GROUPS.map((g) => ({ value: g.id, label: t.finder.groups[g.id] })),
+  ];
+  const categoryHref = (id: string) => '/' + locale + '/lookup' + (id === 'all' ? '' : '?category=' + id);
   const saved = view === 'history';
   const starred = view === 'favorites';
   const pinned = pins.map((id) => entries[id]).filter(Boolean);
@@ -61,7 +70,7 @@ export default function ToolFinder({
   const shown = starred ? (text ? results.filter((item) => pins.includes(item.id)) : pinned) : results;
   // "/" goes to the box, as on many sites, unless something is being typed already.
   useEffect(() => {
-    if(location.hash==="#finder")document.getElementById("finder")?.focus();
+    if (location.hash === '#finder') document.getElementById('finder')?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (
         event.key !== '/' ||
@@ -227,23 +236,49 @@ export default function ToolFinder({
                     })}
                   </ul>
                 </section>
-                <div className="gap-4 md:columns-2">
-                  {TOOL_GROUPS.map((group) => (
+                <div className="mb-3 sm:hidden">
+                  <Picker
+                    label={ja ? 'カテゴリー' : 'Categories'}
+                    value={selected?.id ?? 'all'}
+                    items={categories}
+                    onChange={(id) => router.push(categoryHref(id), { scroll: false })}
+                  />
+                </div>
+                <nav className="mb-4 hidden flex-wrap gap-1.5 sm:flex" aria-label={ja ? 'カテゴリー' : 'Categories'}>
+                  {categories.map((c) => (
+                    <Link
+                      key={c.value}
+                      href={categoryHref(c.value)}
+                      scroll={false}
+                      aria-current={c.value === (selected?.id ?? 'all') ? 'page' : undefined}
+                      className={pill(c.value === (selected?.id ?? 'all'))}
+                    >
+                      {c.label}
+                    </Link>
+                  ))}
+                </nav>
+                <div className={selected ? '' : 'gap-4 md:columns-2'}>
+                  {(selected ? [selected] : TOOL_GROUPS).map((group) => (
                     <section key={group.id} className="mb-3 break-inside-avoid sm:mb-4">
                       <Surface className="px-2 sm:px-3">
                         <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">{t.finder.groups[group.id]}</h2>
-                        {list(group.tools.map((id) => entries[id]))}
+                        {list(
+                          group.tools.map((id) => entries[id]),
+                          selected ? 'md:grid md:grid-cols-2 md:gap-x-3' : undefined,
+                        )}
                       </Surface>
                     </section>
                   ))}
-                  <section className="mb-3 break-inside-avoid">
-                    <Surface className="px-2 sm:px-3">
-                      <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">
-                        {ja ? '自分の接続' : 'My connection'}
-                      </h2>
-                      {list(ME_TESTS.map((id) => entries[id]))}
-                    </Surface>
-                  </section>
+                  {!selected && (
+                    <section className="mb-3 break-inside-avoid">
+                      <Surface className="px-2 sm:px-3">
+                        <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-muted-foreground">
+                          {ja ? '自分の接続' : 'My connection'}
+                        </h2>
+                        {list(ME_TESTS.map((id) => entries[id]))}
+                      </Surface>
+                    </section>
+                  )}
                 </div>
               </>
             )}

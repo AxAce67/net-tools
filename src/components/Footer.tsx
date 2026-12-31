@@ -16,7 +16,6 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
         { href: `/${locale}`, label: t.nav.connection },
         { href: `/${locale}/lookup`, label: t.nav.tools },
         { href: '/' + locale + '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor' },
-        { href: '/' + locale + '/observatory', label: locale === 'ja' ? 'インターネット観測' : 'Observatory' },
         { href: '/' + locale + '/account', label: locale === 'ja' ? 'アカウント' : 'Account' },
         { href: '/' + locale + '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers' },
         { href: '/' + locale + '/settings', label: locale === 'ja' ? '設定' : 'Settings' },
@@ -26,6 +25,8 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
     {
       title: f.about,
       links: [
+        { href: '/' + locale + '/status', label: locale === 'ja' ? 'サービス稼働状況' : 'Service status' },
+        { href: '/' + locale + '/status?view=network', label: locale === 'ja' ? '測定ネットワーク' : 'Measurement network' },
         { href: `/${locale}/privacy`, label: t.privacy.link },
         { href: 'https://github.com/AxAce67/net-tools', label: f.code },
         { href: 'https://aki.sh', label: f.by },

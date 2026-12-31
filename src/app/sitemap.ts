@@ -11,7 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const paths = [
     '',
     '/monitor',
-    '/observatory',
+    '/status',
     '/settings',
     '/developers',
     ...Object.keys(methods).map((k) => '/developers/' + k),

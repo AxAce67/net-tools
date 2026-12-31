@@ -1,3 +1,4 @@
+import { webHistory, type WebSample } from '@/lib/platform';
 import { csvHeader, csvRows } from '@/lib/observationCsv';
 import type { NextRequest } from 'next/server';
 import { db } from '@/lib/server/monitor/store';
@@ -53,6 +54,26 @@ export async function GET(req: NextRequest) {
       if (!['json', 'csv'].includes(format)) return fail('invalid');
       if (rateLimited(req, { name: 'observation-export', limit: 6, windowMs: 60000 })) return fail('limit', 429);
       return download(days, format);
+    }
+    if (q.get('view') === 'platform') {
+      return ok(
+        await cached('platform-web-history', 30000, async () => {
+          const { rows } = await db().query<{ at: Date; result: WebSample }>(`
+          select measured as at, result from observations
+          cross join lateral jsonb_array_elements(data->'services') result
+          where measured>=(date_trunc('day',now() at time zone 'UTC') at time zone 'UTC') - interval '29 days'
+          and result->>'host'='net.aki.sh' order by measured`);
+          return webHistory(
+            rows.map(({ at, result }) => ({
+              at: at.toISOString(),
+              state: result.state,
+              success: result.success,
+              failed: result.failed,
+            })),
+            Date.now(),
+          );
+        }),
+      );
     }
     if (q.get('view') === 'summary')
       return ok(

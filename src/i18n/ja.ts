@@ -173,7 +173,7 @@ export const ja = {
       lead: 'ツール名や困りごとで検索できます。ドメインや IP を入力すると、使える診断が表示されます。',
       placeholder: 'ツール名・症状・IP など',
       opens: '「調べる」で {tool} を開きます。ほかのツールは下から選べます。',
-      groups: { tls:'SSL / TLS',routing:'BGP / RPKI',analysis:'解析', overview: 'まとめて見る', name: 'ドメインと DNS', network: 'IP とネットワーク', server: 'サイト', mail: 'メール', calc: '計算' },
+      groups: { tls:'SSL / TLS',routing:'BGP / RPKI',analysis:'解析', overview: 'まとめて見る', name: 'ドメインと DNS', network: 'IP とネットワーク', server: 'Web・HTTP', mail: 'メール', calc: '計算・変換' },
     },
     cli: {
       copy: 'curl のコマンドをコピー',
