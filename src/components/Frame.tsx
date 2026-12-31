@@ -1,6 +1,8 @@
 'use client';
 
-import { Favorite } from './lookup/Favorite';
+import { search } from './lookup/finder';
+import { Search, Star } from 'lucide-react';
+import { Favorite, useFavorites } from './lookup/Favorite';
 import Link from 'next/link';
 import { kindOf } from '@/lib/query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -59,15 +61,35 @@ function GroupLinks({ group, close }: { group: Group; close?: () => void }) {
   );
 }
 
-const scrollPositions=new Map<string,number>();
-function Sidebar({ groups, menu }: { groups: Group[]; menu: string }) {
+const scrollPositions = new Map<string, number>();
+function Sidebar({ groups, menu, close }: { groups: Group[]; menu: string; close?: () => void }) {
+  const ja = useLocale() === 'ja';
+  const [term, filter] = useState('');
+  const [pinned, only] = useState(false);
+  const pins = useFavorites();
+  const items = groups.flatMap((g) => g.items);
+  const filtered = term.trim()
+    ? search(
+        items.map((i) => ({ ...i, id: i.key, name: i.label, description: '' })),
+        term,
+      )
+    : items;
+  const shown = pinned ? filtered.filter((i) => pins.includes(i.key)) : filtered;
+  const searching = pinned || !!term.trim();
+  const label = ja ? '絞り込み' : 'Filter';
+  const favorite = ja ? 'お気に入り' : 'Favorites';
+
   const nav = useRef<HTMLElement>(null);
   const [collapsed, setCollapsed] = useKept<string[]>('nav:collapsed', []);
-  const section=groups[0]?.key;
+  const section = groups[0]?.key;
   const selected = groups.flatMap((g) => g.items).find((item) => item.current)?.key;
   useEffect(() => {
     const node = nav.current;
     if (!node) return;
+    if (searching) {
+      node.scrollTop = 0;
+      return;
+    }
     node.scrollTop = scrollPositions.get(section) ?? 0;
     const reveal = () => {
       const current = node.querySelector('[aria-current="page"]');
@@ -79,35 +101,91 @@ function Sidebar({ groups, menu }: { groups: Group[]; menu: string }) {
     reveal();
     window.addEventListener('resize', reveal);
     return () => window.removeEventListener('resize', reveal);
-  }, [selected, collapsed,section]);
+  }, [selected, collapsed, section, searching, term, pinned]);
   return (
-    <nav
-      ref={nav} onScroll={e=>{scrollPositions.set(section,e.currentTarget.scrollTop)}}
-      aria-label={menu}
-      className="sticky top-20 -ml-3 -mt-2 max-h-[calc(100dvh-5.5rem)] self-start overflow-y-auto overscroll-contain py-1 pr-1 [scrollbar-width:thin] max-lg:hidden"
+    <div
+      className={
+        close
+          ? 'flex min-h-0 flex-col'
+          : 'sticky top-20 -ml-3 -mt-1 flex max-h-[calc(100dvh-5.5rem)] flex-col self-start max-lg:hidden'
+      }
     >
-      {groups.map((group) => {
-        const current = group.items.some((i) => i.current);
-        const expanded = current || !collapsed.includes(group.key);
-        return (
-          <div key={group.key} className="mb-2">
-            {group.title && (
-              <button
-                type="button"
-                className="flex min-h-8 w-full items-center justify-between rounded-xl px-3 text-[13px] font-medium text-muted-foreground enabled:hover:bg-accent disabled:cursor-default"
-                disabled={current}
-                aria-expanded={expanded}
-                onClick={() => setCollapsed((prev) => (expanded ? [...prev, group.key] : prev.filter((key) => key !== group.key)))}
-              >
-                {group.title}
-                {!current && <ChevronDown aria-hidden className={cn('size-4', !expanded && '-rotate-90')} />}
-              </button>
-            )}
-            {expanded && <GroupLinks group={group} />}
-          </div>
-        );
-      })}
-    </nav>
+      <div className="flex items-center gap-1 pb-2 pl-1 pr-1">
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-card px-3 ring-1 ring-inset ring-border focus-within:ring-2 focus-within:ring-primary">
+          <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <input
+            type="search"
+            className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none lg:text-sm"
+            aria-label={menu + ' · ' + label}
+            placeholder={label}
+            value={term}
+            onChange={(e) => filter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                nav.current?.querySelector('a')?.click();
+              }
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent aria-pressed:bg-secondary aria-pressed:text-primary"
+          aria-pressed={pinned}
+          title={favorite}
+          aria-label={favorite}
+          onClick={() => only(!pinned)}
+        >
+          <Star className="size-[18px]" fill={pinned ? 'currentColor' : 'none'} />
+        </button>
+      </div>
+      <nav
+        ref={nav}
+        onScroll={(e) => {
+          if (!searching && !close) scrollPositions.set(section, e.currentTarget.scrollTop);
+        }}
+        aria-label={menu}
+        className={'min-h-0 overflow-y-auto overscroll-contain py-1 pr-1 [scrollbar-width:thin] ' + (close ? 'max-h-[55dvh]' : '')}
+      >
+        {searching ? (
+          shown.length ? (
+            <GroupLinks group={{ key: 'results', items: shown, title: menu }} close={close} />
+          ) : (
+            <p role="status" className="px-3 py-4 text-sm text-muted-foreground">
+              {pinned && !term
+                ? ja
+                  ? '☆ でツールを追加できます。'
+                  : 'Star a tool to add it here.'
+                : ja
+                  ? '該当する項目がありません。'
+                  : 'No matches.'}
+            </p>
+          )
+        ) : (
+          groups.map((group) => {
+            const current = group.items.some((i) => i.current);
+            const expanded = current || !collapsed.includes(group.key);
+            return (
+              <div key={group.key} className="mb-2">
+                {group.title && (
+                  <button
+                    type="button"
+                    className="flex min-h-8 w-full items-center justify-between rounded-xl px-3 text-[13px] font-medium text-muted-foreground enabled:hover:bg-accent disabled:cursor-default"
+                    disabled={current}
+                    aria-expanded={expanded}
+                    onClick={() => setCollapsed((prev) => (expanded ? [...prev, group.key] : prev.filter((key) => key !== group.key)))}
+                  >
+                    {group.title}
+                    {!current && <ChevronDown aria-hidden className={cn('size-4', !expanded && '-rotate-90')} />}
+                  </button>
+                )}
+                {expanded && <GroupLinks group={group} close={close} />}
+              </div>
+            );
+          })
+        )}
+      </nav>
+    </div>
   );
 }
 
@@ -213,7 +291,20 @@ function MobileIndex() {
         >
           {(close) => (
             <>
-              {!items.length && <p className="p-3">{ja ? '見出しがありません。' : 'No headings.'}</p>}
+              {document.getElementById('result-export') && (
+                <button
+                  className="block min-h-11 w-full rounded-xl px-3 text-left text-primary hover:bg-accent"
+                  onClick={() => {
+                    close();
+                    requestAnimationFrame(() => document.getElementById('result-export')?.focus());
+                  }}
+                >
+                  {ja ? '結果の共有・出力' : 'Share and export'} ↓
+                </button>
+              )}
+              {!items.length && !document.getElementById('result-export') && (
+                <p className="p-3">{ja ? '見出しがありません。' : 'No headings.'}</p>
+              )}
               {items.map((el, i) => (
                 <button
                   key={i}
@@ -295,16 +386,7 @@ function Frame({
                 </>
               }
             >
-              {(close) => (
-                <nav aria-label={menu} className={groups.length > 1 ? 'columns-2 gap-2' : undefined}>
-                  {groups.map((group) => (
-                    <div key={group.key} className="mb-2 break-inside-avoid">
-                      {group.title && <h3 className="mb-1 px-2 text-[13px] font-semibold text-muted-foreground">{group.title}</h3>}
-                      <GroupLinks group={group} close={close} />
-                    </div>
-                  ))}
-                </nav>
-              )}
+              {(close) => <Sidebar groups={groups} menu={menu} close={close} />}
             </Sheet>
           </div>
           <p className={cn('mt-1 text-[15px] text-muted-foreground', answering && 'max-lg:hidden')}>{lead}</p>
@@ -341,7 +423,7 @@ export function ToolFrame({
 }) {
   const fitting: AnyTool[] = query ? toolsFor(query) : [];
   const kind = kindOf(query);
-  if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn','expiry');
+  if (kind === 'domain') fitting.push('dnssec', 'resolvers', 'delegation', 'idn', 'expiry');
   if (kind === 'ip' || kind === 'cidr') fitting.push('rpki');
   const groups = TOOL_GROUPS.map((group) => ({
     key: group.id,

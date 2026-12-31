@@ -7,6 +7,8 @@ import { MonitorStatus } from './MonitorStatus';
 export default function PublicStatus({ site }: { site: string }) {
   const locale = useLocale(),
     ja = locale === 'ja';
+  const [retry, refresh] = useState(0);
+  const [updating, wait] = useState(false);
   const [state, set] = useState<{ data?: PublicSite | { sites: PublicSite[] }; time: number; missing?: boolean } | null>(null);
   useEffect(() => {
     let active = true;
@@ -20,6 +22,8 @@ export default function PublicStatus({ site }: { site: string }) {
         if (active) set({ data, time: Date.now(), missing: r.status === 404 });
       } catch {
         if (active) set({ time: Date.now() });
+      } finally {
+        if (active) wait(false);
       }
     };
     void load();
@@ -28,11 +32,31 @@ export default function PublicStatus({ site }: { site: string }) {
       active = false;
       clearInterval(timer);
     };
-  }, [site]);
+  }, [site, retry]);
   const data = state?.data;
   return (
     <div className="mx-auto max-w-3xl space-y-4 [overflow-wrap:anywhere]">
-      <h1 className="text-2xl font-semibold tracking-tight">{ja ? '稼働状況' : 'Service status'}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">{ja ? '稼働状況' : 'Service status'}</h1>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+          {state?.data && (
+            <time>
+              {ja ? '取得 ' : 'Fetched '}
+              {new Date(state.time).toLocaleTimeString(locale)}
+            </time>
+          )}
+          <button
+            disabled={!state || updating}
+            className="min-h-10 rounded-full bg-card px-4 text-sm font-medium text-primary hover:bg-accent"
+            onClick={() => {
+              wait(true);
+              refresh((n) => n + 1);
+            }}
+          >
+            {ja ? '更新' : 'Refresh'}
+          </button>
+        </div>
+      </div>
       {data && state ? (
         <>
           {('sites' in data ? data.sites : [data]).map((data, index) => (
@@ -60,7 +84,7 @@ export default function PublicStatus({ site }: { site: string }) {
                   </p>
                 )}
                 {data.events.map((e, i) => (
-                  <div key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                  <div key={i} className="flex flex-wrap justify-between gap-2 rounded-2xl bg-muted px-4 py-3 text-sm mt-2">
                     <strong className={e.kind === 'down' ? 'text-bad' : 'text-good'}>
                       {e.kind === 'down' ? (ja ? '障害発生' : 'Outage') : ja ? '復旧' : 'Recovered'}
                     </strong>

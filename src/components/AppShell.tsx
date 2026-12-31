@@ -1,5 +1,7 @@
 'use client';
 
+import { TOOL_ICONS, GUIDE_ICONS, TEST_ICONS } from './icons';
+import { Clock, Star } from 'lucide-react';
 import { Runtime } from './Preferences';
 import { useFavorites } from './lookup/Favorite';
 import { useHistory } from './lookup/HistoryPanel';
@@ -27,10 +29,16 @@ function LanguageLink({ locale }: { locale: Locale }) {
   const rest = useRest(locale);
   const params = useSearchParams();
   const query = params.toString();
+  const router = useRouter();
   const other: Locale = locale === 'ja' ? 'en' : 'ja';
   return (
     <Link
       href={`/${other}${rest}${query ? `?${query}` : ''}`}
+      onClick={(event) => {
+        if (!location.hash || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        router.replace(event.currentTarget.pathname + event.currentTarget.search + location.hash, { scroll: false });
+      }}
       hrefLang={other}
       replace
       scroll={false}
@@ -133,7 +141,20 @@ function QuickSearch({
   useEffect(() => {
     if (active >= 0) document.getElementById('quick-' + active)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
-  const options = suggestions(entries, text.trim(), locale).slice(0, 6);
+  const pins = useFavorites().filter((id) => entries[id]);
+  const recent = useHistory()
+    .entries.filter((r) => entries[r.tool])
+    .slice(0, 3);
+  const matches = suggestions(entries, text.trim(), locale);
+  const options = text.trim()
+    ? matches.slice(0, 12)
+    : [
+        ...pins.slice(0, 5).map((id) => entries[id]),
+        ...recent.map((r) => ({ ...entries[r.tool], name: entries[r.tool].name + ' · ' + r.query, href: historyHref(locale, r) })),
+      ];
+  const icons = { ...TOOL_ICONS, ...TEST_ICONS, ...GUIDE_ICONS };
+  const ja = locale === 'ja';
+
   function visit(href: string) {
     setText('');
     choose(-1);
@@ -149,7 +170,7 @@ function QuickSearch({
       onSubmit={(event) => {
         event.preventDefault();
         const query = text.trim();
-        const target = options[active] ?? options[0];
+        const target = options[active] ?? (query ? options[0] : undefined);
         if (target) return visit(target.href);
         setText('');
         setView('all');
@@ -189,37 +210,62 @@ function QuickSearch({
         autoComplete="off"
         className="h-11 w-full rounded-full border border-transparent bg-muted pr-4 pl-10 text-base outline-none placeholder:text-muted-foreground focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary"
       />
+      {!text.trim() && (
+        <p className="px-3 pt-3 text-xs text-muted-foreground">
+          {options.length
+            ? ja
+              ? 'お気に入り・最近の診断'
+              : 'Favorites and recent checks'
+            : ja
+              ? 'ツール名、ドメイン、IP アドレスで検索'
+              : 'Search by tool, domain or IP address'}
+        </p>
+      )}
       <ul role="listbox" aria-label={label} id="quick-options" hidden={!options.length} className="mt-2 max-h-[50dvh] overflow-auto">
-        {options.map((item, i) => (
-          <li
-            role="option"
-            aria-selected={active === i}
-            key={item.id}
-            id={'quick-' + i}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => visit(item.href)}
-            className="flex min-h-11 cursor-pointer items-center rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere] hover:bg-accent aria-selected:bg-secondary"
-          >
-            {item.name}
-          </li>
-        ))}
+        {options.map((item, i) => {
+          const Icon = text.trim() ? icons[item.id] : i < Math.min(5, pins.length) ? Star : Clock;
+          return (
+            <li
+              role="option"
+              aria-selected={active === i}
+              key={item.id + '-' + i}
+              id={'quick-' + i}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => visit(item.href)}
+              className="flex min-h-11 cursor-pointer items-center rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere] hover:bg-accent aria-selected:bg-secondary"
+            >
+              <Icon aria-hidden className="mr-3 size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{item.name}</span>
+                {!!text.trim() && <span className="block truncate text-xs text-muted-foreground">{item.description}</span>}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {!!text.trim() && !options.length && (
         <p role="status" className="px-3 pt-3 text-sm text-muted-foreground">
           {locale === 'ja' ? '一致するツールがありません。' : 'No matching tools.'}
         </p>
       )}
-      {!options.length && (
+      {(!text.trim() || !options.length || matches.length > options.length) && (
         <button
           type="button"
           className="mt-2 w-full rounded-xl px-4 py-3 text-left text-sm text-primary hover:bg-accent"
           onClick={() => {
-            setFinder('');
+            setFinder(matches.length ? text.trim() : '');
             setView('all');
             visit('/' + locale + '/lookup');
           }}
         >
-          {locale === 'ja' ? 'すべてのツールを見る' : 'Browse all tools'} →
+          {matches.length > options.length
+            ? ja
+              ? '全 ' + matches.length + ' 件を見る'
+              : 'All ' + matches.length + ' results'
+            : ja
+              ? 'すべてのツールを見る'
+              : 'Browse all tools'}{' '}
+          →
         </button>
       )}
     </form>
@@ -267,6 +313,13 @@ export default function AppShell({
   const recent = useHistory().entries.slice(0, 3);
   return (
     <div className="flex min-h-dvh flex-col">
+      <button
+        type="button"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[120] focus:rounded-full focus:bg-primary focus:px-5 focus:py-3 focus:text-primary-foreground"
+        onClick={() => document.getElementById('main-content')?.focus()}
+      >
+        {ja ? '本文へ移動' : 'Skip to content'}
+      </button>
       {/* A bar that floats over the page. The ground behind its upper half hides what scrolls past above it. */}
       <header className="pointer-events-none sticky top-0 z-30 bg-linear-to-b from-background from-60% to-transparent to-60% px-3 pt-2 sm:px-8 sm:pt-3">
         <div className="pointer-events-auto mx-auto flex h-13 max-w-[68rem] items-center gap-0 rounded-full border border-border bg-card pr-1.5 pl-2.5 whitespace-nowrap sm:h-14 sm:pr-2 sm:pl-3">
@@ -346,7 +399,11 @@ export default function AppShell({
         </Dialog.Portal>
       </Dialog.Root>
       <Runtime />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="outline-none mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-12 sm:px-8 sm:pt-5 sm:pb-16"
+      >
         {rest === '' && (pins.length > 0 || recent.length > 0) && (
           <div className="mb-4 flex gap-2 overflow-x-auto whitespace-nowrap text-sm">
             {pins.slice(0, 5).map((id) => (

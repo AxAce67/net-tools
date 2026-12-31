@@ -49,7 +49,7 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
   };
   return (
     <form
-      className="py-3"
+      className="mt-3 rounded-2xl bg-background p-4"
       onSubmit={(e) => {
         e.preventDefault();
         void save(url.trim());
@@ -62,7 +62,7 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
         {connected && <Badge tone="good">{ja ? '設定済み' : 'Connected'}</Badge>}
       </div>
       {connected ? (
-        <div className="mt-1 flex flex-wrap gap-x-4 text-sm">
+        <div className="mt-2 flex flex-wrap gap-2 text-sm [&>button]:rounded-full [&>button]:bg-muted [&>button]:px-4 [&>button]:hover:bg-accent">
           <button
             type="button"
             disabled={busy}
@@ -202,6 +202,16 @@ function Site({
     t.checks?.mode ? t.checks : { mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 },
   );
 
+  const [eventFilter, setEventFilter] = useState(0);
+  const events = t.events.filter(
+    (e) =>
+      !eventFilter ||
+      (eventFilter === 1
+        ? ['down', 'recovered', 'reminder'].includes(e.kind)
+        : eventFilter === 2
+          ? e.kind === 'dns'
+          : ['tls', 'domain'].includes(e.kind)),
+  );
   const names: Record<EventKind, string> = ja
     ? { reminder: '再通知', down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
     : { reminder: 'Reminder', down: 'Outage', recovered: 'Recovery', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
@@ -245,7 +255,7 @@ function Site({
               <summary className="cursor-pointer py-2 text-sm font-medium text-primary">{ja ? 'DNS レコード' : 'DNS records'}</summary>
               {t.latest?.info && <p className="break-all py-2 text-sm">{t.latest.info}</p>}
               {t.latest?.uncertain && <p>{ja ? '判定保留' : 'Inconclusive'}</p>}
-              <p className="whitespace-pre-wrap font-mono text-xs">{t.latest?.dns?.join('\n') || '—'}</p>
+              <p className="whitespace-pre-wrap break-all font-mono text-xs">{t.latest?.dns?.join('\n') || '—'}</p>
             </details>
             <DnsChanges key={id} id={id} ja={ja} />
           </section>
@@ -254,9 +264,35 @@ function Site({
       {tab === 'events' && (
         <section className={card}>
           <h2 className="mb-3 text-lg font-semibold">{ja ? '障害・変更履歴' : 'Incidents and changes'}</h2>
+          {!!t.events.length && (
+            <div className="mb-4 flex flex-wrap gap-1">
+              {(ja ? ['すべて', '障害と復旧', 'DNS', '期限'] : ['All', 'Incidents', 'DNS', 'Expiry']).map((name, i) => (
+                <button
+                  key={name}
+                  aria-pressed={eventFilter === i}
+                  className="min-h-10 rounded-full px-3 text-sm hover:bg-accent aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
+                  onClick={() => setEventFilter(i)}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+          {eventFilter !== 0 && !events.length && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {ja ? '該当する記録はありません。' : 'No matching events.'}
+            </p>
+          )}
           {!t.events.length && <p className="text-sm text-muted-foreground">{ja ? 'まだ記録はありません。' : 'No events yet.'}</p>}
-          {t.events.map((e, i) => (
-            <div key={i} className="py-3">
+          {events.map((e) => (
+            <div key={e.id} className="relative ml-2 border-l pl-5 pb-5 last:border-transparent last:pb-0 [overflow-wrap:anywhere]">
+              <span
+                aria-hidden
+                className={
+                  'absolute top-1 -left-1.5 size-3 rounded-full ring-4 ring-card ' +
+                  (e.kind === 'down' ? 'bg-bad' : e.kind === 'recovered' ? 'bg-good' : 'bg-primary')
+                }
+              />
               <div className="flex flex-wrap justify-between gap-1 text-sm">
                 <strong>{names[e.kind]}</strong>
                 <time>{new Date(e.at).toLocaleString(locale)}</time>
@@ -1075,9 +1111,13 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
                 void run('add', { host, minutes, notify, label: f.get('label'), tags: f.get('tags'), group: f.get('group'), checks });
               }}
             >
-              <h1 className="mb-5 text-xl font-semibold">
+              <h1 className="mb-3 text-xl font-semibold">
                 {confirming ? (ja ? '監視条件の確認' : 'Review monitor') : ja ? '監視対象を追加' : 'Add monitor'}
               </h1>
+              <div aria-hidden className="mb-5 flex gap-1">
+                <span className="h-1 flex-1 rounded-full bg-primary" />
+                <span className={'h-1 flex-1 rounded-full ' + (confirming ? 'bg-primary' : 'bg-muted')} />
+              </div>
               <div hidden={confirming}>
                 <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
                   <label className="grid min-w-0 gap-2 text-sm font-medium">

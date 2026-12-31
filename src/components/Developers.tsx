@@ -167,6 +167,8 @@ export default function Developers({ method }: { method?: Method }) {
     { id: 'limits', name: limits, icon: Clock },
     { id: 'changelog', name: history, icon: History },
   ];
+  const [term,filter]=useState('')
+  const shown=keys.filter(k=>('/api/v1/'+k+' '+docs[k].join(' ')).toLowerCase().includes(term.normalize('NFKC').trim().toLowerCase()))
   const info = method ? docs[method] : null;
   return (
     <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
@@ -274,7 +276,12 @@ export default function Developers({ method }: { method?: Method }) {
               </a>
             </div>
             <div className="rounded-3xl bg-card p-2">
-              {keys.map((k) => (
+              <label className="m-2 flex items-center gap-3 rounded-full bg-background px-4 text-sm focus-within:ring-2 focus-within:ring-primary">
+                <input className="h-11 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm" type="search" autoCapitalize="off" autoComplete="off" value={term} onChange={e=>filter(e.target.value)} aria-label={reference} placeholder={ja?'パス・機能で検索':'Filter by path or feature'}/>
+                <span role="status" className="tabular-nums text-muted-foreground">{shown.length} / {keys.length}</span>
+              </label>
+              {!shown.length&&<p className="p-4 text-sm text-muted-foreground">{ja?'一致する API がありません。':'No matching endpoints.'}</p>}
+              {shown.map((k) => (
                 <Link
                   key={k}
                   className="grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-2xl px-3 py-3 text-sm hover:bg-accent hover:no-underline sm:grid-cols-[10rem_1fr_auto] sm:px-4"

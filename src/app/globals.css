@@ -203,3 +203,32 @@ html {
     @apply mb-3 px-1 text-lg font-semibold tracking-tight;
   }
 }
+
+@layer components {
+  .region-tabs {
+    @apply flex-wrap gap-1 pb-0;
+  }
+  .region-tabs > button {
+    @apply min-h-10 flex-none px-3;
+  }
+  .region-tabs > button[aria-pressed=true] {
+    @apply bg-secondary text-secondary-foreground;
+  }
+  .region-tabs > button[aria-pressed=true]::after {
+    content: none;
+  }
+}
+
+@layer base {
+  main :where(h1,h2,h3,dd,code,td,th) { overflow-wrap: anywhere; }
+  main :where(input,textarea,select) { accent-color: var(--primary); }
+  main :where(table) { font-variant-numeric: tabular-nums; }
+  main :where(summary) { cursor: pointer; }
+  :where(button,summary,a,input,textarea,select) { scroll-margin-block: .75rem; }
+  @media (pointer:coarse) {
+    main :is(input,textarea,select):not([type=checkbox],[type=radio]) { font-size: 1rem; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *,*::before,*::after { scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important; }
+  }
+}

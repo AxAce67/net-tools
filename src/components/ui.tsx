@@ -29,7 +29,7 @@ const InCard = createContext(false);
 export function Surface({ children, className }: { children: ReactNode; className?: string }) {
   if (useContext(InCard)) return children;
   return (
-    <CardBase className={cn('block rounded-3xl border-0 px-5 py-2 shadow-none sm:px-6', className)}>
+    <CardBase className={cn('block min-w-0 rounded-3xl border-0 px-4 py-2 shadow-none sm:px-6', className)}>
       <InCard value={true}>{children}</InCard>
     </CardBase>
   );
@@ -49,7 +49,7 @@ export function Card({ title, aside, children }: { title?: ReactNode; aside?: Re
   return (
     <section className="mt-5 first:mt-0">
       {title && (
-        <header className="mb-2.5 flex items-center justify-between gap-3 px-1">
+        <header className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 [overflow-wrap:anywhere]">
           <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
           {aside && <div className="flex items-center gap-2 text-[13px] text-muted-foreground">{aside}</div>}
         </header>
@@ -62,7 +62,7 @@ export function Card({ title, aside, children }: { title?: ReactNode; aside?: Re
 /** One label/value line. */
 export function Row({ label, children, mono = false }: { label: ReactNode; children: ReactNode; mono?: boolean }) {
   return (
-    <div className="grid gap-x-6 gap-y-0.5 border-b border-border py-2 last:border-b-0 sm:grid-cols-[12rem_1fr]">
+    <div className="grid gap-x-6 gap-y-1 border-b border-border/65 py-2.5 last:border-b-0 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] [overflow-wrap:anywhere]">
       <div className="text-sm text-muted-foreground">{label}</div>
       <div className={`min-w-0 break-words text-[15px] ${mono ? 'font-mono text-[13px]' : ''}`}>{children}</div>
     </div>
@@ -303,12 +303,12 @@ export function Checks({ items }: { items: Check[] }) {
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
     <details open={open} className="group mt-3 rounded-3xl bg-card open:ring-1 open:ring-border">
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl group-open:text-primary px-5 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">{label}</span>
-        {aside !== undefined && <span className="text-sm font-normal tabular-nums text-muted-foreground">{aside}</span>}
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-3xl group-open:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
+        {aside !== undefined && <span className="max-w-[45%] text-right text-sm font-normal tabular-nums text-muted-foreground [overflow-wrap:anywhere]">{aside}</span>}
         <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180 group-open:text-primary" />
       </summary>
-      <div className="px-5 pt-1 pb-4 sm:px-6">
+      <div className="px-4 pt-1 pb-4 sm:px-6 [overflow-wrap:anywhere]">
         <InCard value={true}>{children}</InCard>
       </div>
     </details>
@@ -385,7 +385,7 @@ export function Pending({ className }: { className?: string }) {
 export function ErrorBox({ message, ours = false }: { message: string; ours?: boolean }) {
   const Icon = ours ? Info : CircleX;
   return (
-    <p className={`flex gap-3 rounded-3xl px-5 py-4 text-[15px] font-medium ${ours ? 'bg-card text-foreground' : 'bg-bad-soft text-bad'}`}>
+    <p role="alert" className={`flex gap-3 [overflow-wrap:anywhere] rounded-3xl px-5 py-4 text-[15px] font-medium ${ours ? 'bg-card text-foreground' : 'bg-bad-soft text-bad'}`}>
       <Icon aria-hidden className={`size-5 shrink-0 ${ours ? 'text-muted-foreground' : ''}`} />
       {message}
     </p>

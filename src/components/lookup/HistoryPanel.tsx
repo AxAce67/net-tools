@@ -111,7 +111,7 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
           {baseline && <span className="text-primary">· {h.compare} ({current && changes(baseline,current).length})</span>}
           <ChevronDown aria-hidden className="size-4 group-open/history:rotate-180" />
         </span>
-        {current && <span className="ml-auto tabular-nums">
+        {current && <span className="ml-auto tabular-nums max-sm:hidden">
           {t.received} <time dateTime={current.receivedAt} title={date(current)}>{new Date(current.receivedAt).toLocaleTimeString(locale)}</time>
         </span>}
       </summary>

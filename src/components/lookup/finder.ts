@@ -13,6 +13,11 @@ export function favorites(raw: string | null) {
 }
 
 const aliases: Record<string, string> = {
+  cron: 'crontab スケジュール 実行予定 schedule',
+  epoch: 'timestamp unixtime 時間変換 タイムスタンプ utc jst',
+  v6split: 'ipv6 cidr 分割 prefix subnet',
+  bdp: 'tcp window ウィンドウ rtt 帯域',
+  ipformat: 'binary hex dec 進数 ip変換',
   aggregate: 'cidr 集約 統合 merge summarize',
   overlap: 'cidr 重複 包含 contains compare',
   range: 'ip range cidr 範囲',

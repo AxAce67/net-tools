@@ -1,4 +1,5 @@
 'use client';
+import { useKept } from './useKept';
 import { askConfirm } from './askConfirm';
 import MonitorPersonal, { AlertPreferences } from './MonitorPersonal';
 import Link from 'next/link';
@@ -494,8 +495,8 @@ export default function Desk({
 }) {
   const ja = useLocale() === 'ja';
   const [page, setPage] = useState(0),
-    [query, search] = useState(''),
-    [filter, select] = useState(0);
+    [query, search] = useKept('desk:search:' + (data.workspace ?? data.email), ''),
+    [filter, select] = useKept('desk:state:' + (data.workspace ?? data.email), 0);
   useEffect(() => {
     const sync = () => {
       const i = sections.indexOf(location.hash.slice(1).split('/')[0]);
@@ -538,13 +539,13 @@ export default function Desk({
   const active = incidents.filter((x) => !x.i.ended);
   const state = (t: Target) => displayState(t, now);
   const group = (t: Target) => (t.paused ? 2 : ['up', 'pending'].includes(state(t)) ? 0 : 1);
-  const [folder, choose] = useState('');
+  const [folder, choose] = useKept('desk:folder:' + (data.workspace ?? data.email), '');
   const folders = [...new Set(data.targets.flatMap((t) => (t.group_name ? [t.group_name] : [])))];
   const list = data.targets
     .filter((t) => !folders.includes(folder) || folder === t.group_name)
     .filter(
       (t) =>
-        (!filter || group(t) === filter) &&
+        (!filter || (filter === 3 ? !t.paused && state(t) === 'up' : group(t) === filter)) &&
         [checkName(t), t.checks?.mode || 'https', t.label, t.group_name, t.tags]
           .join(' ')
           .toLowerCase()
@@ -674,7 +675,7 @@ export default function Desk({
               </p>
             )}
             {!!data.targets.length && (
-              <dl className="grid grid-cols-2 gap-y-4 rounded-3xl bg-card px-5 py-4 sm:grid-cols-4 sm:p-6">
+              <dl className="grid grid-cols-2 rounded-3xl bg-card p-2 sm:grid-cols-4 sm:p-3">
                 {[
                   [ja ? '正常' : 'Operational', checked.filter((t) => state(t) === 'up').length, 'text-good'],
                   [
@@ -688,10 +689,26 @@ export default function Desk({
                     counts.total ? ((counts.good * 100) / counts.total).toFixed(2) + '%' : '—',
                     '',
                   ],
-                ].map(([label, value, tone]) => (
-                  <div key={label}>
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
-                    <dd className={'mt-1 text-2xl font-semibold tabular-nums ' + tone}>{value}</dd>
+                ].map(([label, value, tone], index) => (
+                  <div key={label} className="relative min-w-0 rounded-2xl p-3 hover:bg-accent">
+                    <dt className="text-xs text-muted-foreground">
+                      <button
+                        className="text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                        aria-label={label + ' ' + value}
+                        onClick={() => {
+                          if (index === 2 || index === 3) {
+                            navigate(index === 2 ? 1 : 4);
+                            return;
+                          }
+                          search('');
+                          choose('');
+                          select(index === 0 ? 3 : 1);
+                        }}
+                      >
+                        {label} <span aria-hidden>›</span>
+                      </button>
+                    </dt>
+                    <dd className={'mt-1 text-xl sm:text-2xl font-semibold tabular-nums ' + tone}>{value}</dd>
                   </div>
                 ))}
               </dl>
@@ -723,9 +740,9 @@ export default function Desk({
             {data.targets.length ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  {(ja ? ['すべて', '要確認', '停止中'] : ['All', 'Review', 'Paused']).map((n, i) => (
+                  {(ja ? ['すべて', '要確認', '停止中', '正常'] : ['All', 'Review', 'Paused', 'Up']).map((n, i) => (
                     <button key={i} className={pill(i === filter, true)} onClick={() => select(i)} aria-pressed={i === filter}>
-                      {n} {data.targets.filter((t) => !i || group(t) === i).length}
+                      {n} {data.targets.filter((t) => !i || (i === 3 ? !t.paused && state(t) === 'up' : group(t) === i)).length}
                     </button>
                   ))}
                   <div className="relative min-w-0 flex-1 sm:ml-auto sm:max-w-64 max-sm:basis-full">
@@ -741,6 +758,23 @@ export default function Desk({
                   </div>
                 </div>
                 <div className="rounded-3xl bg-card p-2">
+                  {(query.trim() || filter !== 0 || folders.includes(folder)) && list.length > 0 && (
+                    <div className="flex items-center justify-between px-3 text-sm">
+                      <span role="status">
+                        {list.length} / {data.targets.length} {ja ? '件' : 'monitors'}
+                      </span>
+                      <button
+                        className="min-h-10 text-primary"
+                        onClick={() => {
+                          select(0);
+                          choose('');
+                          search('');
+                        }}
+                      >
+                        {ja ? '条件をクリア' : 'Clear filters'}
+                      </button>
+                    </div>
+                  )}
                   <Rows
                     key={data.workspace}
                     filterControl={

@@ -1,4 +1,5 @@
 'use client';
+import HistoryChart from './HistoryChart';
 import { useState } from 'react';
 import { CheckCircle2, CircleAlert, MinusCircle } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
@@ -69,7 +70,20 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
       </p>
       {!s?.regions ? (
         <p className="my-4 rounded-2xl bg-muted p-4">
-          {mode.toUpperCase()} · {mode==='browser'?'Playwright':mode==='propagation'?(ja?'3拠点':'3 regions'):mode === 'heartbeat' ? 'Cron' : s ? (ja ? '監視ワーカー' : 'Worker') : '—'}{' '}
+          {mode.toUpperCase()} ·{' '}
+          {mode === 'browser'
+            ? 'Playwright'
+            : mode === 'propagation'
+              ? ja
+                ? '3拠点'
+                : '3 regions'
+              : mode === 'heartbeat'
+                ? 'Cron'
+                : s
+                  ? ja
+                    ? '監視ワーカー'
+                    : 'Worker'
+                  : '—'}{' '}
           {s?.ms != null ? s.ms + ' ms' : ''} {'id' in site && site.latest?.failure}
         </p>
       ) : (
@@ -134,20 +148,16 @@ export function DailyHistory({ days }: { days: Target['days'] }) {
   const ja = useLocale() === 'ja';
   return (
     <div>
-      <div className="mt-3 flex gap-px" aria-hidden>
-        {days.map((d) => (
-          <span
-            key={d.date}
-            title={d.date + ' · ' + ratio(d.good, d.total)}
-            className={
-              'h-8 min-w-0 flex-1 rounded-sm ' +
-              (!d.total ? 'bg-border' : d.good === d.total ? 'bg-good' : d.good ? 'bg-warn' : 'bg-bad')
-            }
-          />
-        ))}
-      </div>
+      <HistoryChart
+        label={ja ? '日別稼働率' : 'Daily uptime'}
+        points={days.map((d) => ({
+          at: d.date,
+          value: d.date + ' UTC · ' + ratio(d.good, d.total) + ' · ' + d.good + '/' + d.total,
+          color: !d.total ? 'bg-border' : d.good === d.total ? 'bg-good' : d.good ? 'bg-warn' : 'bg-bad',
+        }))}
+      />
       <div className="mt-1 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
-        <span>{days[0].date}</span>
+        <span>{days[0]?.date}</span>
         <span>{ja ? '灰色は測定なし' : 'Gray = no data'}</span>
         <span>{days.at(-1)?.date}</span>
       </div>

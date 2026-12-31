@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import { AGENTS, type Region } from '@/lib/agents';
 import type { Summary } from '@/lib/observationStats';
+import HistoryChart from './HistoryChart';
 import WorldMap from './WorldMap';
 import { Badge, Card, PageHeader, pill } from './ui';
 import PageTabs from './PageTabs';
@@ -124,6 +125,7 @@ export default function Observatory() {
         <>
           <Card title={ja ? '拠点間の通信品質' : 'Inter-region performance'}>
             <PageTabs
+              className="region-tabs"
               label={ja ? '測定元' : 'From'}
               items={[
                 ...AGENTS.map((a) => ({ id: a.region, name: names[a.region] })),
@@ -192,16 +194,16 @@ export default function Observatory() {
                           {ja ? '平均損失' : 'Avg loss'} {link.stats.loss == null ? '—' : link.stats.loss + '%'} ·{' '}
                           {ja ? '平均ジッター' : 'Avg jitter'} {ms(link.stats.jitter)}
                         </p>
-                        <div className="mt-2 flex h-16 items-end md:gap-px">
-                          {history.map((h) => (
-                            <span
-                              key={h.at}
-                              title={new Date(h.at).toLocaleString(locale) + ' · ' + ms(h.ms)}
-                              className={'min-w-0 max-w-3 flex-1 md:rounded-t-sm ' + (h.ms == null ? 'bg-border' : 'bg-primary/80')}
-                              style={{ height: Math.max(5, ((h.ms ?? 0) * 100) / max) + '%' }}
-                            />
-                          ))}
-                        </div>
+                        <HistoryChart
+                          tall
+                          label={names[link.from] + ' → ' + names[link.to]}
+                          points={history.map((h) => ({
+                            at: h.at,
+                            value: date(h.at) + ' · ' + ms(h.ms),
+                            color: h.ms == null ? 'bg-border' : 'bg-primary/80',
+                            height: Math.max(5, (100 * (h.ms ?? 0)) / max),
+                          }))}
+                        />
                         <p className="mt-1 text-xs text-muted-foreground">
                           {date(history[0].at)} – {date(latest.at)} · {link.stats.count}
                           {ja ? ' 回' : ' readings'}
@@ -211,13 +213,14 @@ export default function Observatory() {
                   })}
                 </div>
                 <p className={muted}>
+                  {ja ? 'グラフをタップするか、左右キーで時刻を選べます。' : 'Tap a chart or use the arrow keys to inspect it. '}
                   {days * 5}
                   {ja ? '分ごとの平均。破線・灰色・「—」は測定値なし。' : ' min averages. Dashes and gray indicate missing readings.'}
                 </p>
               </>
             )}
           </Card>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 [&>section]:mt-0">
             <Card title={ja ? 'IPv4 と IPv6' : 'IPv4 and IPv6'}>
               <p className={muted}>
                 Ping · one.one.one.one
@@ -296,21 +299,29 @@ export default function Observatory() {
                       · {s.success}/3
                     </Badge>
                   </div>
-                  <div className="my-2 flex sm:gap-px">
-                    {rows.map((r) => {
+                  <HistoryChart
+                    label={s.host}
+                    points={rows.map((r) => {
                       const state = r.services.find((x) => x.host === s.host)?.state;
-                      return (
-                        <span
-                          key={r.at}
-                          className={
-                            'h-4 min-w-0 max-w-4 flex-1 sm:rounded-sm ' +
-                            (state === 'up' ? 'bg-good' : state === 'down' ? 'bg-bad' : 'bg-border')
-                          }
-                          title={new Date(r.at).toLocaleString(locale) + ' · ' + (state || '—')}
-                        />
-                      );
+                      const status =
+                        state === 'up'
+                          ? ja
+                            ? '応答あり'
+                            : 'Up'
+                          : state === 'down'
+                            ? ja
+                              ? '異常あり'
+                              : 'Down'
+                            : ja
+                              ? '判定保留'
+                              : 'Unknown';
+                      return {
+                        at: r.at,
+                        value: date(r.at) + ' · ' + status,
+                        color: state === 'up' ? 'bg-good' : state === 'down' ? 'bg-bad' : 'bg-border',
+                      };
                     })}
-                  </div>
+                  />
                   <p className={muted}>
                     {ja ? '正常応答率' : 'Up'} {s.up + s.down ? ((100 * s.up) / (s.up + s.down)).toFixed(2) + '%' : '—'} · {s.up}/
                     {s.up + s.down} · {ja ? '判定保留' : 'Unknown'} {summary.count - s.up - s.down}
@@ -336,10 +347,25 @@ export default function Observatory() {
                 ? '観測日のみ表示。赤は異常あり、灰色は全件判定保留。数値は異常を観測した回数です。'
                 : 'Observed dates only. Red marks failures, gray means no verdict. Counts are failed checks.'}
             </p>
-            <div className="my-4 grid grid-cols-5 gap-2 sm:grid-cols-10">
-              {summary.calendar.map((c) => (
+            <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground">
+              {(ja ? ['月', '火', '水', '木', '金', '土', '日'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']).map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+            <div className="my-2 grid grid-cols-7 gap-1 sm:gap-2">
+              {summary.calendar.map((c, i) => (
                 <button
                   key={c.day}
+                  style={{ gridColumnStart: ((new Date(c.day).getUTCDay() + 6) % 7) + 1 }}
+                  aria-label={
+                    c.day +
+                    ' UTC · ' +
+                    (!c.sites.length
+                      ? ja
+                        ? '判定保留'
+                        : 'Unknown'
+                      : c.sites.reduce((n, s) => n + s.down, 0) + (ja ? ' 回異常' : ' failed checks'))
+                  }
                   aria-pressed={day?.day === c.day}
                   onClick={() => selectDay(c.day)}
                   className={
@@ -348,12 +374,20 @@ export default function Observatory() {
                     (!c.sites.length ? 'bg-muted' : c.sites.some((s) => s.down) ? 'bg-bad/15 text-bad' : 'bg-good/15 text-good')
                   }
                 >
-                  {c.day.slice(5).replace('-', '/')}
+                  {!i || c.day.endsWith('-01') ? (
+                    <span className="block text-[11px] leading-4">
+                      {Number(c.day.slice(5, 7))}/{Number(c.day.slice(8))}
+                    </span>
+                  ) : (
+                    Number(c.day.slice(8))
+                  )}
+                  {c.sites.some((s) => s.down) && <span aria-hidden> !</span>}
                 </button>
               ))}
             </div>
             {day && (
-              <div className="grid gap-2 text-sm sm:grid-cols-2">
+              <div aria-live="polite" className="mt-4 grid gap-2 rounded-2xl bg-muted p-3 text-sm sm:grid-cols-2">
+                <h3 className="font-semibold sm:col-span-2">{day.day} UTC</h3>
                 {latest.services.map((s) => (
                   <p className="flex justify-between gap-3 px-1" key={s.host}>
                     {s.host}

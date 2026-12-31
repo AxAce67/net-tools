@@ -17,7 +17,7 @@ export default function Picker({
     <Select.Root value={value} onValueChange={onChange}>
       <Select.Trigger
         aria-label={label}
-        className="inline-flex h-11 max-w-full shrink-0 items-center justify-between gap-3 rounded-xl border border-input bg-background pl-4 pr-3 text-sm font-medium text-foreground hover:bg-accent focus-visible:border-primary data-[state=open]:border-primary"
+        className="inline-flex h-11 max-w-full shrink-0 items-center justify-between gap-3 rounded-2xl border border-input [&>span:first-child]:truncate bg-background pl-4 pr-3 text-sm font-medium text-foreground hover:bg-accent focus-visible:border-primary data-[state=open]:border-primary"
       >
         <Select.Value />
         <Select.Icon>
@@ -33,7 +33,7 @@ export default function Picker({
           align="end"
           sideOffset={6}
           collisionPadding={12}
-          className="z-[100] max-h-[min(20rem,var(--radix-select-content-available-height))] min-w-[max(8rem,var(--radix-select-trigger-width))] overflow-hidden rounded-2xl border border-border bg-card p-1 text-foreground shadow-lg"
+          className="z-[100] max-h-[min(20rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1.5rem)] min-w-[max(8rem,var(--radix-select-trigger-width))] overflow-hidden rounded-2xl border border-border bg-card p-1 text-foreground shadow-lg"
         >
           <Select.ScrollUpButton className="flex justify-center">
             <ChevronUp className="size-4" />
@@ -47,7 +47,7 @@ export default function Picker({
                 <Select.Item
                   key={item.value}
                   value={item.value}
-                  className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
+                  className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2 text-sm [overflow-wrap:anywhere] outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
                 >
                   <Select.ItemText>{item.label}</Select.ItemText>
                   <Select.ItemIndicator>

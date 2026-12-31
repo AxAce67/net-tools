@@ -27,3 +27,10 @@ test('history preserves RPKI options, rejects foreign parameters and keeps conne
   assert.notEqual(target(rows[0]), target({ ...rows[0], parameters: { asn: 'AS1' } }));
   assert.equal(historyHref('en', rows[1]), '/en/me/speed');
 });
+
+test('new calculators are searchable in the sidebar and quick search', () => {
+  const entries = ['epoch', 'v6split', 'bdp', 'cron'].map(id => ({id, name:id, description:''}));
+  for (const [query,id] of [['ＴＩＭＥＳＴＡＭＰ','epoch'], ['ipv6 分割','v6split'], ['tcp window','bdp'], ['schedule','cron']]) {
+    assert.equal(search(entries,query)[0]?.id,id);
+  }
+});
