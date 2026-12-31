@@ -1,3 +1,6 @@
+import { protocol } from './protocols';
+import { routeOfIp } from '../bgp';
+import { dnsReply } from '../agentClient';
 import { connect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { answer, only } from '../doh';
@@ -6,9 +9,18 @@ import { safeFetch, discard, readLimited, resolvePublic } from '../safeNet';
 import { askAll } from '../agents';
 import { pingReply } from '../agentClient';
 
-type Result = { regions?: Probe[]; ms: number | null; status: number | null; tls: number | null; failure?: string };
+type Result = {
+  info?: string;
+  uncertain?: boolean;
+  expectedMatch?: boolean;
+  regions?: Probe[];
+  ms: number | null;
+  status: number | null;
+  tls: number | null;
+  failure?: string;
+};
 export async function measure(
-  job: { host: string; checks: Checks; beat: Date | null; minutes: number },
+  job: { browser_ms?: number | null; host: string; checks: Checks; beat: Date | null; minutes: number },
   standard: (host: string) => Promise<Result>,
   single = false,
 ): Promise<Result> {
@@ -17,9 +29,12 @@ export async function measure(
   if (!validChecks(c)) throw Error('invalid check');
   let result: Result = { ms: null, status: null, tls: null };
   const start = Date.now();
-  if (c.mode === 'heartbeat') {
-    if (job.beat && start - job.beat.getTime() <= job.minutes * 60000) result.status = 200;
-    else result.failure = 'Heartbeat';
+  if (c.mode === 'domain') return result;
+  if (c.mode === 'browser' || c.mode === 'heartbeat') {
+    if (job.beat && start - job.beat.getTime() <= job.minutes * 60000) {
+      result.status = 200;
+      if (c.mode === 'browser') result.ms = job.browser_ms ?? null;
+    } else result.failure = 'Heartbeat';
   } else if (c.mode === 'ping') {
     const rows = await askAll('/measure/ping?host=' + encodeURIComponent(host), 20000, pingReply);
     const regions = rows.map((r) => ({
@@ -38,7 +53,23 @@ export async function measure(
   } else if (!single && c.mode === 'https' && c.path === '/' && !c.keyword && !c.json) result = await standard(host);
   else
     try {
-      if (c.mode === 'dns' || c.mode === 'dnssec') {
+      if (['udp', 'smtp', 'imap', 'ntp', 'websocket', 'minecraft'].includes(c.mode)) {
+        result.info = await protocol(host, c.mode, c.path);
+        result.status = 200;
+      } else if (c.mode === 'propagation') {
+        const rows = await askAll('/measure/dns?name=' + encodeURIComponent(host) + '&type=A', 12000, dnsReply(host, 'A'));
+        const available = rows.filter((r) => !r.error);
+        result.info = rows.map((r) => r.region + ' ' + (r.values?.join(', ') || '—')).join(' · ');
+        if (available.some((r) => !dnsMatches(r.values ?? [], c.expected))) result.failure = 'DNS · A';
+        else if (available.length < 3) result.uncertain = true;
+        else result.status = 200;
+      } else if (c.mode === 'bgp') {
+        const route = await routeOfIp((await resolvePublic(host))[0].address);
+        const names = route.origins.map((o) => 'AS' + o.asn);
+        result.info = [route.prefix, ...names].join(' ');
+        if (route.announced && (!c.expected || names.includes('AS' + c.expected.replace(/^AS/i, '')))) result.status = 200;
+        else result.failure = 'BGP · ' + result.info;
+      } else if (c.mode === 'dns' || c.mode === 'dnssec') {
         const type = c.mode === 'dns' ? c.record! : 'A';
         const reply = await answer(host, type);
         const values = only(reply, type).map((r) => r.data);
@@ -73,10 +104,15 @@ export async function measure(
         });
         result.status = 200;
       } else {
-        const url = new URL(c.mode + '://' + host + c.path);
+        const url = new URL((c.mode === 'api' ? 'https' : c.mode) + '://' + host + c.path);
         if (url.hostname !== host) throw Error();
         const response = await safeFetch(url);
         result.status = response.status;
+        if (c.mode === 'api') {
+          if (c.code) result.expectedMatch = response.status === c.code;
+          if (c.header && (c.headerValue ? response.headers.get(c.header) !== c.headerValue : !response.headers.has(c.header)))
+            result.failure = 'Header · ' + c.header;
+        }
         if (c.keyword || c.json) {
           if (!matches(await readLimited(response, 65536), c)) result.failure = 'Content / JSON';
         } else await discard(response);
@@ -84,6 +120,7 @@ export async function measure(
       result.ms = Date.now() - start;
     } catch {
       result.failure = c.mode.toUpperCase();
+      if (c.mode === 'bgp' || c.mode === 'propagation') result.uncertain = true;
     }
   if (c.threshold && result.ms !== null && result.ms > c.threshold) result.failure = result.ms + ' ms > ' + c.threshold + ' ms';
   return result;

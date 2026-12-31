@@ -16,6 +16,8 @@ export default function Footer({ t, locale }: { t: Dictionary; locale: Locale })
         { href: `/${locale}`, label: t.nav.connection },
         { href: `/${locale}/lookup`, label: t.nav.tools },
         { href: '/' + locale + '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor' },
+        { href: '/' + locale + '/observatory', label: locale === 'ja' ? 'インターネット観測' : 'Observatory' },
+        { href: '/' + locale + '/account', label: locale === 'ja' ? 'アカウント' : 'Account' },
         { href: '/' + locale + '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers' },
         { href: '/' + locale + '/settings', label: locale === 'ja' ? '設定' : 'Settings' },
         { href: `/${locale}/dns`, label: t.dns.link },

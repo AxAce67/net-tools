@@ -99,3 +99,42 @@ test('DNS checks require known types and optionally compare full answers', () =>
   assert.equal(dnsMatches([], ''), false);
   for (const mode of ['dnssec', 'tls'] as const) assert.equal(validChecks({ ...c, mode }), true);
 });
+
+test('an explicit API status still requires the body and header checks', () => {
+  const r = { ...reading, status: 404, expectedMatch: true };
+  assert.equal(advance(null, r).latest.health, 'up');
+  assert.equal(advance(null, { ...r, failure: 'Header' }).latest.health, 'suspect');
+  assert.equal(advance(null, { ...reading, expectedMatch: false }).latest.health, 'suspect');
+});
+test('inconclusive measurements do not open or resolve incidents', () => {
+  const r = { ...reading, uncertain: true };
+  assert.equal(advance(null, r).latest.health, 'pending');
+  assert.equal(advance({ ...reading, health: 'down' }, r).latest.health, 'down');
+});
+
+test('monitor method allowlist and condition boundaries', () => {
+  const base = { port: 443, path: '/', keyword: '', json: '', expected: '', threshold: 0 };
+  for (const mode of [
+    'api',
+    'browser',
+    'smtp',
+    'imap',
+    'ntp',
+    'udp',
+    'websocket',
+    'minecraft',
+    'propagation',
+    'bgp',
+    'domain',
+  ] as const)
+    assert.equal(validChecks({ ...base, mode }), true);
+  for (const invalid of [
+    { code: 600 },
+    { header: 'bad\nname' },
+    { headerValue: 'no header' },
+    { path: '//elsewhere.org' },
+    { port: 123 },
+  ])
+    assert.equal(validChecks({ ...base, mode: 'api', ...invalid }), false);
+  assert.equal(validChecks({ ...base, mode: 'bgp', expected: 'AS' }), false);
+});

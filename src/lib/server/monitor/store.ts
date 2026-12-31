@@ -64,7 +64,7 @@ export async function dashboard(email: string, token = '', workspace = email) {
     `select name,mfa,weekly,escalation,
  (select public_key from monitor_vapid where id=1) vapid,
  (select at from monitor_backup where email=$1) backup,
- (select json_build_object('created',created,'last',last_used,'calls',calls) from access_keys where email=$1) usage,
+ status_title,status_color,array(select json_build_object('created',created,'last',last_used,'calls',calls,'id',id,'scope',scope,'label',label) from access_keys where email=$1 order by created) usage,
  array(select json_build_object('at',at,'device',device) from login_history where email=$1 and at>now()-interval '90 days' order by at desc limit 10) logins,
  case when exists(select 1 from monitor_admins where email=$1) then json_build_object(
  'accounts',(select count(*) from accounts),'monitors',(select count(*) from targets),'incidents',(select count(*) from incidents where ended is null),
@@ -86,7 +86,7 @@ export async function dashboard(email: string, token = '', workspace = email) {
   if (!role) return dashboard(email, token, email);
 
   const { rows } = await db().query(
-    `SELECT id,host,minutes,paused,notify,latest,publication,label,tags,checks,muted_from,muted_until,heartbeat is not null hasbeat,
+    `SELECT id,host,minutes,paused,notify,latest,publication,label,group_name,repeat_days,tags,checks,muted_from,muted_until,heartbeat is not null hasbeat,
  array(select json_build_object('at',at,'good',good,'ms',ms) from standby_samples where target=t.id order by at desc limit 60) as "standbySamples",
  array(select json_build_object('at',at,'regions',regions,'ms',ms) from samples where target=t.id order by at desc limit 60) samples,
  array(select json_build_object('id',i.id,'started',started,'ended',ended,'reason',reason,'escalated',escalated,'ack',ack,'assignee',assignee,
@@ -97,7 +97,7 @@ export async function dashboard(email: string, token = '', workspace = email) {
  (select date,total,good,round(elapsed::numeric/nullif(responses,0))::int ms from daily
  where target=t.id and date >= (now() at time zone 'UTC')::date-89) d),'[]') days,
  coalesce((select json_agg(e order by e.at desc) from
- (select floor(extract(epoch from at)*1000)::bigint as "at",kind,detail,
+ (select floor(extract(epoch from at)*1000)::bigint as "at",id::text,kind,detail,
  coalesce((select json_object_agg(p.channel,case when d.sent is not null then 'sent'
  when d.retry is not null and events.at>now()-interval '1 day' then 'pending' else 'failed' end)
  from deliveries d join endpoints p on p.id=d.endpoint where d.event=events.id),'{}') channels,

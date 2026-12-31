@@ -20,7 +20,7 @@ export async function deliverPush() {
  from push_queue q join push_devices p on p.id=q.device join sessions s on s.digest=p.session_digest and s.expires>now() join events e on e.id=q.event
  join targets t on t.id=e.target and p.email=t.email join accounts a on a.email=t.email cross join monitor_vapid v
  where v.id=1 and q.retry<=now() and q.attempts<4 and e.at>now()-interval '1 hour' and not t.paused
- and not coalesce(now() between muted_from and muted_until,false)
+ and not monitor_muted(muted_from,muted_until,repeat_days,now())
  order by q.retry limit 6 for update of q skip locked)
  update push_queue q set attempts=attempts+1,retry=now()+interval '2 minutes' from batch b
  where q.device=b.device and q.event=b.event returning b.*`);
@@ -61,7 +61,7 @@ export async function escalate() {
   await db().query(`with picked as (
  select i.id,t.id target,i.reason,t.notify from incidents i join targets t on t.id=i.target join accounts a on a.email=t.email
  where i.ack is null and i.ended is null and i.escalated is null and a.escalation>0 and not t.paused
- and not coalesce(now() between t.muted_from and t.muted_until,false)
+ and not monitor_muted(t.muted_from,t.muted_until,t.repeat_days,now())
  and i.started<=now()-a.escalation*interval '1 minute'
  and (t.notify or exists(select 1 from endpoints where target=t.id) or exists(select 1 from push_devices where email=t.email))
  and not exists(select 1 from events where target=t.id and kind='reminder' and at>now()-interval '15 minutes')

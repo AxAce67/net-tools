@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         const primary = (await c.query("select 1 from scheduler where id=1 and at>now()-interval '120 seconds'")).rowCount === 1;
         const jobs = (
           await c.query(
-            `select id,host,minutes,checks from targets where not paused and coalesce(checks->>'mode','https')<>'heartbeat' order by id`,
+            `select id,host,minutes,checks from targets where not paused and coalesce(checks->>'mode','https')not in ('heartbeat','browser','domain','propagation') order by id`,
           )
         ).rows;
         return { jobs, primary };

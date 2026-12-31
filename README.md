@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, then `scripts/monitor-v5.sql` as the owner. Apply missing versions in order before deploying. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, `scripts/monitor-v5.sql`, then `scripts/monitor-v6.sql` as the owner. Apply missing versions in order before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -326,7 +326,7 @@ worker. Check `GET /api/monitor/health` externally for HTTP 200. It returns
 Run `scripts/monitor-backup.sh` daily with PostgreSQL client tools,
 PGDATABASE, libpq connection configuration and a dedicated BACKUP_DIR.
 Keep the directory private. The helper retains seven days of dumps and
-excludes sessions, codes and WebAuthn challenges. Restore into a fresh
+excludes sessions, push subscriptions, queued push messages, codes and WebAuthn challenges. Re-enable push after recovery. Restore into a fresh
 database with the netwatch role and verify grants before starting workers.
 Back up the monitoring secret separately.
 
@@ -399,3 +399,30 @@ explicitly listed in monitor_admins by the database owner.
 The /ja/status and /en/status pages show scheduler and database health.
 The combined public link contains the current set of published IDs.
 Revoking an ID removes it from all links. Regenerate a link to add sites.
+
+### Monitor v6 and public observations
+
+Apply v6 before starting the web app and workers. The scheduler accepts
+1, 5, 15 or 60 minute intervals. Checks run in batches so intervals are
+minimum delays. Daily and weekly mute windows repeat on UTC boundaries
+relative to the initial start. A failed Discord or webhook delivery can
+be requeued within 24 hours of the event.
+
+- API uses HTTPS GET with optional exact status, header presence or exact
+  value, body substring and JSON comparisons. WebSocket uses WSS on 443.
+- SMTP and IMAP check TLS greetings on 465 and 993. Minecraft checks Java
+  server status on TCP 25565. UDP checks for a DNS response on port 53,
+  including negative answers. NTP requires a synchronized response on 123.
+- Propagation checks A records in three regions. BGP checks the announcement
+  of the first public address and optionally its origin ASN. Domain expiry
+  uses a daily registration lookup. Missing registration data is inconclusive.
+- Browser checks use public/browser-check.mjs on a separate trusted runner.
+  Install Playwright and Chromium, set MONITOR_KEY and schedule the script
+  more frequently than the interval. Only successful page loads send a beat.
+  A stopped runner and a failed page both result in missing beats.
+- Up to ten named keys per account authorize the summary endpoint. Availability
+  includes host, paused and health. Summary adds at and ms. Pass a key via
+  NET_MONITOR_KEY for `node public/net-tools.mjs summary`.
+- The worker records fixed public probes every five minutes, retains 30 days
+  and serves the latest 24 hours at /api/observations. No user targets are
+  included. Standby skips browser, heartbeat, domain and propagation checks.

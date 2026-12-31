@@ -69,7 +69,7 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
       </p>
       {!s?.regions ? (
         <p className="my-4 rounded-2xl bg-muted p-4">
-          {mode.toUpperCase()} · {mode === 'heartbeat' ? 'Cron' : s ? (ja ? '監視ワーカー' : 'Worker') : '—'}{' '}
+          {mode.toUpperCase()} · {mode==='browser'?'Playwright':mode==='propagation'?(ja?'3拠点':'3 regions'):mode === 'heartbeat' ? 'Cron' : s ? (ja ? '監視ワーカー' : 'Worker') : '—'}{' '}
           {s?.ms != null ? s.ms + ' ms' : ''} {'id' in site && site.latest?.failure}
         </p>
       ) : (

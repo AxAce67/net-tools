@@ -23,9 +23,25 @@ function Playground({ endpoint }: { endpoint?: Method }) {
   const code =
     lang === 'curl'
       ? "curl -sS '" + url + "'"
-      : lang === 'Python'
-        ? 'import requests\nresponse = requests.get("' + url + '", timeout=30)\nprint(response.json())'
-        : 'const response = await fetch("' + url + '");\nconsole.log(await response.json());';
+      : lang === 'Go'
+        ? `package main
+import (
+ "io"
+ "log"
+ "net/http"
+ "os"
+ "time"
+)
+func main() {
+ client := http.Client{Timeout: 30 * time.Second}
+ res, err := client.Get("${url}")
+ if err != nil { log.Fatal(err) }
+ defer res.Body.Close()
+ io.Copy(os.Stdout, res.Body)
+}`
+        : lang === 'Python'
+          ? 'import requests\nresponse = requests.get("' + url + '", timeout=30)\nprint(response.json())'
+          : 'const response = await fetch("' + url + '");\nconsole.log(await response.json());';
   const prefix = method === 'rpki' && q.includes('/');
   const field = 'h-11 min-w-0 rounded-xl border border-input bg-background px-3 text-base';
   return (
@@ -115,7 +131,7 @@ function Playground({ endpoint }: { endpoint?: Method }) {
         <PageTabs
           className="my-3"
           label={ja ? 'コード例' : 'Examples'}
-          items={['curl', 'JavaScript', 'Python'].map((id) => ({ id, name: id }))}
+          items={['curl', 'JavaScript', 'Python', 'Go'].map((id) => ({ id, name: id }))}
           value={lang}
           onChange={language}
         />
@@ -286,6 +302,13 @@ export default function Developers({ method }: { method?: Method }) {
               <p className="mb-3 text-sm">
                 {ja ? 'ターミナルからテキスト形式で結果を確認できます。' : 'Get plain text results in your terminal.'}
               </p>
+              <a href="/net-tools.mjs" download className="text-sm font-semibold text-primary">
+                ↓ net-tools.mjs · Node.js 20+
+              </a>
+              <CodeSample
+                title="Node.js"
+                code={'node net-tools.mjs dns aki.sh\nnode net-tools.mjs observations\nnode net-tools.mjs summary  # NET_MONITOR_KEY'}
+              />
               <CodeSample title="curl" code={'curl https://net.aki.sh/help\ncurl https://net.aki.sh/dns/aki.sh'} />
             </Card>
           </section>

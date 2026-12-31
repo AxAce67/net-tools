@@ -6,7 +6,7 @@ import { useHistory } from './lookup/HistoryPanel';
 import { historyHref } from './lookup/history';
 import Link from 'next/link';
 import { Dialog } from 'radix-ui';
-import { Activity, Code, EllipsisVertical, Menu, Settings, X, Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
+import { Globe, Activity, Code, EllipsisVertical, Menu, Settings, X, Languages, Moon, Search, Sun, Wifi, Wrench } from 'lucide-react';
 import { Suspense, useState, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
@@ -76,18 +76,20 @@ function MainNav({ locale, nav, menu = false }: { locale: Locale; nav: Nav; menu
         rest.startsWith('/guide/'),
     },
     { href: '/monitor', label: locale === 'ja' ? 'モニター' : 'Monitor', icon: Activity, current: rest.startsWith('/monitor') },
+    { href: '/observatory', label: locale === 'ja' ? 'ネット観測' : 'Observatory', icon: Globe, current: rest === '/observatory' },
+    { href: '/account', label: locale === 'ja' ? 'アカウント' : 'Account', icon: Settings, current: rest === '/account' },
     { href: '/developers', label: locale === 'ja' ? '開発者向け' : 'Developers', icon: Code, current: rest.startsWith('/developers') },
     { href: '/settings', label: locale === 'ja' ? '設定' : 'Settings', icon: Settings, current: rest === '/settings' },
   ];
   return (
     <nav className={menu ? 'grid gap-1 text-sm' : 'hidden md:flex text-sm gap-1'}>
-      {(menu ? items : items.slice(0, 3)).map(({ icon: Icon, ...item }) => (
+      {(menu ? items : items.slice(0, 4)).map(({ icon: Icon, ...item }) => (
         <Link
           key={item.href}
           title={item.label}
           href={`/${locale}${item.href}`}
           aria-current={item.current ? 'page' : undefined}
-          className={`inline-flex items-center rounded-full hover:no-underline ${menu ? 'h-12 gap-3 px-4' : 'h-10 gap-2 px-2 lg:px-4'} ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+          className={`inline-flex items-center rounded-full hover:no-underline ${menu ? 'h-12 gap-3 px-4' : 'h-10 gap-2 px-2 lg:px-4 max-lg:last:hidden'} ${item.current ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
         >
           <Icon aria-hidden className="size-[18px]" />
           {item.label}

@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm } from './askConfirm';
 import { useEffect, useState } from 'react';
 import type { Dashboard } from '@/lib/monitor';
 import { useLocale } from '@/i18n/useLocale';
@@ -141,7 +142,7 @@ export default function MonitorPersonal({ data, run }: Props) {
           : ja
             ? 'サーバーの保存内容を削除しますか？'
             : 'Delete the server copy?';
-    if (!confirm(prompt)) return;
+    if (!(await askConfirm(prompt))) return;
     wait(true);
     tell('');
     try {

@@ -38,7 +38,7 @@ export async function deliverHooks() {
  select d.endpoint,d.event,p.destination,p.channel,t.id target,t.host,e.kind,e.detail,e.at
  from deliveries d join endpoints p on p.id=d.endpoint join events e on e.id=d.event
  join targets t on t.id=p.target and e.target=t.id
- where d.retry<=now() and not t.paused and not coalesce(now() between t.muted_from and t.muted_until,false) and e.at>now()-interval '1 day'
+ where d.retry<=now() and not t.paused and not monitor_muted(t.muted_from,t.muted_until,t.repeat_days,now()) and e.at>now()-interval '1 day'
  order by d.retry limit 6 for update of d skip locked)
  update deliveries d set attempts=attempts+1,retry=now()+interval '2 minutes'
  from due q where d.endpoint=q.endpoint and d.event=q.event returning q.*`);

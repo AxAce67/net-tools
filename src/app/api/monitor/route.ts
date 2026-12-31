@@ -130,11 +130,27 @@ export async function POST(req: NextRequest) {
     } else if (action === 'key') {
       if (b.value === true) {
         secret = randomBytes(32).toString('hex');
-        await db().query(
-          'insert into access_keys(token,email) values($1,$2) on conflict(email) do update set token=$1,created=now(),calls=0,last_used=null',
-          [digest(secret), email],
-        );
-      } else await db().query('delete from access_keys where email=$1', [email]);
+        const label = String(b.label || 'Default')
+          .trim()
+          .slice(0, 40);
+        if (!label || !['availability', 'summary'].includes(b.scope ?? 'summary')) return fail('invalid');
+        const added = await transaction(async (client) => {
+          await client.query('select email from accounts where email=$1 for update', [email]);
+          return client.query(
+            'insert into access_keys(token,email,label,scope) select $1,$2,$3,$4 where (select count(*) from access_keys where email=$2)<10 on conflict do nothing',
+            [digest(secret!), email, label, b.scope ?? 'summary'],
+          );
+        });
+        if (!added.rowCount) return fail('invalid');
+      } else if (typeof id === 'string') await db().query('delete from access_keys where email=$1 and id=$2', [email, id]);
+      else return fail('invalid');
+    } else if (action === 'branding') {
+      if (typeof b.title !== 'string' || !['green', 'blue', 'purple'].includes(b.color)) return fail('invalid');
+      await db().query('update accounts set status_title=$2,status_color=$3 where email=$1', [
+        email,
+        b.title.trim().slice(0, 60),
+        b.color,
+      ]);
     } else if (['accept', 'decline', 'leave'].includes(action)) {
       const owner = addressOf(b.owner);
       if (!owner || owner === email) return fail('email');
@@ -243,7 +259,7 @@ export async function POST(req: NextRequest) {
       const queued = await transaction(async (c) => {
         const t = (
           await c.query(
-            `select t.id,i.reason,t.notify from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and i.ended is null and not t.paused and not coalesce(now() between muted_from and muted_until,false) and (notify or exists(select 1 from endpoints where target=t.id)) for update of t,i`,
+            `select t.id,i.reason,t.notify from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and i.ended is null and not t.paused and not monitor_muted(muted_from,muted_until,repeat_days,now()) and (notify or exists(select 1 from endpoints where target=t.id)) for update of t,i`,
             [email, id],
           )
         ).rows[0];
@@ -265,21 +281,23 @@ export async function POST(req: NextRequest) {
         (!Number.isFinite(Date.parse(b.start)) || !(Date.parse(b.end) > Date.parse(b.start)) || Date.parse(b.end) <= Date.now())
       )
         return fail('invalid');
-      await db().query('update targets set muted_from=$3,muted_until=$4 where email=$1 and id=$2', [
+      const days = b.start ? (b.days ?? 0) : 0;
+      if (![0, 1, 7].includes(days) || (days && Date.parse(b.end) - Date.parse(b.start) >= days * 86400000)) return fail('invalid');
+      await db().query('update targets set muted_from=$3,muted_until=$4,repeat_days=$5 where email=$1 and id=$2', [
         email,
         id,
         b.start,
         b.start ? b.end : null,
+        days,
       ]);
     } else if (action === 'beat') {
       secret = randomBytes(32).toString('hex');
       if (
         !(
-          await db().query("update targets set heartbeat=$3,beat=null where email=$1 and id=$2 and checks->>'mode'='heartbeat'", [
-            email,
-            id,
-            digest(secret),
-          ])
+          await db().query(
+            "update targets set heartbeat=$3,beat=null,browser_ms=null where email=$1 and id=$2 and checks->>'mode' in ('heartbeat','browser')",
+            [email, id, digest(secret)],
+          )
         ).rowCount
       )
         return fail('missing', 404);
@@ -287,17 +305,17 @@ export async function POST(req: NextRequest) {
       if (b.checks !== undefined && !validChecks(b.checks)) return fail('invalid');
 
       const host = typeof b.host === 'string' ? domainName(b.host) : null;
-      if (!host || ![5, 15, 60].includes(b.minutes)) return fail('host');
+      if (!host || ![1, 5, 15, 60].includes(b.minutes)) return fail('host');
       if (rateLimited(req, { name: 'monitor-add', limit: 10, windowMs: 600000 })) return fail('limit', 429);
       try {
-        if (!['dns', 'dnssec'].includes(b.checks?.mode)) await assertPublic(host);
+        if (!['dns', 'dnssec', 'domain', 'propagation'].includes(b.checks?.mode)) await assertPublic(host);
       } catch {
         return fail('host');
       }
       const added = await transaction(async (c) => {
         await c.query('select email from accounts where email=$1 for update', [email]);
         return c.query(
-          'insert into targets(email,host,minutes,notify,checks,label,tags) select $1,$2,$3,$4,$5,$6,$7 where (select count(*) from targets where email=$1)<$8 on conflict do nothing',
+          'insert into targets(email,host,minutes,notify,checks,label,tags,group_name) select $1,$2,$3,$4,$5,$6,$7,$9 where (select count(*) from targets where email=$1)<$8 on conflict do nothing',
           [
             email,
             host,
@@ -307,18 +325,36 @@ export async function POST(req: NextRequest) {
             String(b.label || '').slice(0, 64),
             String(b.tags || '').slice(0, 100),
             monitorLimit,
+            String(b.group || '')
+              .trim()
+              .slice(0, 40),
           ],
         );
       });
       if (!added.rowCount) return fail('duplicate', 409);
     } else {
       if (typeof id !== 'string' || !/^[-a-f0-9]{36}$/.test(id)) return fail('invalid');
-      if (action === 'rename' && typeof b.label === 'string' && typeof b.tags === 'string') {
-        await db().query('update targets set label=$3,tags=$4 where email=$1 and id=$2', [
+      if (action === 'conditions' && validChecks(b.checks)) {
+        const updated = await db().query(
+          "update targets set checks=$3,lease=null,due=now() where email=$1 and id=$2 and coalesce(checks->>'mode','https')=$4",
+          [email, id, b.checks, b.checks.mode],
+        );
+        if (!updated.rowCount) return fail('invalid');
+      } else if (action === 'redeliver') {
+        const updated = await db().query(
+          `update deliveries d set retry=now(),attempts=0 from events e,targets t,endpoints p where t.email=$1 and t.id=$2 and e.target=t.id and e.id=$3 and p.target=t.id and p.channel=$4 and d.event=e.id and d.endpoint=p.id and d.sent is null and d.retry is null and e.at>now()-interval '1 day' and not t.paused and not monitor_muted(t.muted_from,t.muted_until,t.repeat_days,now())`,
+          [email, id, b.event, b.channel],
+        );
+        if (!updated.rowCount) return fail('invalid');
+      } else if (action === 'rename' && typeof b.label === 'string' && typeof b.tags === 'string') {
+        await db().query('update targets set label=$3,tags=$4,group_name=$5 where email=$1 and id=$2', [
           email,
           id,
           b.label.trim().slice(0, 64),
           b.tags.trim().slice(0, 100),
+          String(b.group || '')
+            .trim()
+            .slice(0, 40),
         ]);
       } else if (action === 'publish' && typeof b.value === 'boolean') {
         await db().query(
@@ -371,7 +407,7 @@ export async function POST(req: NextRequest) {
       } else if (action === 'remove') await db().query('delete from targets where email=$1 and id=$2', [email, id]);
       else if (action === 'pause' && typeof b.value === 'boolean')
         await db().query('update targets set paused=$3,lease=null,due=now() where email=$1 and id=$2', [email, id, b.value]);
-      else if (action === 'interval' && [5, 15, 60].includes(b.minutes))
+      else if (action === 'interval' && [1, 5, 15, 60].includes(b.minutes))
         await db().query("update targets set minutes=$3,due=least(due,now()+$3::int*interval '1 minute') where email=$1 and id=$2", [
           email,
           id,

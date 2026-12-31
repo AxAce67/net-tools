@@ -1,4 +1,5 @@
 'use client';
+import {askConfirm} from './askConfirm';
 import { useState } from 'react';
 import type { Dashboard } from '@/lib/monitor';
 import { useLocale } from '@/i18n/useLocale';
@@ -52,7 +53,7 @@ export default function MonitorTeam({ data, run }: Props) {
             e.preventDefault();
             const f = e.currentTarget;
             const member = String(new FormData(f).get('member')).trim();
-            if (!confirm(member + (ja ? ' に招待メールを送信しますか？' : ' — send invitation?'))) return;
+            if (!await askConfirm(member + (ja ? ' に招待メールを送信しますか？' : ' — send invitation?'))) return;
             if (await run('invite', { member, role })) f.reset();
           }}
         >
@@ -112,8 +113,8 @@ export default function MonitorTeam({ data, run }: Props) {
             <Picker label={m.email} value={m.role} items={items} onChange={(role) => void run('role', { member: m.email, role })} />
             <button
               className={remove}
-              onClick={() => {
-                if (confirm(m.email + (ja ? ' のアクセスを解除しますか？' : ' — remove access?')))
+              onClick={async () => {
+                if (await askConfirm(m.email + (ja ? ' のアクセスを解除しますか？' : ' — remove access?')))
                   void run('kick', { member: m.email });
               }}
             >
@@ -130,8 +131,8 @@ export default function MonitorTeam({ data, run }: Props) {
               {t.owner} · {title(t.role, ja)}
               <button
                 className={remove}
-                onClick={() => {
-                  if (confirm(t.owner + (ja ? ' のチームから退出しますか？' : ' — leave team?')))
+                onClick={async () => {
+                  if (await askConfirm(t.owner + (ja ? ' のチームから退出しますか？' : ' — leave team?')))
                     void run('leave', { owner: t.owner });
                 }}
               >

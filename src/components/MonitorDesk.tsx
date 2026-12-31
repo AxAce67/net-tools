@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm } from './askConfirm';
 import MonitorPersonal, { AlertPreferences } from './MonitorPersonal';
 import Link from 'next/link';
 import MonitorTeam, { Incoming } from './MonitorTeam';
@@ -139,45 +140,73 @@ export function SignInOptions({ data, run, onBusy }: { data: Dashboard; run: Com
   );
 }
 
-export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Checks) => void }) {
+export function CheckFields({ checks: c, set, locked }: { locked?: boolean; checks: Checks; set: (c: Checks) => void }) {
   const ja = useLocale() === 'ja';
-  const modes = ['https', 'http', 'ping', 'tcp', 'heartbeat', 'tls', 'dns', 'dnssec'];
-  const web = c.mode === 'http' || c.mode === 'https';
-  const regional = c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
+  const modes = [
+    'https',
+    'http',
+    'ping',
+    'tcp',
+    'heartbeat',
+    'tls',
+    'dns',
+    'dnssec',
+    'api',
+    'websocket',
+    'smtp',
+    'imap',
+    'ntp',
+    'udp',
+    'minecraft',
+    'propagation',
+    'bgp',
+    'domain',
+    'browser',
+  ];
+  const web = c.mode === 'api' || c.mode === 'http' || c.mode === 'https';
+  const regional = c.mode === 'propagation' || c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
   return (
     <div className="my-4 space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
         {ja ? '監視方法' : 'Method'}
-        <Picker
-          label={ja ? '監視方法' : 'Method'}
-          items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
-          value={c.mode}
-          onChange={(mode) =>
-            set({
-              mode: mode as Checks['mode'],
-              record: mode === 'dns' ? 'A' : undefined,
-              path: '/',
-              port: 443,
-              keyword: '',
-              json: '',
-              expected: '',
-              threshold: 0,
-            })
-          }
-        />
+        {locked ? (
+          <strong>{c.mode.toUpperCase()}</strong>
+        ) : (
+          <Picker
+            label={ja ? '監視方法' : 'Method'}
+            items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
+            value={c.mode}
+            onChange={(mode) =>
+              set({
+                mode: mode as Checks['mode'],
+                record: mode === 'dns' ? 'A' : undefined,
+                path: '/',
+                port: 443,
+                keyword: '',
+                json: '',
+                expected: '',
+                threshold: 0,
+              })
+            }
+          />
+        )}
       </div>
       <p className={sub}>
-        {c.mode === 'heartbeat'
+        {c.mode === 'browser'
           ? ja
-            ? '追加後、設定で送信用キーを発行してください。'
-            : 'Create a heartbeat key in Settings after adding.'
-          : regional
+            ? '外部の Playwright からページの読み込み時間を送信します。'
+            : 'Report page load times from an external Playwright runner.'
+          : c.mode === 'heartbeat'
             ? ja
-              ? '大阪・フェニックス・シンガポールから測定'
-              : 'Osaka, Phoenix and Singapore'
-            : ja
-              ? '監視ワーカーから測定（1拠点）'
-              : 'Single worker check'}
+              ? '追加後、設定で送信用キーを発行してください。'
+              : 'Create a heartbeat key in Settings after adding.'
+            : regional
+              ? ja
+                ? '大阪・フェニックス・シンガポールから測定'
+                : 'Osaka, Phoenix and Singapore'
+              : ja
+                ? '監視ワーカーから測定（1拠点）'
+                : 'Single worker check'}
       </p>
       {c.mode === 'dns' && (
         <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
@@ -222,6 +251,58 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
           onChange={(port) => set({ ...c, port: Number(port) })}
         />
       )}
+      <p className={sub}>
+        {
+          (
+            {
+              smtp: 'SMTP · TLS 465 · 220',
+              imap: 'IMAP · TLS 993 · OK',
+              ntp: 'NTP · UDP 123 · Stratum 1–15',
+              udp: 'DNS · UDP 53 · ' + (ja ? '応答の有無を確認' : 'Any DNS response'),
+              minecraft: 'Minecraft Java · TCP 25565',
+              domain: ja ? '登録期限を毎日確認します。' : 'Checks registration expiry daily.',
+              propagation: ja
+                ? '3拠点で A レコードの存在または指定値を確認します。'
+                : 'Check A records or a specific address in all three regions.',
+              bgp: ja ? '先頭の解決先 IP の経路と起点 AS を確認します。' : 'Check the route and origin of the first resolved IP.',
+            } as Record<string, string>
+          )[c.mode]
+        }
+      </p>
+      {['websocket', 'propagation', 'bgp'].includes(c.mode) && (
+        <label className="grid gap-2 text-sm">
+          {c.mode === 'websocket'
+            ? 'WSS · Path'
+            : c.mode === 'bgp'
+              ? 'ASN (AS13335)'
+              : ja
+                ? '期待する IPv4（任意）'
+                : 'Expected IPv4 (optional)'}
+          <input
+            className={field}
+            value={c.mode === 'websocket' ? c.path : c.expected}
+            onChange={(e) => set({ ...c, [c.mode === 'websocket' ? 'path' : 'expected']: e.target.value })}
+          />
+        </label>
+      )}
+      {c.mode === 'api' && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(['code', 'header', 'headerValue'] as const).map((k, i) => (
+            <label key={k} className="grid min-w-0 gap-2 text-sm">
+              {(ja ? ['期待する HTTP コード', 'ヘッダー名', '完全一致する値'] : ['Status code', 'Header', 'Exact value'])[i]}
+              <input
+                type={i ? 'text' : 'number'}
+                min={100}
+                max={599}
+                placeholder={['2xx / 3xx', 'Content-Type', 'application/json'][i]}
+                className={field + ' min-w-0'}
+                value={c[k] || ''}
+                onChange={(e) => set({ ...c, [k]: i ? e.target.value : Number(e.target.value) })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
       {web && (
         <details>
           <summary className="cursor-pointer py-3 text-sm font-medium text-primary">
@@ -248,7 +329,7 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
           ))}
         </details>
       )}
-      {c.mode !== 'heartbeat' && (
+      {!['heartbeat', 'domain'].includes(c.mode) && (
         <label className="block text-sm">
           {ja ? '応答時間の上限（ms、0 で無効）' : 'Latency limit (ms, 0 disables)'}
           <input
@@ -361,6 +442,7 @@ export default function Desk({
   run,
   open,
   add,
+  accountOnly,
   account,
   workspace,
 }: {
@@ -369,6 +451,7 @@ export default function Desk({
   run: Command;
   open: (id: string, tab: string) => void;
   add: () => void;
+  accountOnly?: boolean;
   account: ReactNode;
   workspace: (s: string) => void;
 }) {
@@ -386,6 +469,10 @@ export default function Desk({
     return () => window.removeEventListener('hashchange', sync);
   }, []);
   function navigate(i: number) {
+    if (i === 7) {
+      location.assign('/' + (ja ? 'ja' : 'en') + '/account');
+      return;
+    }
     location.hash = sections[i];
     setPage(i);
     window.scrollTo({ top: 0 });
@@ -407,18 +494,24 @@ export default function Desk({
     ? ['モニター', '障害対応', 'ステータスページ', 'メンテナンス', 'レポート', '通知先', 'チーム', 'アカウント']
     : ['Monitors', 'Incidents', 'Status pages', 'Maintenance', 'Reports', 'Channels', 'Team', 'Account'];
   const icons = [Activity, TriangleAlert, Monitor, CalendarClock, ChartColumn, Bell, Users, UserRound];
-  const pageId = owner || [0, 1, 4].includes(page) ? page : 0;
+  const pageId = accountOnly ? 7 : owner || [0, 1, 4].includes(page) ? page : 0;
   const incidents = data.targets
     .flatMap((t) => (t.incidents || []).map((i) => ({ t, i })))
     .sort((a, b) => Number(!!a.i.ended) - Number(!!b.i.ended) || Date.parse(b.i.started) - Date.parse(a.i.started));
   const active = incidents.filter((x) => !x.i.ended);
   const state = (t: Target) => displayState(t, now);
   const group = (t: Target) => (t.paused ? 2 : ['up', 'pending'].includes(state(t)) ? 0 : 1);
+  const [folder, choose] = useState('');
+  const folders = [...new Set(data.targets.flatMap((t) => (t.group_name ? [t.group_name] : [])))];
   const list = data.targets
+    .filter((t) => !folders.includes(folder) || folder === t.group_name)
     .filter(
       (t) =>
         (!filter || group(t) === filter) &&
-        [checkName(t), t.checks?.mode || 'https', t.label, t.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+        [checkName(t), t.checks?.mode || 'https', t.label, t.group_name, t.tags]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1));
   const checked = data.targets.filter((t) => !t.paused);
@@ -451,63 +544,71 @@ export default function Desk({
     </section>
   );
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-8">
-      <div className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
-        {!!data.teams?.length && (
-          <Picker
-            label={ja ? 'ワークスペース' : 'Workspace'}
-            value={data.workspace || data.email!}
-            items={[
-              { value: data.email!, label: ja ? '個人' : 'Personal' },
-              ...data.teams.map((t) => ({ value: t.owner, label: t.owner })),
-            ]}
-            onChange={workspace}
-          />
-        )}
-        <div className="flex flex-wrap items-center gap-2 lg:hidden">
-          <div className="mr-auto">
-            {' '}
-            <Picker
-              label={ja ? '監視メニュー' : 'Navigation'}
-              value={String(pageId)}
-              onChange={(v) => navigate(Number(v))}
-              items={names.flatMap((n, i) =>
-                owner || [0, 1, 4].includes(i)
-                  ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
-                  : [],
-              )}
-            />
-          </div>
-          {refresh}
-          {pageId === 0 && !!data.targets.length && create}
-        </div>
-        <nav aria-label={ja ? '監視と運用' : 'Operations'} className="hidden gap-1 lg:flex lg:flex-col">
-          {names.map((n, j) => {
-            const Icon = icons[j];
-            return (
-              (owner || [0, 1, 4].includes(j)) && (
-                <button
-                  key={n}
-                  aria-current={pageId === j ? 'page' : undefined}
-                  className="flex min-h-11 shrink-0 items-center gap-3 rounded-full px-4 text-sm font-medium hover:bg-accent aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
-                  onClick={() => navigate(j)}
-                >
-                  <Icon className="hidden size-4 lg:block" />
-                  {n}
-                  {j === 1 && !!active.length && (
-                    <span className="ml-auto rounded-full bg-bad-soft px-2 text-xs leading-5 text-bad">{active.length}</span>
-                  )}
-                </button>
-              )
-            );
-          })}
-        </nav>
-        <Link className="hidden px-4 text-sm text-primary lg:block" href={'/' + (ja ? 'ja' : 'en') + '/status'}>
-          {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+    <div
+      className={accountOnly ? 'mx-auto max-w-3xl space-y-4' : 'grid items-start gap-4 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-8'}
+    >
+      {accountOnly ? (
+        <Link className="text-primary" href={'/' + (ja ? 'ja' : 'en') + '/monitor'}>
+          ← {ja ? 'モニター' : 'Monitor'}
         </Link>
-      </div>
+      ) : (
+        <div className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
+          {!!data.teams?.length && (
+            <Picker
+              label={ja ? 'ワークスペース' : 'Workspace'}
+              value={data.workspace || data.email!}
+              items={[
+                { value: data.email!, label: ja ? '個人' : 'Personal' },
+                ...data.teams.map((t) => ({ value: t.owner, label: t.owner })),
+              ]}
+              onChange={workspace}
+            />
+          )}
+          <div className="flex flex-wrap items-center gap-2 lg:hidden">
+            <div className="mr-auto">
+              {' '}
+              <Picker
+                label={ja ? '監視メニュー' : 'Navigation'}
+                value={String(pageId)}
+                onChange={(v) => navigate(Number(v))}
+                items={names.flatMap((n, i) =>
+                  owner || [0, 1, 4].includes(i)
+                    ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
+                    : [],
+                )}
+              />
+            </div>
+            {refresh}
+            {pageId === 0 && !!data.targets.length && create}
+          </div>
+          <nav aria-label={ja ? '監視と運用' : 'Operations'} className="hidden gap-1 lg:flex lg:flex-col">
+            {names.map((n, j) => {
+              const Icon = icons[j];
+              return (
+                (owner || [0, 1, 4].includes(j)) && (
+                  <button
+                    key={n}
+                    aria-current={pageId === j ? 'page' : undefined}
+                    className="flex min-h-11 shrink-0 items-center gap-3 rounded-full px-4 text-sm font-medium hover:bg-accent aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
+                    onClick={() => navigate(j)}
+                  >
+                    <Icon className="hidden size-4 lg:block" />
+                    {n}
+                    {j === 1 && !!active.length && (
+                      <span className="ml-auto rounded-full bg-bad-soft px-2 text-xs leading-5 text-bad">{active.length}</span>
+                    )}
+                  </button>
+                )
+              );
+            })}
+          </nav>
+          <Link className="hidden px-4 text-sm text-primary lg:block" href={'/' + (ja ? 'ja' : 'en') + '/status'}>
+            {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+          </Link>
+        </div>
+      )}
       <div className="min-w-0 space-y-3">
-        <div className="max-lg:sr-only max-lg:mb-0 flex items-center gap-2">
+        <div className={(accountOnly ? '' : 'max-lg:sr-only max-lg:mb-0 ') + 'flex items-center gap-2'}>
           <h1 className="mr-auto text-2xl font-semibold tracking-tight">{names[pageId]}</h1>
           <div className="hidden lg:flex lg:gap-2">
             {refresh}
@@ -603,6 +704,17 @@ export default function Desk({
                   </div>
                 </div>
                 <div className="rounded-3xl bg-card p-2">
+                  {folders.length > 0 && (
+                    <Picker
+                      label={ja ? 'グループ' : 'Group'}
+                      value={'g' + (folders.includes(folder) ? folder : '')}
+                      items={['', ...folders].map((value) => ({
+                        value: 'g' + value,
+                        label: value || (ja ? '全グループ' : 'All groups'),
+                      }))}
+                      onChange={(v) => choose(v.slice(1))}
+                    />
+                  )}
                   <div className="hidden grid-cols-[2fr_1.1fr_2fr_1fr_1.1fr] gap-3 px-4 py-3 text-xs text-muted-foreground md:grid">
                     {(ja
                       ? ['監視対象', '状態', '過去30日', '稼働率', '応答時間']
@@ -661,6 +773,7 @@ export default function Desk({
                         className={action}
                         onClick={() => {
                           select(0);
+                          choose('');
                           search('');
                         }}
                       >
@@ -755,9 +868,9 @@ export default function Desk({
                 {owner && !i.ended && !t.paused && (t.notify || t.channels.length > 0) && (
                   <button
                     className={action + ' ml-3'}
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm(
+                        await askConfirm(
                           ja
                             ? '設定済みの通知先に再送しますか？（15分に1回）'
                             : 'Send a reminder to configured channels? Once per 15 minutes.',
@@ -776,7 +889,7 @@ export default function Desk({
                       const f = e.currentTarget,
                         d = new FormData(f),
                         shared = d.has('shared');
-                      if (shared && !confirm((ja ? '公開しますか？' : 'Publish?') + '\n' + d.get('body'))) return;
+                      if (shared && !(await askConfirm((ja ? '公開しますか？' : 'Publish?') + '\n' + d.get('body')))) return;
                       if (await run('note', { id: i.id, body: d.get('body'), shared })) f.reset();
                     }}
                   >
@@ -812,6 +925,26 @@ export default function Desk({
             ))
           ))}
         {pageId === 5 && <AlertPreferences data={data} run={run} />}
+        {pageId === 2 && (
+          <form
+            className={card + ' flex flex-wrap items-end gap-3'}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run('branding', Object.fromEntries(new FormData(e.currentTarget)));
+            }}
+          >
+            <label className="grid flex-1 gap-2 text-sm">
+              {ja ? '公開ページのタイトル' : 'Public page title'}
+              <input className={field} name="title" maxLength={60} defaultValue={data.status_title} />
+            </label>
+            <select aria-label={ja ? 'テーマ色' : 'Accent'} name="color" className={field} defaultValue={data.status_color}>
+              <option value="blue">Blue</option>
+              <option value="green">Green</option>
+              <option value="purple">Purple</option>
+            </select>
+            <button className="quiet-action">{ja ? '保存' : 'Save'}</button>
+          </form>
+        )}
         {pageId === 2 && data.targets.filter((t) => t.publication).length > 1 && (
           <section className={card}>
             <h2 className="font-semibold">{ja ? '公開中のサービスをまとめて表示' : 'All public services'}</h2>
@@ -900,6 +1033,7 @@ export default function Desk({
                 if (
                   await run('maintenance', {
                     id: t.id,
+                    days: Number(d.get('days')),
                     start: new Date(String(d.get('start'))).toISOString(),
                     end: new Date(String(d.get('end'))).toISOString(),
                   })
@@ -908,8 +1042,9 @@ export default function Desk({
               }}
             >
               <MonitorName target={t} />
-              {t.muted_from && t.muted_until && Date.parse(t.muted_until) > now && (
+              {t.muted_from && t.muted_until && (!!t.repeat_days || Date.parse(t.muted_until) > now) && (
                 <p>
+                  {t.repeat_days === 1 ? (ja ? '毎日 ' : 'Daily ') : t.repeat_days === 7 ? (ja ? '毎週 ' : 'Weekly ') : ''}
                   {date(t.muted_from)} – {date(t.muted_until)}{' '}
                   <button type="button" className={action} onClick={() => void run('maintenance', { id: t.id, start: null })}>
                     {ja ? '解除' : 'Clear'}
@@ -921,6 +1056,14 @@ export default function Desk({
                   {ja ? '通知の停止期間を設定' : 'Schedule a mute window'}
                 </summary>
                 <div className="my-3 grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-2 text-sm sm:col-span-2">
+                    {ja ? '繰り返し（UTC 基準）' : 'Repeat (UTC)'}
+                    <select name="days" className={field}>
+                      <option value="0">{ja ? '一度だけ' : 'Once'}</option>
+                      <option value="1">{ja ? '毎日' : 'Daily'}</option>
+                      <option value="7">{ja ? '毎週' : 'Weekly'}</option>
+                    </select>
+                  </label>
                   {['start', 'end'].map((n, i) => (
                     <label key={n} className="grid min-w-0 gap-2 text-sm">
                       {ja ? ['開始', '終了'][i] : n}
@@ -1043,8 +1186,8 @@ export default function Desk({
                   <button
                     className={action}
                     disabled={data.mfa && data.keys?.length === 1}
-                    onClick={() => {
-                      if (confirm(ja ? 'パスキーを削除しますか？' : 'Remove passkey?')) void run('forget', { id: k.id });
+                    onClick={async () => {
+                      if (await askConfirm(ja ? 'パスキーを削除しますか？' : 'Remove passkey?')) void run('forget', { id: k.id });
                     }}
                   >
                     {ja ? '削除' : 'Remove'}
@@ -1054,9 +1197,9 @@ export default function Desk({
               {!!data.keys?.length && (
                 <button
                   className="quiet-action"
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      confirm(
+                      await askConfirm(
                         ja
                           ? 'ログインにメールまたは外部認証とパスキーの両方が必要になります。変更すると他の端末からログアウトします。'
                           : 'Two-step sign-in requires a passkey plus email or OAuth. Changing this signs out other devices.',
@@ -1118,27 +1261,46 @@ export default function Desk({
               <h3 className="font-semibold">{ja ? '読み取り専用 API' : 'Read-only API'}</h3>
               <code className="block text-sm">GET /api/monitor/summary</code>
               <p className={sub}>Authorization: Bearer &lt;key&gt;</p>
-              {data.usage && (
-                <p className={sub}>
-                  {ja ? '利用回数 ' : 'Requests '}
-                  {data.usage.calls} · {ja ? '最終利用 ' : 'Last used '}
-                  {data.usage.last ? date(data.usage.last) : '—'}
-                </p>
-              )}
-              <button
-                className="quiet-action"
-                onClick={() => {
-                  if (!data.apiKey || confirm(ja ? '以前のキーを無効にしますか？' : 'Invalidate existing key?'))
-                    void run('key', { value: true });
+              {data.usage?.map((k) => (
+                <div key={k.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3 text-sm">
+                  <div className="min-w-0 flex-1 break-words">
+                    <strong>{k.label}</strong> · {k.scope}
+                    <p className={sub}>
+                      {k.calls} {ja ? '回 · 最終利用' : 'requests · Last used'} {k.last ? date(k.last) : '—'}
+                    </p>
+                  </div>
+                  <button
+                    className={action}
+                    onClick={async () => {
+                      if (await askConfirm(k.label + (ja ? ' を無効にしますか？' : ' — revoke?')))
+                        void run('key', { id: k.id, value: false });
+                    }}
+                  >
+                    {ja ? '無効化' : 'Revoke'}
+                  </button>
+                </div>
+              ))}
+              <form
+                className="grid gap-3 sm:grid-cols-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run('key', { value: true, ...Object.fromEntries(new FormData(e.currentTarget)) });
                 }}
               >
-                {ja ? '読み取りキーを発行' : 'Issue read-only key'}
-              </button>{' '}
-              {data.apiKey && (
-                <button className={action} onClick={() => void run('key', { value: false })}>
-                  {ja ? '無効化' : 'Revoke'}
-                </button>
-              )}
+                <input
+                  required
+                  name="label"
+                  maxLength={40}
+                  aria-label={ja ? 'キー名' : 'Key name'}
+                  placeholder={ja ? 'キー名（最大10件）' : 'Key name (up to 10)'}
+                  className={field}
+                />
+                <select className={field} name="scope" aria-label={ja ? '権限' : 'Scope'}>
+                  <option value="availability">{ja ? '稼働状態のみ' : 'Availability'}</option>
+                  <option value="summary">{ja ? '稼働状態と応答時間' : 'Summary with latency'}</option>
+                </select>
+                <button className="quiet-action">{ja ? '読み取りキーを発行' : 'Issue read-only key'}</button>
+              </form>
             </section>
             <MonitorPersonal data={data} run={run} />
             {account}

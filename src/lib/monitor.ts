@@ -4,6 +4,9 @@ import type { Region } from './agents.ts';
 export type Probe = { region: Region; status: number | null; ms: number | null; available: boolean };
 export type Reading = {
   failure?: string;
+  info?: string;
+  uncertain?: boolean;
+  expectedMatch?: boolean;
   protocol?: string;
   regions?: Probe[];
   at: number;
@@ -27,14 +30,16 @@ export type Target = Operations & {
   channels: ('discord' | 'webhook')[];
   latest: Snapshot | null;
   days: { date: string; total: number; good: number; ms: number | null }[];
-  events: (Notice & { channels: Record<string, string>; at: number; delivery: 'sent' | 'pending' | 'failed' | 'off' })[];
+  events: (Notice & { id: string; channels: Record<string, string>; at: number; delivery: 'sent' | 'pending' | 'failed' | 'off' })[];
 };
 export type Dashboard = {
   weekly?: boolean;
   escalation?: number;
   vapid?: string;
   logins?: { at: string; device: string }[];
-  usage?: { created: string; calls: number; last: string | null };
+  status_title?: string;
+  status_color?: string;
+  usage?: { id: string; label: string; scope: string; created: string; calls: number; last: string | null }[];
   backup?: string;
   admin?: { accounts: number; monitors: number; incidents: number; overdue: number; queued: number };
 
@@ -69,7 +74,8 @@ export function quorum(regions: Probe[]) {
   return success.length >= 2 ? true : measured.length - success.length >= 2 ? false : null;
 }
 export function decision(r: Reading) {
-  const vote = r.regions ? quorum(r.regions) : reachable(r.status);
+  if (r.uncertain) return null;
+  const vote = r.expectedMatch ?? (r.regions ? quorum(r.regions) : reachable(r.status));
   return vote === true && r.failure ? false : vote;
 }
 export function advance(before: Snapshot | null, reading: Reading) {
@@ -114,9 +120,11 @@ export function advance(before: Snapshot | null, reading: Reading) {
 }
 
 export type PublicSite = Pick<Target, 'host' | 'minutes' | 'paused' | 'days'> & {
+  title?: string;
+  color?: string;
   updates?: { at: string; body: string }[];
   mode?: string;
-  latest: Pick<Snapshot, 'regions' | 'health' | 'at' | 'ms' | 'status'> | null;
+  latest: Pick<Snapshot, 'uncertain' | 'regions' | 'health' | 'at' | 'ms' | 'status'> | null;
   events: { kind: 'down' | 'recovered'; at: number }[];
 };
 export function displayState(t: PublicSite | Target, now: number) {
@@ -124,6 +132,7 @@ export function displayState(t: PublicSite | Target, now: number) {
   const s = t.latest;
   if (!s) return 'pending';
   if (now - s.at > (t.minutes + 3) * 60000) return 'late';
+  if (s.uncertain) return 'unknown';
   if (s.regions && quorum(s.regions) === null) return 'unknown';
   if (s.health === 'up' && s.regions?.some((r) => r.available && !reachable(r.status))) return 'partial';
   return s.health;
@@ -132,7 +141,29 @@ export function displayState(t: PublicSite | Target, now: number) {
 export const dnsTypes = ['A', 'AAAA', 'MX', 'NS', 'CNAME', 'CAA'] as const;
 export type Checks = {
   record?: (typeof dnsTypes)[number];
-  mode: 'https' | 'http' | 'tcp' | 'ping' | 'heartbeat' | 'dns' | 'tls' | 'dnssec';
+  mode:
+    | 'https'
+    | 'http'
+    | 'tcp'
+    | 'ping'
+    | 'heartbeat'
+    | 'dns'
+    | 'tls'
+    | 'dnssec'
+    | 'api'
+    | 'smtp'
+    | 'imap'
+    | 'ntp'
+    | 'udp'
+    | 'websocket'
+    | 'minecraft'
+    | 'propagation'
+    | 'bgp'
+    | 'domain'
+    | 'browser';
+  code?: number;
+  header?: string;
+  headerValue?: string;
   port: number;
   path: string;
   keyword: string;
@@ -155,6 +186,8 @@ export type Operations = {
   label?: string;
   tags?: string;
   checks?: Checks;
+  group_name?: string;
+  repeat_days?: number;
   muted_from?: string;
   muted_until?: string;
   hasbeat?: boolean;
@@ -164,7 +197,33 @@ export type Operations = {
 export function validChecks(v: Checks) {
   return (
     !!v &&
-    ['https', 'http', 'tcp', 'ping', 'heartbeat', 'tls', 'dns', 'dnssec'].includes(v.mode) &&
+    [
+      'https',
+      'http',
+      'tcp',
+      'ping',
+      'heartbeat',
+      'tls',
+      'dns',
+      'dnssec',
+      'api',
+      'smtp',
+      'imap',
+      'ntp',
+      'udp',
+      'websocket',
+      'minecraft',
+      'propagation',
+      'bgp',
+      'domain',
+      'browser',
+    ].includes(v.mode) &&
+    (v.code === undefined || v.code === 0 || (Number.isInteger(v.code) && v.code >= 100 && v.code <= 599)) &&
+    (v.header === undefined || (typeof v.header === 'string' && /^[a-zA-Z0-9-]{0,80}$/.test(v.header))) &&
+    (v.headerValue === undefined ||
+      (typeof v.headerValue === 'string' && v.headerValue.length <= 120 && !/[\r\n]/.test(v.headerValue))) &&
+    (!v.headerValue || !!v.header) &&
+    (v.mode !== 'bgp' || !v.expected || /^(?:AS)?[0-9]{1,10}$/i.test(v.expected)) &&
     (v.mode !== 'dns' || (!!v.record && dnsTypes.includes(v.record))) &&
     [80, 443, 587, 993, 465, 853].includes(v.port) &&
     typeof v.path === 'string' &&
@@ -230,7 +289,7 @@ export function checkName(t: Pick<Target, 'checks' | 'host'>) {
       ? ' · ' + c.record
       : c?.mode === 'tcp'
         ? ':' + c.port
-        : c?.mode === 'https' || c?.mode === 'http'
+        : c?.mode === 'https' || c?.mode === 'http' || c?.mode === 'websocket' || c?.mode === 'api'
           ? c.path === '/'
             ? ''
             : c.path

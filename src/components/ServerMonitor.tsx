@@ -1,4 +1,5 @@
 'use client';
+import { askConfirm } from './askConfirm';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Desk, { SignInOptions, CheckFields, Samples } from './MonitorDesk';
@@ -24,7 +25,7 @@ function Interval({ value, change }: { value: number; change: (v: number) => voi
   return (
     <Picker
       label={ja ? '監視間隔' : 'Check interval'}
-      items={[5, 15, 60].map((v) => ({ value: String(v), label: ja ? v + ' 分ごと' : 'Every ' + v + ' min' }))}
+      items={[1, 5, 15, 60].map((v) => ({ value: String(v), label: ja ? v + ' 分ごと' : 'Every ' + v + ' min' }))}
       value={String(value)}
       onChange={(v) => change(Number(v))}
     />
@@ -77,8 +78,8 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
             type="button"
             disabled={busy}
             className="min-h-11 text-bad"
-            onClick={() => {
-              if (confirm(name + (ja ? ' の通知先を削除しますか？' : ' — remove this endpoint?'))) void save(null);
+            onClick={async () => {
+              if (await askConfirm(name + (ja ? ' の通知先を削除しますか？' : ' — remove this endpoint?'))) void save(null);
             }}
           >
             {ja ? '解除' : 'Disconnect'}
@@ -126,6 +127,9 @@ function Site({
   const locale = useLocale(),
     ja = locale === 'ja';
   const id = t.id;
+  const [draft, change] = useState<Checks>(
+    t.checks?.mode ? t.checks : { mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 },
+  );
 
   const names: Record<EventKind, string> = ja
     ? { reminder: '再通知', down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
@@ -167,6 +171,8 @@ function Site({
             </dl>
             <details>
               <summary className="cursor-pointer py-2 text-sm font-medium text-primary">{ja ? 'DNS レコード' : 'DNS records'}</summary>
+              {t.latest?.info && <p className="break-all py-2 text-sm">{t.latest.info}</p>}
+              {t.latest?.uncertain && <p>{ja ? '判定保留' : 'Inconclusive'}</p>}
               <p className="whitespace-pre-wrap font-mono text-xs">{t.latest?.dns?.join('\n') || '—'}</p>
             </details>
           </section>
@@ -188,6 +194,11 @@ function Site({
                 {Object.entries(e.channels).map(([ch, status]) => (
                   <span key={ch} className="ml-3">
                     {ch === 'discord' ? 'Discord' : 'Webhook'} · {delivery[status]}
+                    {status === 'failed' && now - e.at < 86400000 && !t.paused && (
+                      <button className="quiet-action" onClick={() => void run('redeliver', { id, event: e.id, channel: ch })}>
+                        {ja ? '再送' : 'Retry'}
+                      </button>
+                    )}
                   </span>
                 ))}
               </p>
@@ -225,7 +236,7 @@ function Site({
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
-              void run('rename', { id, label: f.get('label'), tags: f.get('tags') });
+              void run('rename', { id, label: f.get('label'), tags: f.get('tags'), group: f.get('group') });
             }}
           >
             <h2 className="font-semibold">
@@ -240,16 +251,45 @@ function Site({
               {ja ? 'タグ' : 'Tags'}
               <input name="tags" className={field + ' mt-2'} maxLength={100} defaultValue={t.tags} />
             </label>
+            <label className="grid gap-2 text-sm">
+              {ja ? 'グループ' : 'Group'}
+              <input name="group" maxLength={40} defaultValue={t.group_name} className={field} />
+            </label>
             <button className="quiet-action">{ja ? '保存' : 'Save'}</button>
           </form>
-          {t.checks?.mode === 'heartbeat' && (
+          <details className={card}>
+            <summary className="cursor-pointer font-medium">{ja ? '監視条件を編集' : 'Edit conditions'}</summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run('conditions', { id, checks: draft });
+              }}
+            >
+              <CheckFields locked checks={draft} set={change} />
+              <button className="quiet-action">{ja ? '保存して再測定' : 'Save and recheck'}</button>
+            </form>
+          </details>
+          {t.checks?.mode === 'browser' && (
+            <p className="p-3 text-sm">
+              <a className="text-primary" download href="/browser-check.mjs">
+                Playwright runner ↓
+              </a>{' '}
+              ·{' '}
+              {ja
+                ? '送信用キーを MONITOR_KEY に設定し、監視間隔より短い周期で実行してください。'
+                : 'Set MONITOR_KEY and run more often than the monitor interval.'}
+              <code className="block break-all">node browser-check.mjs https://{t.host}/</code>
+            </p>
+          )}
+          {(t.checks?.mode === 'browser' || t.checks?.mode === 'heartbeat') && (
             <section className={card}>
               <h3>POST /api/monitor/beat</h3>
               <p className="my-2 text-sm">Authorization: Bearer &lt;key&gt;</p>
               <button
                 className="quiet-action"
-                onClick={() => {
-                  if (!t.hasbeat || confirm(ja ? '古いキーを無効にしますか？' : 'Replace existing key?')) void run('beat', { id });
+                onClick={async () => {
+                  if (!t.hasbeat || (await askConfirm(ja ? '古いキーを無効にしますか？' : 'Replace existing key?')))
+                    void run('beat', { id });
                 }}
               >
                 {ja ? '送信用キーを発行' : 'Create heartbeat key'}
@@ -290,8 +330,8 @@ function Site({
               </button>
               <button
                 className="ml-auto min-h-11 px-2 text-sm text-bad"
-                onClick={() => {
-                  if (confirm(t.host + (ja ? ' の監視と履歴を削除しますか？' : ' — remove monitor and history?')))
+                onClick={async () => {
+                  if (await askConfirm(t.host + (ja ? ' の監視と履歴を削除しますか？' : ' — remove monitor and history?')))
                     void run('remove', { id });
                 }}
               >
@@ -304,7 +344,7 @@ function Site({
     </>
   );
 }
-export default function ServerMonitor() {
+export default function ServerMonitor({ accountOnly = false }: { accountOnly?: boolean }) {
   const locale = useLocale(),
     ja = locale === 'ja';
   const [data, setData] = useState<Dashboard | null>(null),
@@ -326,7 +366,7 @@ export default function ServerMonitor() {
     const timer = setTimeout(() => tell(''), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
-  const [details, setDetails] = useState({ label: '', tags: '' });
+  const [details, setDetails] = useState({ label: '', tags: '', group: '' });
   const [creating, add] = useState(false);
   const adding = creating && !!data?.email && (!data.role || data.role === 'owner') && data.targets.length < monitorLimit;
   const current = data?.targets.find((t) => t.id === selection);
@@ -471,8 +511,8 @@ export default function ServerMonitor() {
         if (action === 'add') {
           setChecks({ mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 });
           const created = v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id));
-          if (created) openDetail(created.id, checks.mode === 'heartbeat' ? 'settings' : 'summary', true);
-          setDetails({ label: '', tags: '' });
+          if (created) openDetail(created.id, ['heartbeat', 'browser'].includes(checks.mode) ? 'settings' : 'summary', true);
+          setDetails({ label: '', tags: '', group: '' });
           add(false);
           setHost('');
           review(false);
@@ -481,7 +521,7 @@ export default function ServerMonitor() {
           choose('');
           add(false);
           setHost('');
-          setDetails({ label: '', tags: '' });
+          setDetails({ label: '', tags: '', group: '' });
         }
       }
       if (!['refresh', 'login', 'code', 'logout', 'erase', 'test'].includes(action))
@@ -609,7 +649,14 @@ export default function ServerMonitor() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">{ja ? '読み込み中…' : 'Loading…'}</p>}
+      {!data && !error && (
+        <div role="status" className="space-y-3 motion-safe:animate-pulse">
+          <span className="sr-only">{ja ? '読み込み中…' : 'Loading…'}</span>
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-24 rounded-3xl bg-card" />
+          ))}
+        </div>
+      )}
       {secret && data?.email && (
         <section className={card}>
           <p>{ja ? '今回のみ表示します。安全な場所に保存してください。' : 'Shown once. Save securely.'}</p>
@@ -772,6 +819,7 @@ export default function ServerMonitor() {
         <>
           <div hidden={!!current || adding} inert={busy} aria-busy={busy}>
             <Desk
+              accountOnly={accountOnly}
               key={data.workspace}
               data={data}
               run={run}
@@ -802,9 +850,9 @@ export default function ServerMonitor() {
                   <button
                     disabled={busy}
                     className="mt-2 min-h-11 rounded-full px-3 text-sm text-bad hover:bg-bad-soft"
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm(
+                        await askConfirm(
                           ja ? 'アカウントとすべての常時監視データを削除しますか？' : 'Delete this account and all monitoring data?',
                         )
                       )
@@ -912,7 +960,7 @@ export default function ServerMonitor() {
                   return;
                 }
                 const f = new FormData(e.currentTarget);
-                void run('add', { host, minutes, notify, label: f.get('label'), tags: f.get('tags'), checks });
+                void run('add', { host, minutes, notify, label: f.get('label'), tags: f.get('tags'), group: f.get('group'), checks });
               }}
             >
               <h1 className="mb-5 text-xl font-semibold">
@@ -961,6 +1009,16 @@ export default function ServerMonitor() {
                     />
                   </label>
                 </div>
+                <label className="grid gap-2 text-sm mt-4">
+                  {ja ? 'グループ（任意）' : 'Group (optional)'}
+                  <input
+                    name="group"
+                    className={field}
+                    maxLength={40}
+                    value={details.group}
+                    onChange={(e) => setDetails({ ...details, group: e.target.value })}
+                  />
+                </label>
                 <CheckFields checks={checks} set={setChecks} />
                 {saved.some((h) => !data.targets.some((t) => t.host === h)) && (
                   <div className="my-3 flex flex-wrap items-center gap-2 text-sm">
@@ -982,6 +1040,7 @@ export default function ServerMonitor() {
                       [ja ? 'ドメイン名' : 'Domain', host],
                       [ja ? '表示名' : 'Name', details.label],
                       [ja ? 'タグ' : 'Tags', details.tags],
+                      [ja ? 'グループ' : 'Group', details.group],
                       [ja ? '監視方法' : 'Method', checks.mode.toUpperCase()],
                       [ja ? '監視間隔' : 'Interval', minutes + (ja ? '分' : ' min')],
                     ].map(
@@ -1053,8 +1112,8 @@ export default function ServerMonitor() {
           </button>
           <button
             className="ml-2 min-h-11 text-sm text-bad"
-            onClick={() => {
-              if (confirm(ja ? '以前の端末内データを削除しますか？' : 'Clear previous local monitor data?')) {
+            onClick={async () => {
+              if (await askConfirm(ja ? '以前の端末内データを削除しますか？' : 'Clear previous local monitor data?')) {
                 localStorage.removeItem('net.watch.1');
                 setLegacy('');
                 setSaved([]);

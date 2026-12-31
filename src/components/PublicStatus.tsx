@@ -37,6 +37,14 @@ export default function PublicStatus({ site }: { site: string }) {
         <>
           {('sites' in data ? data.sites : [data]).map((data, index) => (
             <div key={index} className="space-y-3">
+              {data.title && (
+                <h2
+                  className="break-words border-l-4 pl-3 text-xl font-semibold"
+                  style={{ borderColor: data.color === 'purple' ? '#a78bfa' : data.color === 'green' ? '#34a853' : '#4285f4' }}
+                >
+                  {data.title}
+                </h2>
+              )}
               <MonitorStatus site={data} now={state.time} />
               {data.updates?.map((n) => (
                 <article key={n.at} className="rounded-3xl bg-card p-5">
