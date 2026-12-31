@@ -27,23 +27,24 @@ export default async function Page({ params, searchParams }: Props) {
   const locale = await pageLocale(params),
     ja = locale === 'ja',
     network = view === 'network';
-  const title = ja ? 'サービス稼働状況' : 'Service status';
+  const history = view === 'history';
+  const title = ja ? '稼働状況' : 'Service status';
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="mx-auto max-w-4xl space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       <nav className="page-tabs" aria-label={title}>
-        {['', '?view=network'].map((path, i) => (
+        {['', '?view=history', '?view=network'].map((path, i) => (
           <Link
             key={path}
             href={'/' + locale + '/status' + path}
-            aria-current={network === !!i ? 'page' : undefined}
-            className="inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-medium text-muted-foreground hover:bg-accent hover:no-underline aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground max-sm:flex-1"
+            aria-current={i === (network ? 2 : history ? 1 : 0) ? 'page' : undefined}
+            className="relative inline-flex min-h-11 items-center justify-center rounded-full px-2 text-sm font-medium text-muted-foreground hover:bg-accent hover:no-underline aria-[current=page]:text-primary aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2 aria-[current=page]:after:-bottom-1.5 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-full aria-[current=page]:after:bg-primary max-sm:flex-1 sm:px-4"
           >
-            {(ja ? ['稼働状況', '測定ネットワーク'] : ['Overview', 'Measurement network'])[i]}
+            {(ja ? ['現在', '稼働履歴', '通信品質'] : ['Overview', 'History', 'Network'])[i]}
           </Link>
         ))}
       </nav>
-      {network ? <Observatory /> : <PlatformHealth />}
+      {network ? <Observatory /> : <PlatformHealth key={history ? 'history' : 'overview'} history={history} />}
     </div>
   );
 }
