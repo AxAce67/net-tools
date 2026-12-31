@@ -6,10 +6,19 @@ import { useLocale } from '@/i18n/useLocale';
 import { AGENTS } from '@/lib/agents';
 import { overall, type Check, type WebHistory } from '@/lib/platform';
 import type { RegionStatus } from '@/lib/server/agents';
+import ServerHistory from './ServerHistory';
+import type { ServerReport } from '@/lib/serverHistory';
 import HistoryChart from './HistoryChart';
 import { Badge, Card, More } from './ui';
 
-type State = { web: WebHistory | null; regions: RegionStatus | null; monitor: Check; api: Check; at: number };
+type State = {
+  external: ServerReport | null;
+  web: WebHistory | null;
+  regions: RegionStatus | null;
+  monitor: Check;
+  api: Check;
+  at: number;
+};
 async function read(path: string, signal: AbortSignal) {
   try {
     const response = await fetch(path, { signal, cache: 'no-store' });
@@ -21,11 +30,14 @@ async function read(path: string, signal: AbortSignal) {
   return null;
 }
 async function check(signal: AbortSignal): Promise<State> {
-  const [web, regions, monitor, api] = await Promise.all(
-    ['/api/observations?view=platform', '/api/regions', '/api/monitor/health', '/api/v1/ip'].map((path) => read(path, signal)),
+  const [web, regions, monitor, api, external] = await Promise.all(
+    ['/api/observations?view=platform', '/api/regions', '/api/monitor/health', '/api/v1/ip', '/api/platform/servers'].map((path) =>
+      read(path, signal),
+    ),
   );
   return {
     at: Date.now(),
+    external: external?.ok && external.body?.servers ? external.body : null,
     web: web?.ok && Array.isArray(web.body?.days) ? web.body : null,
     regions: Array.isArray(regions?.body?.results) ? regions.body : null,
     monitor: monitor?.body?.healthy === true ? 'up' : monitor?.body?.error === 'unavailable' ? 'down' : 'unknown',
@@ -66,7 +78,7 @@ export default function PlatformHealth() {
   const checks = AGENTS.map(({ region }) => {
     const r = regions?.results.find((r) => r.region === region);
     const status: Check = !r ? 'unknown' : r.publicPing.ok && r.control.ok && r.measurement?.ok ? 'up' : 'down';
-    return { name: names[region], status, r };
+    return { region, name: names[region], status, r };
   });
   const services: { name: string; note: string; status: Check }[] = [
     {
@@ -87,11 +99,19 @@ export default function PlatformHealth() {
       status: data?.monitor ?? 'unknown',
     },
   ];
-  const status = overall([...services, ...checks].map((s) => s.status));
-  const Icon = status === 'up' ? CircleCheck : status === 'down' ? CircleAlert : CircleHelp;
+  const servers = data?.external?.servers;
+  const primary = [
+    { name: 'net.aki.sh', state: servers?.web.state },
+    ...checks.map((c) => ({ name: c.name, state: servers?.[c.region].state })),
+  ];
+  const issues = primary.filter((s) => s.state && s.state !== 'UP' && s.state !== 'UNKNOWN');
+  const incomplete = primary.some((s) => !s.state || s.state === 'UNKNOWN');
+  const status = overall([...services, ...checks].map((s) => s.status).concat(incomplete && !issues.length ? ['unknown'] : []));
+  const warning = status === 'up' && issues.length > 0;
+  const Icon = warning ? CircleAlert : status === 'up' ? CircleCheck : status === 'down' ? CircleAlert : CircleHelp;
   const title = ja
-    ? { up: '確認したサービスはすべて正常です', down: '一部のサービスで異常を検出しました', unknown: '確認できない項目があります' }
-    : { up: 'All checked services are operational', down: 'Some checks failed', unknown: 'Some checks are unavailable' };
+    ? { up: 'サービスの動作チェックは正常です', down: '一部のサービスで異常を検出しました', unknown: '確認できない項目があります' }
+    : { up: 'Service checks passed', down: 'Some checks failed', unknown: 'Some checks are unavailable' };
   const badge = (state: Check) => (
     <Badge tone={state === 'up' ? 'good' : state === 'down' ? 'bad' : 'neutral'}>
       {!data
@@ -108,17 +128,29 @@ export default function PlatformHealth() {
       <section
         className={
           'flex items-center gap-3 rounded-3xl p-4 sm:p-6 ' +
-          (status === 'up' ? 'bg-good-soft' : status === 'down' ? 'bg-bad-soft' : 'bg-card')
+          (warning ? 'bg-warn-soft' : status === 'up' ? 'bg-good-soft' : status === 'down' ? 'bg-bad-soft' : 'bg-card')
         }
       >
         <Icon
           aria-hidden
-          className={'size-7 shrink-0 ' + (status === 'up' ? 'text-good' : status === 'down' ? 'text-bad' : 'text-muted-foreground')}
+          className={
+            'size-7 shrink-0 ' +
+            (warning ? 'text-warn' : status === 'up' ? 'text-good' : status === 'down' ? 'text-bad' : 'text-muted-foreground')
+          }
         />
         <div className="min-w-0 flex-1">
           <h2 role="status" className="text-lg font-semibold sm:text-xl">
-            {data ? title[status] : ja ? '稼働状況を確認中…' : 'Checking service status…'}
+            {data
+              ? warning
+                ? ja
+                  ? '診断は正常ですが、外部監視に要確認の項目があります'
+                  : 'Checks passed, but external monitors need attention'
+                : title[status]
+              : ja
+                ? '稼働状況を確認中…'
+                : 'Checking service status…'}
           </h2>
+          {issues.length > 0 && <p className="text-sm">Kener · {issues.map((s) => s.name).join(ja ? '、' : ', ')}</p>}
           <p className={muted}>
             {data && format(data.at) + ' · '}
             {ja ? '1分ごとに更新' : 'Refreshes every minute'}
@@ -151,16 +183,43 @@ export default function PlatformHealth() {
       </Card>
       <section>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-          <h2 className="text-lg font-semibold">{ja ? '診断・監視の測定拠点' : 'Measurement regions'}</h2>
+          <h2 className="text-lg font-semibold">{ja ? '測定サーバー' : 'Measurement servers'}</h2>
           <Link className="py-2 text-sm" href={'/' + locale + '/status?view=network'}>
             {ja ? '通信品質を見る' : 'Network performance'} →
           </Link>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {checks.map(({ name, r, status }) => (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 px-1 text-xs leading-6 text-muted-foreground">
+          <span>
+            {data?.external
+              ? (ja ? 'Kener 取得 ' : 'Kener fetched ') + format(data.external.fetchedAt)
+              : data
+                ? ja
+                  ? 'Kener の情報を取得できません。診断機能は個別に確認しています。'
+                  : 'Kener unavailable. Diagnostics are checked separately.'
+                : ja
+                  ? '外部監視を確認中…'
+                  : 'Checking external monitors…'}
+          </span>
+          <a href="https://status.aki.sh/" className="text-primary">
+            {ja ? '全サーバーの稼働状況' : 'All servers'} ↗
+          </a>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          {checks.map(({ region, name, r, status }) => (
             <div key={name} className="rounded-3xl bg-card p-4 sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
                 <h3 className="font-medium">{name}</h3>
+                <span className="text-xs text-muted-foreground">{region}.net.aki.sh</span>
+              </div>
+              <ServerHistory
+                location={name}
+                server={servers?.[region]}
+                label={ja ? 'サーバー · Kener' : 'Host · Kener'}
+                ja={ja}
+                loading={!data}
+              />
+              <div className="mt-3 mb-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-3 text-sm">
+                <span>{ja ? '診断機能' : 'Diagnostics'}</span>
                 {badge(status)}
               </div>
               <dl className="space-y-1 text-sm">
@@ -176,6 +235,24 @@ export default function PlatformHealth() {
             </div>
           ))}
         </div>
+        <p className="mt-2 px-1 text-xs leading-5 text-muted-foreground">
+          {ja
+            ? '左から過去30日間（UTC）。緑は正常、赤は停止、黄は一部異常、青はメンテナンス、灰は記録なし。棒を選ぶと日別の確認回数を表示します。'
+            : 'Last 30 days in UTC, oldest first. Green is up, red down, amber degraded, blue maintenance and gray no data. Select a bar for daily counts.'}
+        </p>
+        <More label={ja ? '補助サーバー · HTTPS 測定のみ' : 'Supplemental servers · HTTPS only'}>
+          <div className="grid gap-5 sm:grid-cols-2">
+            {(['tyo', 'ams'] as const).map((id, i) => (
+              <ServerHistory
+                key={id}
+                ja={ja}
+                label={(ja ? ['東京', 'アムステルダム'] : ['Tokyo', 'Amsterdam'])[i] + ' · Kener'}
+                server={servers?.[id]}
+                loading={!data}
+              />
+            ))}
+          </div>
+        </More>
       </section>
       <Card title={ja ? 'Web サイトの応答履歴' : 'Website history'} aside="net.aki.sh · HTTPS">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -231,7 +308,20 @@ export default function PlatformHealth() {
           </details>
         )}
       </Card>
+      <Card title={ja ? '外部からの Web 監視' : 'External website monitoring'}>
+        <ServerHistory ja={ja} label="net.aki.sh · Kener" server={servers?.web} loading={!data} />
+        <p className={muted}>
+          {ja
+            ? 'Kener が2分ごとにトップページへ接続します。上の3拠点測定とは測定元と間隔が異なります。'
+            : 'Kener checks the homepage every two minutes, independently of the three-region checks above.'}
+        </p>
+      </Card>
       <More label={ja ? '判定方法と対象範囲' : 'Scope and methodology'}>
+        <p className={muted}>
+          {ja
+            ? 'サーバーは Kener が取得するオンライン状態です。診断機能は公開接続、エージェント、DNS の実測で判定します。Kener の取得失敗だけで障害とは判定しません。'
+            : 'Host status comes from Kener’s online checks. Diagnostics test the public endpoint, agent and DNS separately. Missing Kener data does not imply an outage.'}
+        </p>
         <p className={muted}>
           {ja
             ? 'Web は直近の観測が11分以上前なら判定を保留します。公開 API はこの端末からの代表リクエストで確認します。定期監視は DB 接続、2分以内のワーカー更新、3分を超える測定遅延の有無を確認します。補助拠点と外部サイトの結果は含みません。'

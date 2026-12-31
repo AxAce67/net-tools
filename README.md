@@ -466,7 +466,11 @@ dependencies and historical data are excluded.
 `/{locale}/status` checks the website, public IP API, monitor scheduler and
 three primary regions. The last 30 UTC days of website checks come from
 `/api/observations?view=platform`. A reading expires after 11 minutes.
-The overview runs on the application itself and can be unavailable during
+The server cards use the public Kener feed at `status.aki.sh` via
+`/api/platform/servers` with a one-minute cache. Host online status is
+separate from regional functional tests. Only the three primary hosts
+and the site contribute external warnings. Tokyo and Amsterdam are
+supplemental HTTPS sources. The overview runs on the application itself and can be unavailable during
 a full outage. For external checks, use `/api/monitor/health` for scheduler
 health and `/api/regions` for regional checks.
 
