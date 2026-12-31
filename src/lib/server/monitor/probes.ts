@@ -20,6 +20,28 @@ type Result = {
   failure?: string;
 };
 export async function measure(
+  job: Parameters<typeof probe>[0] & { policy?: { timeout?: number } },
+  standard: Parameters<typeof probe>[1],
+  single = false,
+): Promise<Result> {
+  const seconds = job.policy?.timeout;
+  if (!seconds) return probe(job, standard, single);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      probe(job, standard, single),
+      new Promise<Result>((resolve) => {
+        timer = setTimeout(
+          () => resolve({ ms: null, status: null, tls: null, failure: 'Timeout · ' + seconds + ' s' }),
+          seconds * 1000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function probe(
   job: { browser_ms?: number | null; host: string; checks: Checks; beat: Date | null; minutes: number },
   standard: (host: string) => Promise<Result>,
   single = false,
@@ -118,8 +140,16 @@ export async function measure(
         } else await discard(response);
       }
       result.ms = Date.now() - start;
-    } catch {
-      result.failure = c.mode.toUpperCase();
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      const raw = String((cause as NodeJS.ErrnoException)?.code || (error as NodeJS.ErrnoException)?.code || '');
+      const code =
+        /^(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|CERT_HAS_EXPIRED|ERR_TLS_CERT_ALTNAME_INVALID|UND_ERR_CONNECT_TIMEOUT)$/.test(
+          raw,
+        )
+          ? raw
+          : '';
+      result.failure = c.mode.toUpperCase() + (code ? ' · ' + code : '');
       if (c.mode === 'bgp' || c.mode === 'propagation') result.uncertain = true;
     }
   if (c.threshold && result.ms !== null && result.ms > c.threshold) result.failure = result.ms + ' ms > ' + c.threshold + ' ms';

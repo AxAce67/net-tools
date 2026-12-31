@@ -62,7 +62,7 @@ export async function escalate() {
  select i.id,t.id target,i.reason,t.notify from incidents i join targets t on t.id=i.target join accounts a on a.email=t.email
  where i.ack is null and i.ended is null and i.escalated is null and a.escalation>0 and not t.paused
  and not monitor_muted(t.muted_from,t.muted_until,t.repeat_days,now())
- and i.started<=now()-a.escalation*interval '1 minute'
+ and monitor_suppression(t,'reminder') is null and i.started<=now()-a.escalation*interval '1 minute'
  and (t.notify or exists(select 1 from endpoints where target=t.id) or exists(select 1 from push_devices where email=t.email))
  and not exists(select 1 from events where target=t.id and kind='reminder' and at>now()-interval '15 minutes')
  order by i.started limit 12 for update of i skip locked),

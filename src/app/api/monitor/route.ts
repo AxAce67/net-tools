@@ -1,3 +1,4 @@
+import { actions, operate } from '@/lib/server/monitor/actions';
 import { type NextRequest } from 'next/server';
 import { randomBytes, randomInt } from 'node:crypto';
 import { rateLimited, fail, ok } from '@/lib/server/guard';
@@ -29,9 +30,10 @@ export async function POST(req: NextRequest) {
   if (!configured()) return fail('unavailable', 503);
   if (req.headers.get('origin') !== process.env.MONITOR_ORIGIN || req.headers.get('content-type') !== 'application/json')
     return fail('origin', 403);
-  if (Number(req.headers.get('content-length') ?? Infinity) > 4096) return fail('size', 413);
+  if (Number(req.headers.get('content-length') ?? Infinity) > 65536) return fail('size', 413);
   if (rateLimited(req, { name: 'monitor', limit: 40, windowMs: 60000 })) return fail('limit', 429);
   const b = await req.json().catch(() => null);
+  if (b?.action !== 'import' && Number(req.headers.get('content-length')) > 4096) return fail('size', 413);
   if (!b || typeof b.action !== 'string') return fail('invalid');
   const { action, id } = b;
   const ja = b.locale === 'ja';
@@ -259,7 +261,7 @@ export async function POST(req: NextRequest) {
       const queued = await transaction(async (c) => {
         const t = (
           await c.query(
-            `select t.id,i.reason,t.notify from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and i.ended is null and not t.paused and not monitor_muted(muted_from,muted_until,repeat_days,now()) and (notify or exists(select 1 from endpoints where target=t.id)) for update of t,i`,
+            `select t.id,i.reason,t.notify from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and i.ended is null and monitor_suppression(t,'reminder') is null and not t.paused and not monitor_muted(muted_from,muted_until,repeat_days,now()) and (notify or exists(select 1 from endpoints where target=t.id)) for update of t,i`,
             [email, id],
           )
         ).rows[0];
@@ -275,6 +277,13 @@ export async function POST(req: NextRequest) {
         return true;
       });
       if (!queued) return fail('limit', 429);
+    } else if (actions.includes(action)) {
+      try {
+        if (!(await operate(email, b))) return fail(action === 'recheck' ? 'limit' : 'invalid', action === 'recheck' ? 429 : 400);
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') return fail('duplicate', 409);
+        throw error;
+      }
     } else if (action === 'maintenance') {
       if (
         b.start !== null &&

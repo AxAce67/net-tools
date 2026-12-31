@@ -1,4 +1,5 @@
 'use client';
+import { Insights, PolicyForm } from './MonitorInsights';
 import { askConfirm } from './askConfirm';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -113,6 +114,7 @@ function Site({
   tab,
   select,
   target: t,
+  data,
   run,
   busy,
   now,
@@ -120,6 +122,7 @@ function Site({
   tab: string;
   select: (tab: string) => void;
   target: Target;
+  data: Dashboard;
   run: Command;
   busy: boolean;
   now: number;
@@ -155,6 +158,7 @@ function Site({
       {tab === 'summary' && (
         <>
           <MonitorStatus site={t} now={now} />
+          <Insights t={t} now={now} run={run} />
           <Samples t={t} />
           <section className={card}>
             <h2 className="font-semibold">{ja ? '有効期限と DNS' : 'Expiry and DNS'}</h2>
@@ -189,6 +193,23 @@ function Site({
                 <time>{new Date(e.at).toLocaleString(locale)}</time>
               </div>
               <p className="my-1 whitespace-pre-wrap text-sm">{e.detail}</p>
+              {e.suppressed && (
+                <p className="text-sm text-muted-foreground">
+                  {ja ? '通知を抑制 · ' : 'Suppressed · '}
+                  {ja
+                    ? (
+                        {
+                          dependency: '上流障害',
+                          maintenance: 'メンテナンス',
+                          priority: '重要度',
+                          event: '通知の種類',
+                          schedule: '時間帯',
+                          paused: '停止中',
+                        } as Record<string, string>
+                      )[e.suppressed]
+                    : e.suppressed}
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {ja ? 'メール' : 'Email'} · {delivery[e.delivery]}
                 {Object.entries(e.channels).map(([ch, status]) => (
@@ -231,6 +252,7 @@ function Site({
       )}
       {tab === 'settings' && (
         <>
+          <PolicyForm t={t} data={data} run={run} />
           <form
             className={card + ' space-y-4'}
             onSubmit={(e) => {
@@ -449,6 +471,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
         host: 'Use a publicly resolvable domain.',
         mail: 'Email delivery failed.',
       };
+  const watch = useRef(0);
   const run: Command = async (action, params = {}) => {
     if (pending.current) {
       setError(ja ? '保存中です。完了後に再度お試しください。' : 'Saving changes. Please try again in a moment.');
@@ -478,18 +501,27 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
           setSent(false);
         }
         setError(
-          v.error === 'fresh'
+          action === 'recheck' && v.error === 'limit'
             ? ja
-              ? 'この操作には再ログインが必要です。'
-              : 'Sign in again to continue.'
-            : v.error === 'invalid'
+              ? '測定中または再測定直後です。30秒後にお試しください。'
+              : 'Check already running or recently requested. Try in 30 seconds.'
+            : action === 'shift' && v.error === 'invalid'
               ? ja
-                ? '入力内容をご確認ください。'
-                : 'Check your input.'
-              : (errors[v.error] ?? message),
+                ? '当番の重複や期間（最長31日）を確認してください。'
+                : 'Check for overlapping shifts and a maximum duration of 31 days.'
+              : v.error === 'fresh'
+                ? ja
+                  ? 'この操作には再ログインが必要です。'
+                  : 'Sign in again to continue.'
+                : v.error === 'invalid'
+                  ? ja
+                    ? '入力内容をご確認ください。'
+                    : 'Check your input.'
+                  : (errors[v.error] ?? message),
         );
         return false;
       }
+      if (action === 'recheck') watch.current = Date.now() + 45000;
       if (action === 'code') setSent(true);
       else {
         if (action === 'key' || action === 'beat') show('');
@@ -526,17 +558,21 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
       }
       if (!['refresh', 'login', 'code', 'logout', 'erase', 'test'].includes(action))
         tell(
-          action === 'invite'
+          action === 'recheck'
             ? ja
-              ? '招待メールを送信しました'
-              : 'Invitation sent'
-            : action === 'accept'
+              ? '再測定を予約しました。完了後に自動更新します。'
+              : 'Check queued. Results will refresh automatically.'
+            : action === 'invite'
               ? ja
-                ? '参加しました。チームを選択できます。'
-                : 'Joined. Select your workspace.'
-              : ja
-                ? '変更を保存しました'
-                : 'Changes saved',
+                ? '招待メールを送信しました'
+                : 'Invitation sent'
+              : action === 'accept'
+                ? ja
+                  ? '参加しました。チームを選択できます。'
+                  : 'Joined. Select your workspace.'
+                : ja
+                  ? '変更を保存しました'
+                  : 'Changes saved',
         );
       return true;
     } catch {
@@ -595,6 +631,9 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
     const timer = setInterval(() => {
       if (!document.hidden) void load();
     }, 30000);
+    const fast = setInterval(() => {
+      if (!document.hidden && Date.now() < watch.current) void load();
+    }, 5000);
     const resume = () => {
       if (!document.hidden) void load();
     };
@@ -602,6 +641,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
     return () => {
       active = false;
       clearInterval(timer);
+      clearInterval(fast);
       document.removeEventListener('visibilitychange', resume);
     };
   }, [message, endpoint, ja, space]);
@@ -934,10 +974,12 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
               {data.role && data.role !== 'owner' ? (
                 <>
                   <MonitorStatus site={current} now={now} />
+                  <Insights t={current} now={now} />
                   <Samples t={current} />
                 </>
               ) : (
                 <Site
+                  data={data}
                   tab={tab}
                   select={(v) => openDetail(current.id, v, true)}
                   key={current.id}
@@ -1153,7 +1195,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
                     を成功とします。稼働率は測定回数に対する成功の割合です。未測定の時間は含みません。
                   </p>
                   <p>
-                    2回連続で失敗すると障害、次の成功で復旧を通知します。DNS
+                    初期設定では2回連続で失敗すると障害、次の成功で復旧を通知します。判定回数や通知時間帯は監視ごとに変更できます。DNS
                     の変更（通知は各通知先に1時間1通まで）と、証明書・ドメインの期限まで30日・7日・1日・当日にも通知します。ドメイン登録情報は1日ごとに確認し、取得できない値は前回の情報を表示します。
                   </p>
                   <p>日別集計は UTC 基準で90日間、イベントは90日以内の最新50件を表示します。</p>
@@ -1166,9 +1208,9 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
                     share of successful checks, excluding gaps.
                   </p>
                   <p>
-                    Two consecutive failures trigger an incident. The next success triggers recovery. Alerts also cover DNS changes
-                    (one alert per channel per hour) and TLS or domain expiry at 30, 7, 1 and 0 days. Registration is checked daily.
-                    Missing DNS and expiry values retain the last reading.
+                    By default, two failures open an incident and one success resolves it. Adjust counts and notification hours in
+                    Settings. Alerts also cover DNS changes (one alert per channel per hour) and TLS or domain expiry at 30, 7, 1 and 0
+                    days. Registration is checked daily. Missing DNS and expiry values retain the last reading.
                   </p>
                   <p>Daily totals use UTC. View 90 days and the latest 50 events within this period.</p>
                 </>

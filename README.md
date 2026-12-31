@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, `scripts/monitor-v5.sql`, then `scripts/monitor-v6.sql` as the owner. Apply missing versions in order before deploying. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, `scripts/monitor-v5.sql`, `scripts/monitor-v6.sql`, then `scripts/monitor-v7.sql` as the owner. Apply missing versions in order before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -426,3 +426,37 @@ be requeued within 24 hours of the event.
 - The worker records fixed public probes every five minutes, retains 30 days
   and serves the latest 24 hours at /api/observations. No user targets are
   included. Standby skips browser, heartbeat, domain and propagation checks.
+
+### Monitor v7
+
+Apply `scripts/monitor-v7.sql` as the database owner before deploying the web
+app and both workers. Defaults preserve two failures to open an incident
+and one successful check to recover. Inconclusive checks do not vote or
+reset the streak. The optional deadline caps the time to a probe verdict.
+Underlying connections retain their own protocol timeouts. Check now
+queues work for the next available primary worker and is limited to one
+request per target per 30 seconds. Browser and heartbeat checks reevaluate
+the last received beat.
+
+The History endpoint needs a signed-in owner or team member. Request
+`GET /api/monitor/history?id=<target UUID>&hours=24` with 1, 24, 168 or
+720 hours. Percentiles use all timed samples, not the chart averages.
+Failure counts start at migration. The rolling SLO uses 30 UTC dates.
+Monthly reports use a separate calendar month SLA threshold. Both budget
+estimates use check success rates projected over the full period. They
+are not measurements of continuous downtime or contractual guarantees.
+
+Notification windows use UTC hours with an exclusive end. Equal hours
+allow notifications all day. A fresh down state on the direct upstream
+suppresses incident alerts. Suppression is evaluated at event creation
+and recorded on events. Alert routing applies to email, push and hooks.
+Initial email goes to the owner. Manual and automatic reminder emails go
+to the active operator or fall back to the owner. Only accepted operators
+can be assigned. Shifts are non-overlapping and up to 31 days each.
+The configured escalation delay controls automatic reminders.
+
+The monitor audit log records changed target field names and shift changes
+for 90 days. It does not log secrets or actual field values. JSON and CSV
+imports create paused monitors with email disabled. Review paths and
+conditions before enabling them. Endpoints, credentials, public links,
+dependencies and historical data are excluded.

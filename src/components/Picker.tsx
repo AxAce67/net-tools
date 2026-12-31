@@ -10,7 +10,7 @@ export default function Picker({
 }: {
   label: string;
   value: string;
-  items: { value: string; label: string }[];
+  items: { value: string; group?: string; label: string }[];
   onChange: (value: string) => void;
 }) {
   return (
@@ -21,7 +21,10 @@ export default function Picker({
       >
         <Select.Value />
         <Select.Icon>
-          <ChevronDown aria-hidden className="size-4 text-muted-foreground motion-safe:transition-transform [[data-state=open]_&]:rotate-180" />
+          <ChevronDown
+            aria-hidden
+            className="size-4 text-muted-foreground motion-safe:transition-transform [[data-state=open]_&]:rotate-180"
+          />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -36,17 +39,22 @@ export default function Picker({
             <ChevronUp className="size-4" />
           </Select.ScrollUpButton>
           <Select.Viewport>
-            {items.map((item) => (
-              <Select.Item
-                key={item.value}
-                value={item.value}
-                className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
-              >
-                <Select.ItemText>{item.label}</Select.ItemText>
-                <Select.ItemIndicator>
-                  <Check aria-hidden className="size-4" />
-                </Select.ItemIndicator>
-              </Select.Item>
+            {items.map((item, index) => (
+              <div key={item.value}>
+                {item.group && item.group !== items[index - 1]?.group && (
+                  <div className="px-3 pb-1 pt-3 text-xs font-semibold text-muted-foreground">{item.group}</div>
+                )}
+                <Select.Item
+                  key={item.value}
+                  value={item.value}
+                  className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-accent data-[state=checked]:bg-secondary data-[state=checked]:text-secondary-foreground"
+                >
+                  <Select.ItemText>{item.label}</Select.ItemText>
+                  <Select.ItemIndicator>
+                    <Check aria-hidden className="size-4" />
+                  </Select.ItemIndicator>
+                </Select.Item>
+              </div>
             ))}
           </Select.Viewport>
           <Select.ScrollDownButton className="flex justify-center">

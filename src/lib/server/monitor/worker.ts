@@ -47,6 +47,7 @@ async function registration(host: string) {
   return expiry ? Date.parse(expiry) || null : null;
 }
 type Job = {
+  policy: NonNullable<import('../../monitor').Target['policy']>;
   checks: Checks;
   browser_ms: number | null;
   beat: Date | null;
@@ -70,7 +71,11 @@ async function check(job: Job) {
     else if (expiry > Date.now()) web.status = 200;
     else web.failure = 'Domain expired';
   }
-  const result = advance(job.latest, { ...web, protocol: job.checks.mode?.toUpperCase(), at: Date.now(), dns: records, domain });
+  const result = advance(
+    job.latest,
+    { ...web, protocol: job.checks.mode?.toUpperCase(), at: Date.now(), dns: records, domain },
+    job.policy,
+  );
   await transaction(async (c) => {
     const updated = await c.query(
       `update targets set latest=$3,lease=null,due=now()+minutes*interval '1 minute',
@@ -79,7 +84,13 @@ async function check(job: Job) {
       [id, lease, result.latest, job.renew],
     );
     if (!updated.rowCount) return;
-    await c.query('insert into samples(target,regions,ms) values($1,$2,$3)', [id, JSON.stringify(web.regions ?? null), web.ms]);
+    await c.query('insert into samples(target,regions,ms,outcome,failure) values($1,$2,$3,$4,$5)', [
+      id,
+      JSON.stringify(web.regions ?? null),
+      web.ms,
+      decision(result.latest),
+      web.failure ?? (decision(result.latest) === false ? (web.status ? 'HTTP ' + web.status : job.checks.mode || 'HTTPS') : null),
+    ]);
     const vote = decision(result.latest);
     if (vote !== null)
       await c.query(
@@ -109,11 +120,11 @@ async function check(job: Job) {
 }
 async function deliver() {
   const { rows } = await db().query(`with candidate as (
- select e.id,t.host,t.email,a.locale from events e join targets t on e.target=t.id join accounts a on a.email=t.email
+ select e.id,t.host,case when e.kind='reminder' then coalesce((select s.member from monitor_shifts s join members m on m.owner=s.owner and m.email=s.member and m.role='operator' where s.owner=t.email and now()>=s.starts and now()<s.ends order by starts desc limit 1),t.email) else t.email end email,a.locale,t.policy->>'priority' priority from events e join targets t on e.target=t.id join accounts a on a.email=t.email
  where retry<=now() and notify and not paused and not monitor_muted(muted_from,muted_until,repeat_days,now()) and e.at>now()-interval '1 day'
  order by retry limit 4 for update of e skip locked)
  update events e set attempts=attempts+1,retry=now()+interval '2 minutes'
- from candidate c where c.id=e.id returning e.*,c.host,c.email,c.locale`);
+ from candidate c where c.id=e.id returning e.*,c.host,c.email,c.locale,c.priority`);
   await Promise.all(
     rows.map(async (e) => {
       const ja = e.locale === 'ja';
@@ -134,7 +145,7 @@ async function deliver() {
             tls: 'Certificate expiry',
             domain: 'Domain expiry',
           };
-      const subject = titles[e.kind] + ' · ' + e.host;
+      const subject = (e.priority === '3' ? '[P1] ' : e.priority === '1' ? '[P3] ' : '') + titles[e.kind] + ' · ' + e.host;
       try {
         await send(
           e.email,
@@ -156,7 +167,7 @@ async function deliver() {
 async function poll() {
   const { rows } = await db().query<Job>(`update targets t set lease=gen_random_uuid(),due=now()+interval '3 minutes'
  where id in (select id from targets where not paused and due<=now() order by due limit 8 for update skip locked)
- returning id,lease,host,checks,beat,browser_ms,minutes,latest,registration_due<=now() renew`);
+ returning id,lease,host,policy,checks,beat,browser_ms,minutes,latest,registration_due<=now() renew`);
   const checks = await Promise.allSettled(rows.map(check));
   if (checks.some((c) => c.status === 'rejected')) console.error('Monitor check failed');
   await escalate();
@@ -166,7 +177,8 @@ async function poll() {
 }
 async function cleanup() {
   await initializePush();
-  await db().query(`delete from login_history where at<now()-interval '90 days';
+  await db()
+    .query(`delete from monitor_audit where at<now()-interval '90 days';delete from monitor_shifts where ends<now()-interval '30 days';delete from login_history where at<now()-interval '90 days';
   delete from push_queue where retry<now()-interval '1 day';
   delete from sessions where expires<=now();
  delete from codes where issued<now()-interval '10 minutes';

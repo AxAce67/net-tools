@@ -1,9 +1,12 @@
+import type { Policy } from './monitorOps.ts';
 import { day } from './expiry.ts';
 
 import type { Region } from './agents.ts';
 export type Probe = { region: Region; status: number | null; ms: number | null; available: boolean };
 export type Reading = {
   failure?: string;
+  consecutiveFailures?: number;
+  consecutiveSuccesses?: number;
   info?: string;
   uncertain?: boolean;
   expectedMatch?: boolean;
@@ -21,6 +24,9 @@ export type EventKind = 'reminder' | 'down' | 'recovered' | 'dns' | 'tls' | 'dom
 export type Notice = { kind: EventKind; detail: string };
 export type Snapshot = Reading & { health: Health };
 export type Target = Operations & {
+  policy?: Partial<Policy>;
+  upstream?: string | null;
+  requested?: string;
   id: string;
   host: string;
   minutes: number;
@@ -30,9 +36,17 @@ export type Target = Operations & {
   channels: ('discord' | 'webhook')[];
   latest: Snapshot | null;
   days: { date: string; total: number; good: number; ms: number | null }[];
-  events: (Notice & { id: string; channels: Record<string, string>; at: number; delivery: 'sent' | 'pending' | 'failed' | 'off' })[];
+  events: (Notice & {
+    suppressed?: string;
+    id: string;
+    channels: Record<string, string>;
+    at: number;
+    delivery: 'sent' | 'pending' | 'failed' | 'off';
+  })[];
 };
 export type Dashboard = {
+  audit?: { at: string; actor: string; action: string; subject: string }[];
+  shifts?: { id: string; member: string; starts: string; ends: string }[];
   weekly?: boolean;
   escalation?: number;
   vapid?: string;
@@ -78,15 +92,25 @@ export function decision(r: Reading) {
   const vote = r.expectedMatch ?? (r.regions ? quorum(r.regions) : reachable(r.status));
   return vote === true && r.failure ? false : vote;
 }
-export function advance(before: Snapshot | null, reading: Reading) {
+export function advance(before: Snapshot | null, reading: Reading, policy: Partial<Policy> = {}) {
   const events: Notice[] = [];
   const result = decision(reading);
+  const consecutiveFailures =
+    result === false
+      ? (before?.consecutiveFailures ?? (before?.health === 'suspect' ? 1 : 0)) + 1
+      : result === null
+        ? (before?.consecutiveFailures ?? 0)
+        : 0;
+  const consecutiveSuccesses =
+    result === true ? (before?.consecutiveSuccesses ?? 0) + 1 : result === null ? (before?.consecutiveSuccesses ?? 0) : 0;
   const health: Health =
     result === null
       ? (before?.health ?? 'pending')
       : result
-        ? 'up'
-        : before?.health === 'suspect' || before?.health === 'down'
+        ? before?.health === 'down' && consecutiveSuccesses < (policy.recoveries ?? 1)
+          ? 'down'
+          : 'up'
+        : before?.health === 'down' || consecutiveFailures >= (policy.failures ?? 2)
           ? 'down'
           : 'suspect';
   if (result !== null && health === 'down' && before?.health !== 'down')
@@ -111,6 +135,8 @@ export function advance(before: Snapshot | null, reading: Reading) {
   }
   const latest: Snapshot = {
     ...reading,
+    consecutiveFailures,
+    consecutiveSuccesses,
     health,
     dns: reading.dns ?? before?.dns ?? null,
     tls: reading.tls ?? before?.tls ?? null,

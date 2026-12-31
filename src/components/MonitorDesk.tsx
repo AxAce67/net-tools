@@ -33,7 +33,10 @@ import {
   type Checks,
 } from '@/lib/monitor';
 import { useLocale } from '@/i18n/useLocale';
-import { StatusBadge, DailyHistory } from './MonitorStatus';
+import { Rows, Operations, Transfer } from './MonitorOperations';
+import { baseCheck } from '@/lib/monitorOps';
+import { MonthlyGoal } from './MonitorInsights';
+import { DailyHistory } from './MonitorStatus';
 import Picker from './Picker';
 import { pill } from './ui';
 
@@ -142,39 +145,73 @@ export function SignInOptions({ data, run, onBusy }: { data: Dashboard; run: Com
 
 export function CheckFields({ checks: c, set, locked }: { locked?: boolean; checks: Checks; set: (c: Checks) => void }) {
   const ja = useLocale() === 'ja';
-  const modes = [
-    'https',
-    'http',
-    'ping',
-    'tcp',
-    'heartbeat',
-    'tls',
-    'dns',
-    'dnssec',
-    'api',
-    'websocket',
-    'smtp',
-    'imap',
-    'ntp',
-    'udp',
-    'minecraft',
-    'propagation',
-    'bgp',
-    'domain',
-    'browser',
-  ];
+  const categories = [
+    ['Web', ['https', 'http', 'browser']],
+    ['API', ['api', 'websocket']],
+    [ja ? 'ネットワーク' : 'Network', ['ping', 'tcp', 'udp', 'bgp']],
+    [ja ? 'ドメインと DNS' : 'Domain and DNS', ['dns', 'dnssec', 'propagation', 'domain']],
+    ['TLS', ['tls']],
+    [ja ? 'サービス' : 'Services', ['smtp', 'imap', 'ntp', 'minecraft']],
+    [ja ? '定期処理' : 'Scheduled jobs', ['heartbeat']],
+  ] as const;
+  const modes = categories.flatMap(([group, values]) =>
+    values.map((value) => ({
+      group,
+      value,
+      label:
+        (
+          {
+            browser: ja ? 'ブラウザ' : 'Browser',
+            propagation: ja ? 'DNS 伝播' : 'DNS propagation',
+            domain: ja ? 'ドメイン期限' : 'Domain expiry',
+            udp: 'UDP (DNS)',
+            smtp: 'SMTP (TLS)',
+            imap: 'IMAP (TLS)',
+            minecraft: 'Minecraft Java',
+            websocket: 'WebSocket',
+            heartbeat: 'Heartbeat',
+          } as Record<string, string>
+        )[value] || value.toUpperCase(),
+    })),
+  );
   const web = c.mode === 'api' || c.mode === 'http' || c.mode === 'https';
   const regional = c.mode === 'propagation' || c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
   return (
     <div className="my-4 space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+        {!locked && (
+          <div className="flex w-full flex-wrap items-center gap-2">
+            <span className={sub}>{ja ? 'テンプレート' : 'Templates'}</span>
+            {(['https', 'api', 'smtp'] as const).map((mode, i) => (
+              <button
+                type="button"
+                key={mode}
+                className="rounded-full bg-muted px-4 py-2.5 text-sm hover:bg-accent"
+                onClick={async () => {
+                  if (
+                    (c.keyword || c.header || c.json || c.expected || c.path !== '/' || c.threshold || c.code) &&
+                    !(await askConfirm(ja ? '現在の監視条件を置き換えますか？' : 'Replace current conditions?'))
+                  )
+                    return;
+                  set({
+                    ...baseCheck,
+                    mode,
+                    ...(mode === 'api' ? { code: 200, path: '/health' } : mode === 'https' ? { threshold: 5000 } : {}),
+                  });
+                }}
+              >
+                {(ja ? ['Web サイト', 'API /health', 'メールサーバー'] : ['Website', 'API /health', 'Mail server'])[i]}
+              </button>
+            ))}
+          </div>
+        )}
         {ja ? '監視方法' : 'Method'}
         {locked ? (
           <strong>{c.mode.toUpperCase()}</strong>
         ) : (
           <Picker
             label={ja ? '監視方法' : 'Method'}
-            items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
+            items={modes}
             value={c.mode}
             onChange={(mode) =>
               set({
@@ -357,10 +394,10 @@ export function Samples({ t }: { t: Target }) {
   const max = Math.max(1, ...samples.flatMap((s) => s.regions?.map((r) => r.ms ?? 0) ?? [s.ms ?? 0]));
   const regions = samples.some((s) => s.regions) ? ['jp', 'us', 'sg'] : [''];
   return (
-    <section className={card}>
-      <h3 className="font-semibold">
-        {ja ? '応答時間 · 直近の測定' : 'Recent response times'} · {samples.length}
-      </h3>
+    <details className={card}>
+      <summary className="cursor-pointer font-semibold">
+        {ja ? '直近の測定を詳しく見る' : 'Recent sample details'} · {samples.length}
+      </summary>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <time>{new Date(samples[index].at).toLocaleString(ja ? 'ja' : 'en')}</time>
         <button className={action} disabled={matched < 0} onClick={() => selectSample('')}>
@@ -419,7 +456,7 @@ export function Samples({ t }: { t: Target }) {
           <time key={i}>{new Date(s.at).toLocaleTimeString(ja ? 'ja' : 'en')}</time>
         ))}
       </div>
-    </section>
+    </details>
   );
 }
 
@@ -704,68 +741,29 @@ export default function Desk({
                   </div>
                 </div>
                 <div className="rounded-3xl bg-card p-2">
-                  {folders.length > 0 && (
-                    <Picker
-                      label={ja ? 'グループ' : 'Group'}
-                      value={'g' + (folders.includes(folder) ? folder : '')}
-                      items={['', ...folders].map((value) => ({
-                        value: 'g' + value,
-                        label: value || (ja ? '全グループ' : 'All groups'),
-                      }))}
-                      onChange={(v) => choose(v.slice(1))}
-                    />
-                  )}
-                  <div className="hidden grid-cols-[2fr_1.1fr_2fr_1fr_1.1fr] gap-3 px-4 py-3 text-xs text-muted-foreground md:grid">
-                    {(ja
-                      ? ['監視対象', '状態', '過去30日', '稼働率', '応答時間']
-                      : ['Monitor', 'Status', '30 days', 'Uptime', 'Latency']
-                    ).map((n) => (
-                      <span key={n}>{n}</span>
-                    ))}
-                  </div>
-                  {list.map((t) => {
-                    const s = summary(t, now);
-                    return (
-                      <button
-                        key={t.id}
-                        onClick={() => open(t.id, 'summary')}
-                        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-3 py-4 text-left text-sm hover:bg-accent md:grid-cols-[2fr_1.1fr_2fr_1fr_1.1fr] md:px-4"
-                      >
-                        <span>
-                          <strong>{t.label || checkName(t)}</strong>
-                          <span className={'block ' + sub}>
-                            {t.label && checkName(t) + ' · '}
-                            {t.checks?.mode?.toUpperCase() || 'HTTPS'} {t.tags}
-                          </span>
-                        </span>
-                        <span className="max-md:text-right">
-                          <StatusBadge site={t} now={now} />
-                          {t.latest?.ms != null && (
-                            <span className="mt-1 block text-right text-xs tabular-nums text-muted-foreground md:hidden">
-                              {t.latest.ms} ms
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex gap-[2px]" aria-hidden>
-                          {s.days.map((d) => (
-                            <span
-                              key={d.date}
-                              title={d.date + ' · ' + d.good + '/' + d.total}
-                              className={
-                                'h-5 min-w-0 flex-1 rounded-sm ' +
-                                (!d.total ? 'bg-border' : d.total === d.good ? 'bg-good' : d.good ? 'bg-warn' : 'bg-bad')
-                              }
-                            />
-                          ))}
-                        </span>
-                        <span className="tabular-nums max-md:text-right">{s.rate}</span>
-                        <span className="hidden items-center justify-between tabular-nums md:flex">
-                          {t.latest?.ms != null ? t.latest.ms + ' ms' : '—'}
-                          <ChevronRight className="size-4" />
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <Rows
+                    key={data.workspace}
+                    filterControl={
+                      <>
+                        {folders.length > 0 && (
+                          <Picker
+                            label={ja ? 'グループ' : 'Group'}
+                            value={'g' + (folders.includes(folder) ? folder : '')}
+                            items={['', ...folders].map((value) => ({
+                              value: 'g' + value,
+                              label: value || (ja ? '全グループ' : 'All groups'),
+                            }))}
+                            onChange={(v) => choose(v.slice(1))}
+                          />
+                        )}
+                      </>
+                    }
+                    list={list}
+                    owner={owner}
+                    now={now}
+                    run={run}
+                    open={open}
+                  />
                   {!list.length && (
                     <div className="p-5 text-center text-sm">
                       <p>{ja ? '条件に合う監視対象はありません' : 'No matches'}</p>
@@ -791,6 +789,7 @@ export default function Desk({
             )}
           </>
         )}
+        {pageId === 0 && owner && <Transfer data={data} run={run} />}
         {pageId === 1 &&
           (!incidents.length ? (
             <p className="flex items-center gap-3 rounded-3xl bg-card p-6">
@@ -1117,10 +1116,16 @@ export default function Desk({
                   ))}
                 </dl>
                 <DailyHistory days={monthly.days} />
+                <MonthlyGoal t={t} good={monthly.good} total={monthly.total} now={now} previous={month !== '0'} />
               </section>
             );
           })}
-        {pageId === 6 && <MonitorTeam data={data} run={run} />}
+        {pageId === 6 && (
+          <>
+            <MonitorTeam data={data} run={run} />
+            <Operations data={data} run={run} />
+          </>
+        )}
         {pageId === 7 && (
           <>
             <section className={card}>
