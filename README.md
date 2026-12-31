@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, then `scripts/monitor-v4.sql` as the owner. Apply missing versions in order before deploying. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, then `scripts/monitor-v5.sql` as the owner. Apply missing versions in order before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -376,3 +376,26 @@ replayed idempotently and shown separately from regional uptime.
 Heartbeat intake, DNS and expiry checks, incident handling, alerts and
 the web UI still require the primary infrastructure. A standby reading
 does not trigger a duplicate notification or change the regional vote.
+
+
+### Monitor v5
+
+Apply the v5 migration before deploying the web, primary and standby images.
+DNS checks compare the full returned record value or check for presence.
+DNSSEC checks require an A answer with AD from the validating resolver.
+TLS verifies hostname, trust and expiry on port 443. These run on one
+worker. Per-region rates cover the latest 60 samples and exclude missing
+agent responses. The 30-day dashboard rate weights checks by count and
+excludes paused targets.
+
+Owners can opt into weekly uptime email, one reminder per unacknowledged
+incident and push notifications for the active browser session. The worker
+generates VAPID keys on first startup. Preserve MONITOR_SECRET across
+deployments for the encrypted private key, subscriptions and manual
+favorites/history backups. Successful sign-ins are retained for 90 days.
+The optional operations panel only shows aggregate counts to accounts
+explicitly listed in monitor_admins by the database owner.
+
+The /ja/status and /en/status pages show scheduler and database health.
+The combined public link contains the current set of published IDs.
+Revoking an ID removes it from all links. Regenerate a link to add sites.

@@ -78,3 +78,24 @@ test('monthly reports align UTC dates, measured uptime and incidents across a le
   assert.equal(current.downtime, 0);
   assert.equal(monthlyReport(target, now + 1000, 0).downtime, 1000);
 });
+
+import { validChecks, dnsMatches, checkName, type Checks } from './monitor.ts';
+test('DNS checks require known types and optionally compare full answers', () => {
+  const c: Checks = {
+    mode: 'dns',
+    record: 'MX',
+    port: 443,
+    keyword: '',
+    json: '',
+    expected: '10 mx.example.org',
+    path: '/',
+    threshold: 0,
+  };
+  assert.equal(validChecks(c), true);
+  assert.equal(validChecks({ ...c, record: undefined }), false);
+  assert.equal(checkName({ host: 'example.org', checks: c }), 'example.org · MX');
+  assert.equal(dnsMatches(['10 MX.example.org.'], c.expected), true);
+  assert.equal(dnsMatches(['110 mx.example.org.'], c.expected), false);
+  assert.equal(dnsMatches([], ''), false);
+  for (const mode of ['dnssec', 'tls'] as const) assert.equal(validChecks({ ...c, mode }), true);
+});

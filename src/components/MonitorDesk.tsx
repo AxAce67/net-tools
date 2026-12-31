@@ -1,4 +1,6 @@
 'use client';
+import MonitorPersonal, { AlertPreferences } from './MonitorPersonal';
+import Link from 'next/link';
 import MonitorTeam, { Incoming } from './MonitorTeam';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -18,6 +20,8 @@ import {
   Plus,
 } from 'lucide-react';
 import {
+  dnsTypes,
+  reachable,
   checkName,
   monitorLimit,
   displayState,
@@ -137,7 +141,7 @@ export function SignInOptions({ data, run, onBusy }: { data: Dashboard; run: Com
 
 export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Checks) => void }) {
   const ja = useLocale() === 'ja';
-  const modes = ['https', 'http', 'ping', 'tcp', 'heartbeat'];
+  const modes = ['https', 'http', 'ping', 'tcp', 'heartbeat', 'tls', 'dns', 'dnssec'];
   const web = c.mode === 'http' || c.mode === 'https';
   const regional = c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
   return (
@@ -149,7 +153,16 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
           items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
           value={c.mode}
           onChange={(mode) =>
-            set({ mode: mode as Checks['mode'], path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 })
+            set({
+              mode: mode as Checks['mode'],
+              record: mode === 'dns' ? 'A' : undefined,
+              path: '/',
+              port: 443,
+              keyword: '',
+              json: '',
+              expected: '',
+              threshold: 0,
+            })
           }
         />
       </div>
@@ -166,6 +179,41 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
               ? '監視ワーカーから測定（1拠点）'
               : 'Single worker check'}
       </p>
+      {c.mode === 'dns' && (
+        <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
+          <div className="grid gap-2 text-sm">
+            {ja ? 'レコード' : 'Record'}
+            <Picker
+              label={ja ? 'レコード' : 'Record'}
+              value={c.record || 'A'}
+              items={dnsTypes.map((value) => ({ value, label: value }))}
+              onChange={(record) => set({ ...c, record: record as Checks['record'], expected: '' })}
+            />
+          </div>
+          <label className="grid gap-2 text-sm">
+            {ja ? '期待する値（任意）' : 'Expected value (optional)'}
+            <input
+              className={field + ' text-base'}
+              value={c.expected}
+              onChange={(e) => set({ ...c, expected: e.target.value })}
+              maxLength={120}
+              placeholder={ja ? '空欄ならレコードの存在を確認' : 'Leave blank to check presence'}
+            />
+          </label>
+        </div>
+      )}
+      {c.mode === 'dnssec' && (
+        <p className={sub}>
+          {ja
+            ? 'A レコードの応答で検証リゾルバーの AD フラグを確認します。'
+            : 'Require a signed A answer with the validating resolver’s AD flag.'}
+        </p>
+      )}
+      {c.mode === 'tls' && (
+        <p className={sub}>
+          {ja ? '443 番ポートで証明書の信頼性、ホスト名、有効期限を確認します。' : 'Check TLS trust, hostname and expiry on port 443.'}
+        </p>
+      )}
       {c.mode === 'tcp' && (
         <Picker
           label="Port"
@@ -229,7 +277,9 @@ export function Samples({ t }: { t: Target }) {
   const regions = samples.some((s) => s.regions) ? ['jp', 'us', 'sg'] : [''];
   return (
     <section className={card}>
-      <h3 className="font-semibold">{ja ? '応答時間 · 直近の測定' : 'Recent response times'}</h3>
+      <h3 className="font-semibold">
+        {ja ? '応答時間 · 直近の測定' : 'Recent response times'} · {samples.length}
+      </h3>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <time>{new Date(samples[index].at).toLocaleString(ja ? 'ja' : 'en')}</time>
         <button className={action} disabled={matched < 0} onClick={() => selectSample('')}>
@@ -239,11 +289,23 @@ export function Samples({ t }: { t: Target }) {
       {regions.map((region, i) => {
         const series = samples.map((s) => ({ at: s.at, ms: region ? s.regions?.find((r) => r.region === region)?.ms : s.ms }));
 
+        const observed = samples.flatMap((s) => s.regions?.filter((r) => r.region === region && r.available) ?? []);
+        const good = observed.filter((r) => reachable(r.status)).length;
         return (
           <div key={region}>
             <p className={sub}>
-              {region ? (ja ? ['大阪', 'フェニックス', 'シンガポール'] : ['Osaka', 'Phoenix', 'Singapore'])[i] : 'Worker'} ·{' '}
-              {series[index]?.ms ?? '—'} ms
+              {region
+                ? (ja ? ['大阪', 'フェニックス', 'シンガポール'] : ['Osaka', 'Phoenix', 'Singapore'])[i]
+                : ja
+                  ? '測定ワーカー'
+                  : 'Worker'}{' '}
+              · {series[index]?.ms ?? '—'} ms
+              {!!observed.length && (
+                <span className="float-right text-xs tabular-nums">
+                  {ja ? '成功率 ' : 'Success '}
+                  {((100 * good) / observed.length).toFixed(1)}% · {good}/{observed.length}
+                </span>
+              )}
             </p>
             <div className="mt-2 flex h-14 items-end gap-px">
               {series.map((s, j) => (
@@ -359,6 +421,10 @@ export default function Desk({
         [checkName(t), t.checks?.mode || 'https', t.label, t.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1));
+  const checked = data.targets.filter((t) => !t.paused);
+  const counts = checked
+    .map((t) => summary(t, now))
+    .reduce((a, b) => ({ good: a.good + b.good, total: a.total + b.total }), { good: 0, total: 0 });
   const date = (s: string) => new Date(s).toLocaleString(ja ? 'ja' : 'en');
   const create = owner && data.targets.length < monitorLimit && (
     <button
@@ -436,6 +502,9 @@ export default function Desk({
             );
           })}
         </nav>
+        <Link className="hidden px-4 text-sm text-primary lg:block" href={'/' + (ja ? 'ja' : 'en') + '/status'}>
+          {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+        </Link>
       </div>
       <div className="min-w-0 space-y-3">
         <div className="max-lg:sr-only max-lg:mb-0 flex items-center gap-2">
@@ -465,6 +534,29 @@ export default function Desk({
               <p role="status" className="rounded-2xl bg-muted p-4 text-sm">
                 {ja ? '監視ワーカーの更新を確認できません。' : 'Waiting for worker heartbeat.'}
               </p>
+            )}
+            {!!data.targets.length && (
+              <dl className="grid grid-cols-2 gap-y-4 rounded-3xl bg-card px-5 py-4 sm:grid-cols-4 sm:p-6">
+                {[
+                  [ja ? '正常' : 'Operational', checked.filter((t) => state(t) === 'up').length, 'text-good'],
+                  [
+                    ja ? '要確認' : 'Review',
+                    checked.filter((t) => group(t) === 1).length,
+                    checked.some((t) => group(t) === 1) ? 'text-warn' : '',
+                  ],
+                  [ja ? '未復旧の障害' : 'Open incidents', active.length, active.length ? 'text-bad' : ''],
+                  [
+                    ja ? '稼働率 · 30日' : '30-day uptime',
+                    counts.total ? ((counts.good * 100) / counts.total).toFixed(2) + '%' : '—',
+                    '',
+                  ],
+                ].map(([label, value, tone]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd className={'mt-1 text-2xl font-semibold tabular-nums ' + tone}>{value}</dd>
+                  </div>
+                ))}
+              </dl>
             )}
             {!!active.length && (
               <button
@@ -604,24 +696,61 @@ export default function Desk({
                   >
                     {i.ended ? (ja ? '復旧済み' : 'Resolved') : i.ack ? (ja ? '対応中' : 'In progress') : ja ? '未対応' : 'Open'}
                   </span>
-                  <time className={sub}>{date(i.started)}</time>
+                  <span className={sub}>
+                    {ja ? '継続時間 ' : 'Duration '}
+                    {Math.max(0, Math.floor(((i.ended ? Date.parse(i.ended) : now) - Date.parse(i.started)) / 60000))}
+                    {ja ? ' 分' : ' min'}
+                  </span>
                 </div>
                 <button className="text-left font-semibold text-primary hover:underline" onClick={() => open(t.id, 'summary')}>
                   {t.label && <span className="block text-foreground">{t.label}</span>}
                   {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'} →
                 </button>
-                <p className="text-sm">{i.reason}</p>
-                {i.ack ? (
-                  <p>
-                    {date(i.ack)} · {i.assignee} · {ja ? '対応開始' : 'Acknowledged'}
-                  </p>
-                ) : (
-                  !i.ended &&
-                  data.role !== 'viewer' && (
-                    <button className="primary-action" onClick={() => void run('ack', { id: i.id })}>
-                      {ja ? '対応を開始' : 'Acknowledge'}
-                    </button>
-                  )
+                <ol className="space-y-4 border-l border-border pl-4 ml-1">
+                  {[
+                    { at: i.started, title: (ja ? '障害発生' : 'Outage') + ' · ' + i.reason, tone: 'text-bad', note: null },
+                    ...(i.ack
+                      ? [
+                          {
+                            at: i.ack,
+                            title: (ja ? '対応開始' : 'Acknowledged') + ' · ' + i.assignee,
+                            tone: 'text-primary',
+                            note: null,
+                          },
+                        ]
+                      : []),
+                    ...(i.escalated
+                      ? [{ at: i.escalated, title: ja ? '再通知を予約' : 'Reminder queued', tone: 'text-warn', note: null }]
+                      : []),
+                    ...(i.ended ? [{ at: i.ended, title: ja ? '復旧' : 'Recovered', tone: 'text-good', note: null }] : []),
+                    ...i.notes.map((n) => ({
+                      at: n.at,
+                      title: n.author + ' · ' + (n.shared ? (ja ? '公開用' : 'Public') : ja ? '内部用' : 'Internal'),
+                      tone: 'text-muted-foreground',
+                      note: n,
+                    })),
+                  ]
+                    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+                    .map(({ at, title, tone, note }) => (
+                      <li key={at + title} className="relative text-sm">
+                        <span aria-hidden className={'absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-current ' + tone} />
+                        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                          <span className={'font-medium ' + tone}>{title}</span>
+                          <time className="text-xs text-muted-foreground">{date(at)}</time>
+                        </div>
+                        {note && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-muted p-3">{note.body}</p>}
+                        {owner && note?.shared && (
+                          <button className={action} onClick={() => void run('withdraw', { id: i.id, at })}>
+                            {ja ? '掲載を取り下げる' : 'Withdraw update'}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                </ol>
+                {!i.ack && !i.ended && data.role !== 'viewer' && (
+                  <button className="primary-action" onClick={() => void run('ack', { id: i.id })}>
+                    {ja ? '対応を開始' : 'Acknowledge'}
+                  </button>
                 )}
                 {owner && !i.ended && !t.paused && (t.notify || t.channels.length > 0) && (
                   <button
@@ -640,24 +769,6 @@ export default function Desk({
                     {ja ? '再通知' : 'Send reminder'}
                   </button>
                 )}
-                {i.ended && (
-                  <p className="text-good">
-                    {date(i.ended)} · {ja ? '復旧' : 'Recovered'}
-                  </p>
-                )}
-                {i.notes.map((n) => (
-                  <div key={n.at} className="rounded-xl bg-muted p-3">
-                    <p className={sub}>
-                      {date(n.at)} · {n.author} · {n.shared ? (ja ? '公開用' : 'Public') : ja ? '内部用' : 'Internal'}
-                    </p>
-                    <p className="whitespace-pre-wrap">{n.body}</p>
-                    {owner && n.shared && (
-                      <button className={action} onClick={() => void run('withdraw', { id: i.id, at: n.at })}>
-                        {ja ? '掲載を取り下げる' : 'Withdraw update'}
-                      </button>
-                    )}
-                  </div>
-                ))}
                 {data.role !== 'viewer' && (
                   <form
                     onSubmit={async (e) => {
@@ -669,14 +780,24 @@ export default function Desk({
                       if (await run('note', { id: i.id, body: d.get('body'), shared })) f.reset();
                     }}
                   >
-                    <textarea
-                      name="body"
-                      aria-label={ja ? '対応メモ' : 'Incident note'}
-                      required
-                      maxLength={800}
-                      className={field + ' py-3 text-base'}
-                      placeholder={ja ? '対応メモ・原因・復旧報告' : 'Update, cause or resolution'}
-                    />
+                    <label className="block text-sm font-medium">
+                      {i.ended ? (ja ? '事後報告' : 'Postmortem') : ja ? '対応メモ' : 'Update'}
+                      <textarea
+                        name="body"
+                        required
+                        maxLength={800}
+                        className={field + ' mt-2 py-3 text-base font-normal'}
+                        placeholder={
+                          i.ended
+                            ? ja
+                              ? '原因・影響範囲・復旧作業・再発防止策'
+                              : 'Cause, impact, resolution and prevention'
+                            : ja
+                              ? '対応メモ・調査状況'
+                              : 'Investigation update'
+                        }
+                      />
+                    </label>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {owner && t.publication && (
                         <label className="text-sm">
@@ -690,6 +811,30 @@ export default function Desk({
               </section>
             ))
           ))}
+        {pageId === 5 && <AlertPreferences data={data} run={run} />}
+        {pageId === 2 && data.targets.filter((t) => t.publication).length > 1 && (
+          <section className={card}>
+            <h2 className="font-semibold">{ja ? '公開中のサービスをまとめて表示' : 'All public services'}</h2>
+            <p className={sub}>
+              {ja
+                ? '現在公開中の監視対象を1つのリンクにまとめます。追加公開した場合はリンクを再取得してください。'
+                : 'This link includes currently published monitors. Get a new link after publishing additional monitors.'}
+            </p>
+            <Link
+              className="quiet-action"
+              target="_blank"
+              rel="noreferrer"
+              href={
+                '/' +
+                (ja ? 'ja' : 'en') +
+                '/status?site=' +
+                data.targets.flatMap((t) => (t.publication ? [t.publication] : [])).join(',')
+              }
+            >
+              {ja ? 'まとめて開く ↗' : 'Open combined page ↗'}
+            </Link>
+          </section>
+        )}
         {[2, 3, 4, 5].includes(pageId) && !data.targets.length && empty}
         {[2, 5].includes(pageId) && !!data.targets.length && (
           <p className={sub}>
@@ -973,6 +1118,13 @@ export default function Desk({
               <h3 className="font-semibold">{ja ? '読み取り専用 API' : 'Read-only API'}</h3>
               <code className="block text-sm">GET /api/monitor/summary</code>
               <p className={sub}>Authorization: Bearer &lt;key&gt;</p>
+              {data.usage && (
+                <p className={sub}>
+                  {ja ? '利用回数 ' : 'Requests '}
+                  {data.usage.calls} · {ja ? '最終利用 ' : 'Last used '}
+                  {data.usage.last ? date(data.usage.last) : '—'}
+                </p>
+              )}
               <button
                 className="quiet-action"
                 onClick={() => {
@@ -988,6 +1140,7 @@ export default function Desk({
                 </button>
               )}
             </section>
+            <MonitorPersonal data={data} run={run} />
             {account}
           </>
         )}

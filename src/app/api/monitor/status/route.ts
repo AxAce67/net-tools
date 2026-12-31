@@ -5,7 +5,9 @@ import { db } from '@/lib/server/monitor/store';
 export async function GET(req: NextRequest) {
   if (rateLimited(req, { name: 'monitor-public', limit: 120, windowMs: 60000 })) return fail('limit', 429);
   const id = req.nextUrl.searchParams.get('site');
-  if (!id || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) return fail('missing', 404);
+  const ids = [...new Set(id?.split(',') || [])];
+  if (!ids.length || ids.length > 25 || ids.some((value) => !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)))
+    return fail('missing', 404);
   try {
     // A separate projection keeps DNS, certificate details, owners and delivery settings private.
     const { rows } = await db().query(
@@ -19,10 +21,10 @@ export async function GET(req: NextRequest) {
  coalesce((select json_agg(e order by e.at desc) from
  (select floor(extract(epoch from at)*1000)::bigint as "at",kind from events
  where target=t.id and kind in ('down','recovered') and at>now()-interval '90 days' order by at desc limit 50) e),'[]') events
- from targets t where publication=$1`,
-      [id],
+ from targets t where publication=any($1::uuid[]) order by array_position($1::uuid[],publication)`,
+      [ids],
     );
-    return rows.length ? ok(rows[0]) : fail('missing', 404);
+    return rows.length ? ok(ids.length === 1 ? rows[0] : { sites: rows }) : fail('missing', 404);
   } catch {
     return fail('unavailable', 503);
   }

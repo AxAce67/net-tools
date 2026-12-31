@@ -995,13 +995,15 @@ export default function ServerMonitor() {
                     )}
                   </dl>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    {checks.mode === 'tcp'
-                      ? 'TCP ' + checks.port
-                      : ['http', 'https'].includes(checks.mode)
-                        ? [checks.path, checks.keyword, checks.json && checks.json + ' = ' + checks.expected]
-                            .filter(Boolean)
-                            .join(' · ')
-                        : ''}{' '}
+                    {checks.mode === 'dns'
+                      ? [checks.record, checks.expected].filter(Boolean).join(' · ')
+                      : checks.mode === 'tcp'
+                        ? 'TCP ' + checks.port
+                        : ['http', 'https'].includes(checks.mode)
+                          ? [checks.path, checks.keyword, checks.json && checks.json + ' = ' + checks.expected]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : ''}{' '}
                     {checks.mode !== 'heartbeat' && !!checks.threshold && '≤ ' + checks.threshold + ' ms'}
                   </p>
                   <p className="mt-2 text-sm">
@@ -1022,6 +1024,14 @@ export default function ServerMonitor() {
           )}
         </>
       )}
+      <Link
+        className={
+          'inline-flex min-h-11 items-center px-2 text-sm text-primary ' + (data?.email && !current && !adding ? 'lg:hidden' : '')
+        }
+        href={'/' + locale + '/status'}
+      >
+        {ja ? '監視基盤の稼働状況' : 'Platform health'} ↗
+      </Link>
       {legacy && (
         <More label={ja ? '以前の端末内データ' : 'Previous local data'}>
           <p className="mb-3 text-sm">

@@ -1,5 +1,7 @@
 import { connect } from 'node:net';
-import { matches, validChecks, type Checks, type Probe } from '../../monitor';
+import { connect as tlsConnect } from 'node:tls';
+import { answer, only } from '../doh';
+import { dnsMatches, matches, validChecks, type Checks, type Probe } from '../../monitor';
 import { safeFetch, discard, readLimited, resolvePublic } from '../safeNet';
 import { askAll } from '../agents';
 import { pingReply } from '../agentClient';
@@ -36,7 +38,30 @@ export async function measure(
   } else if (!single && c.mode === 'https' && c.path === '/' && !c.keyword && !c.json) result = await standard(host);
   else
     try {
-      if (c.mode === 'tcp') {
+      if (c.mode === 'dns' || c.mode === 'dnssec') {
+        const type = c.mode === 'dns' ? c.record! : 'A';
+        const reply = await answer(host, type);
+        const values = only(reply, type).map((r) => r.data);
+        const good = reply.status === 0 && (c.mode === 'dnssec' ? reply.ad && values.length > 0 : dnsMatches(values, c.expected));
+        if (good) result.status = 200;
+        else result.failure = c.mode === 'dnssec' ? 'DNSSEC · A' : 'DNS · ' + type;
+      } else if (c.mode === 'tls') {
+        const [address] = await resolvePublic(host);
+        result.tls = await new Promise<number>((resolve, reject) => {
+          const socket = tlsConnect({ host: address.address, servername: host, port: 443, rejectUnauthorized: true });
+          const timeout = setTimeout(() => socket.destroy(Error('timeout')), 7500);
+          socket.once('close', () => clearTimeout(timeout));
+          socket.once('error', reject);
+          socket.once('close', () => reject(Error('TLS closed')));
+          socket.once('secureConnect', () => {
+            const expires = Date.parse(socket.getPeerCertificate().valid_to);
+            if (Number.isFinite(expires)) resolve(expires);
+            else reject(Error('TLS expiry'));
+            socket.destroy();
+          });
+        });
+        result.status = 200;
+      } else if (c.mode === 'tcp') {
         const [address] = await resolvePublic(host);
         await new Promise<void>((resolve, reject) => {
           const socket = connect({ host: address.address, port: c.port, signal: AbortSignal.timeout(7500) });

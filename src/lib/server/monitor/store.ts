@@ -61,7 +61,14 @@ export const providers = () =>
   );
 export async function dashboard(email: string, token = '', workspace = email) {
   const profile = await db().query(
-    `select name,mfa,
+    `select name,mfa,weekly,escalation,
+ (select public_key from monitor_vapid where id=1) vapid,
+ (select at from monitor_backup where email=$1) backup,
+ (select json_build_object('created',created,'last',last_used,'calls',calls) from access_keys where email=$1) usage,
+ array(select json_build_object('at',at,'device',device) from login_history where email=$1 and at>now()-interval '90 days' order by at desc limit 10) logins,
+ case when exists(select 1 from monitor_admins where email=$1) then json_build_object(
+ 'accounts',(select count(*) from accounts),'monitors',(select count(*) from targets),'incidents',(select count(*) from incidents where ended is null),
+ 'overdue',(select count(*) from targets where not paused and due<now()-interval '3 minutes'),'queued',(select count(*) from events where retry is not null and at>now()-interval '1 day')) end admin,
  (select at from scheduler where id=1) worker,
  (select at from scheduler where id=2) standby,
  array(select json_build_object('owner',owner,'role',role,'expires',sent+interval '7 days') from invitations where email=$1 and sent>now()-interval '7 days') invitations,
@@ -82,7 +89,7 @@ export async function dashboard(email: string, token = '', workspace = email) {
     `SELECT id,host,minutes,paused,notify,latest,publication,label,tags,checks,muted_from,muted_until,heartbeat is not null hasbeat,
  array(select json_build_object('at',at,'good',good,'ms',ms) from standby_samples where target=t.id order by at desc limit 60) as "standbySamples",
  array(select json_build_object('at',at,'regions',regions,'ms',ms) from samples where target=t.id order by at desc limit 60) samples,
- array(select json_build_object('id',i.id,'started',started,'ended',ended,'reason',reason,'ack',ack,'assignee',assignee,
+ array(select json_build_object('id',i.id,'started',started,'ended',ended,'reason',reason,'escalated',escalated,'ack',ack,'assignee',assignee,
  'notes',array(select json_build_object('body',body,'author',author,'at',at,'shared',shared) from notes where incident=i.id order by at desc limit 50))
  from incidents i where target=t.id order by started desc limit 100) incidents,
  array(select channel from endpoints where target=t.id order by channel) channels,

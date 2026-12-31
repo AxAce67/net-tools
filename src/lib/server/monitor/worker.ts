@@ -1,3 +1,4 @@
+import { initializePush, weeklyReports, deliverPush, escalate } from './dispatch';
 import { measure } from './probes';
 import { advance, decision, type Checks, quorum, reachable, type Snapshot, type Probe } from '@/lib/monitor';
 import { askAll } from '../agents';
@@ -150,12 +151,16 @@ async function poll() {
  returning id,lease,host,checks,beat,minutes,latest,registration_due<=now() renew`);
   const checks = await Promise.allSettled(rows.map(check));
   if (checks.some((c) => c.status === 'rejected')) console.error('Monitor check failed');
-  await Promise.all([deliver(), deliverHooks()]);
+  await escalate();
+  await Promise.all([deliver(), deliverHooks(), deliverPush()]);
   if (checks.every((c) => c.status === 'fulfilled'))
     await db().query('insert into scheduler values(1,now()) on conflict(id) do update set at=now()');
 }
 async function cleanup() {
-  await db().query(`delete from sessions where expires<=now();
+  await initializePush();
+  await db().query(`delete from login_history where at<now()-interval '90 days';
+  delete from push_queue where retry<now()-interval '1 day';
+  delete from sessions where expires<=now();
  delete from codes where issued<now()-interval '10 minutes';
  delete from daily where date<(now() at time zone 'UTC')::date-89;
  delete from events where at<now()-interval '90 days';
@@ -164,6 +169,7 @@ async function cleanup() {
 export function startMonitoring(standalone = false) {
   if (!configured()) return;
   let nextCleanup = 0;
+  let sendingReport = false;
   const run = async () => {
     try {
       if (Date.now() >= nextCleanup) {
@@ -171,6 +177,14 @@ export function startMonitoring(standalone = false) {
         nextCleanup = Date.now() + 3600000;
       }
       await poll();
+      if (!sendingReport) {
+        sendingReport = true;
+        void weeklyReports()
+          .catch(() => console.error('Weekly reports unavailable'))
+          .finally(() => {
+            sendingReport = false;
+          });
+      }
     } catch {
       console.error('Monitor scheduler failed');
     } finally {

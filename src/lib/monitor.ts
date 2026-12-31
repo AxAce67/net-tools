@@ -30,6 +30,14 @@ export type Target = Operations & {
   events: (Notice & { channels: Record<string, string>; at: number; delivery: 'sent' | 'pending' | 'failed' | 'off' })[];
 };
 export type Dashboard = {
+  weekly?: boolean;
+  escalation?: number;
+  vapid?: string;
+  logins?: { at: string; device: string }[];
+  usage?: { created: string; calls: number; last: string | null };
+  backup?: string;
+  admin?: { accounts: number; monitors: number; incidents: number; overdue: number; queued: number };
+
   pending?: boolean;
   name?: string;
   mfa?: boolean;
@@ -121,8 +129,10 @@ export function displayState(t: PublicSite | Target, now: number) {
   return s.health;
 }
 
+export const dnsTypes = ['A', 'AAAA', 'MX', 'NS', 'CNAME', 'CAA'] as const;
 export type Checks = {
-  mode: 'https' | 'http' | 'tcp' | 'ping' | 'heartbeat';
+  record?: (typeof dnsTypes)[number];
+  mode: 'https' | 'http' | 'tcp' | 'ping' | 'heartbeat' | 'dns' | 'tls' | 'dnssec';
   port: number;
   path: string;
   keyword: string;
@@ -131,6 +141,7 @@ export type Checks = {
   threshold: number;
 };
 export type Incident = {
+  escalated?: string;
   id: string;
   started: string;
   ended: string | null;
@@ -153,7 +164,8 @@ export type Operations = {
 export function validChecks(v: Checks) {
   return (
     !!v &&
-    ['https', 'http', 'tcp', 'ping', 'heartbeat'].includes(v.mode) &&
+    ['https', 'http', 'tcp', 'ping', 'heartbeat', 'tls', 'dns', 'dnssec'].includes(v.mode) &&
+    (v.mode !== 'dns' || (!!v.record && dnsTypes.includes(v.record))) &&
     [80, 443, 587, 993, 465, 853].includes(v.port) &&
     typeof v.path === 'string' &&
     /^\/(?!\/)[^\\\s#]{0,200}$/.test(v.path) &&
@@ -164,6 +176,11 @@ export function validChecks(v: Checks) {
     v.threshold <= 60000
   );
 }
+export function dnsMatches(records: string[], expected: string) {
+  const normalize = (s: string) => s.trim().toLowerCase().replace(/\.$/, '');
+  return records.length > 0 && (!expected.trim() || records.some((x) => normalize(x) === normalize(expected)));
+}
+
 export function matches(body: string, c: Checks) {
   if (c.keyword && !body.includes(c.keyword)) return false;
   if (!c.json) return true;
@@ -207,7 +224,18 @@ export function monthlyReport(t: Pick<Target, 'days' | 'incidents'>, now: number
 export const monitorLimit = 25;
 export function checkName(t: Pick<Target, 'checks' | 'host'>) {
   const c = t.checks;
-  return t.host + (c?.mode === 'tcp' ? ':' + c.port : c?.mode === 'https' || c?.mode === 'http' ? (c.path === '/' ? '' : c.path) : '');
+  return (
+    t.host +
+    (c?.mode === 'dns'
+      ? ' · ' + c.record
+      : c?.mode === 'tcp'
+        ? ':' + c.port
+        : c?.mode === 'https' || c?.mode === 'http'
+          ? c.path === '/'
+            ? ''
+            : c.path
+          : '')
+  );
 }
 export function addressOf(v: unknown) {
   const s = typeof v === 'string' ? v.trim().toLowerCase() : '';

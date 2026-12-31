@@ -96,3 +96,14 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(fetch(r).catch(async () => (await caches.match(r, { ignoreVary: true })) || Response.error()));
   }
 });
+
+self.addEventListener('push', event => {
+  const {host,kind,locale} = event.data.json();
+  const ja = locale === 'ja';
+  const labels = ja ? {down:'障害発生', recovered:'復旧', reminder:'障害の再通知'} : {down:'Down', recovered:'Recovered', reminder:'Incident reminder'};
+  event.waitUntil(self.registration.showNotification('net.aki.sh · '+labels[kind], {body:host, data:{ja}}));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow((event.notification.data?.ja?'/ja':'/en')+'/monitor#incidents'));
+});

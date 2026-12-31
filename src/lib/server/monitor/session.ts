@@ -25,7 +25,7 @@ export async function identity(req: NextRequest) {
 export async function issue(req: NextRequest, email: string, second = false, passkey = false) {
   const token = randomBytes(32).toString('hex');
   const { rows } = await db().query(
-    `insert into sessions(digest,email,expires,device,pending) select $1,email,now()+case when mfa and not $3 then interval '5 minutes' else interval '30 days' end,$4,mfa and not $3 from accounts where email=$2 and not (mfa and $5 and not $3) returning pending`,
+    `with issued as (insert into sessions(digest,email,expires,device,pending) select $1,email,now()+case when mfa and not $3 then interval '5 minutes' else interval '30 days' end,$4,mfa and not $3 from accounts where email=$2 and not (mfa and $5 and not $3) returning pending,email,device), logged as (insert into login_history(email,device) select email,device from issued where not pending) select pending from issued`,
     [digest(token), email, second, req.headers.get('user-agent')?.slice(0, 160) || '', passkey],
   );
   if (!rows.length) throw Error('second');

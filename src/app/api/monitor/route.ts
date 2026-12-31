@@ -102,7 +102,12 @@ export async function POST(req: NextRequest) {
       return session(ok(anonymous));
     }
     let secret: string | undefined;
-    if (action === 'profile' && typeof b.name === 'string')
+    if (action === 'preferences' && typeof b.weekly === 'boolean' && [0, 15, 30, 60].includes(b.escalation)) {
+      await db().query(
+        "update accounts set weekly=$2,report_due=case when $2 then coalesce(report_due,now()+interval '7 days') end,escalation=$3 where email=$1",
+        [email, b.weekly, b.escalation],
+      );
+    } else if (action === 'profile' && typeof b.name === 'string')
       await db().query('update accounts set name=$2 where email=$1', [email, b.name.trim().slice(0, 50)]);
     else if (action === 'device')
       await db().query('delete from sessions where email=$1 and id=$2 and digest<>$3', [email, id, digest(token)]);
@@ -126,7 +131,7 @@ export async function POST(req: NextRequest) {
       if (b.value === true) {
         secret = randomBytes(32).toString('hex');
         await db().query(
-          'insert into access_keys(token,email) values($1,$2) on conflict(email) do update set token=$1,created=now()',
+          'insert into access_keys(token,email) values($1,$2) on conflict(email) do update set token=$1,created=now(),calls=0,last_used=null',
           [digest(secret), email],
         );
       } else await db().query('delete from access_keys where email=$1', [email]);
@@ -285,7 +290,7 @@ export async function POST(req: NextRequest) {
       if (!host || ![5, 15, 60].includes(b.minutes)) return fail('host');
       if (rateLimited(req, { name: 'monitor-add', limit: 10, windowMs: 600000 })) return fail('limit', 429);
       try {
-        await assertPublic(host);
+        if (!['dns', 'dnssec'].includes(b.checks?.mode)) await assertPublic(host);
       } catch {
         return fail('host');
       }

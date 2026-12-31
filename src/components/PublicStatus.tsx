@@ -7,7 +7,7 @@ import { MonitorStatus } from './MonitorStatus';
 export default function PublicStatus({ site }: { site: string }) {
   const locale = useLocale(),
     ja = locale === 'ja';
-  const [state, set] = useState<{ data?: PublicSite; time: number; missing?: boolean } | null>(null);
+  const [state, set] = useState<{ data?: PublicSite | { sites: PublicSite[] }; time: number; missing?: boolean } | null>(null);
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -35,29 +35,33 @@ export default function PublicStatus({ site }: { site: string }) {
       <h1 className="text-2xl font-semibold tracking-tight">{ja ? '稼働状況' : 'Service status'}</h1>
       {data && state ? (
         <>
-          <MonitorStatus site={data} now={state.time} />
-          {data.updates?.map((n) => (
-            <article key={n.at} className="rounded-3xl bg-card p-5">
-              <time className="text-xs text-muted-foreground">{new Date(n.at).toLocaleString(locale)}</time>
-              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
-            </article>
+          {('sites' in data ? data.sites : [data]).map((data, index) => (
+            <div key={index} className="space-y-3">
+              <MonitorStatus site={data} now={state.time} />
+              {data.updates?.map((n) => (
+                <article key={n.at} className="rounded-3xl bg-card p-5">
+                  <time className="text-xs text-muted-foreground">{new Date(n.at).toLocaleString(locale)}</time>
+                  <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
+                </article>
+              ))}
+              <section className="rounded-3xl bg-card p-5">
+                <h2 className="mb-2 text-lg font-semibold">{ja ? '障害・復旧履歴' : 'Incident history'}</h2>
+                {!data.events.length && (
+                  <p className="text-sm text-muted-foreground">
+                    {ja ? '過去90日間に記録された障害はありません。' : 'No incidents recorded in the last 90 days.'}
+                  </p>
+                )}
+                {data.events.map((e, i) => (
+                  <div key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                    <strong className={e.kind === 'down' ? 'text-bad' : 'text-good'}>
+                      {e.kind === 'down' ? (ja ? '障害発生' : 'Outage') : ja ? '復旧' : 'Recovered'}
+                    </strong>
+                    <time>{new Date(e.at).toLocaleString(locale)}</time>
+                  </div>
+                ))}
+              </section>
+            </div>
           ))}
-          <section className="rounded-3xl bg-card p-5">
-            <h2 className="mb-2 text-lg font-semibold">{ja ? '障害・復旧履歴' : 'Incident history'}</h2>
-            {!data.events.length && (
-              <p className="text-sm text-muted-foreground">
-                {ja ? '過去90日間に記録された障害はありません。' : 'No incidents recorded in the last 90 days.'}
-              </p>
-            )}
-            {data.events.map((e, i) => (
-              <div key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-                <strong className={e.kind === 'down' ? 'text-bad' : 'text-good'}>
-                  {e.kind === 'down' ? (ja ? '障害発生' : 'Outage') : ja ? '復旧' : 'Recovered'}
-                </strong>
-                <time>{new Date(e.at).toLocaleString(locale)}</time>
-              </div>
-            ))}
-          </section>
           <p className="px-1 text-sm text-muted-foreground">
             {ja
               ? '複数拠点での監視は2拠点以上の判定が一致した測定を集計します。2回連続で失敗した場合に障害として記録します。表示は毎分更新されます。'
