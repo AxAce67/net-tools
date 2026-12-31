@@ -178,7 +178,7 @@ export function matches(body: string, c: Checks) {
     return false;
   }
 }
-export function summary(t: Target, now: number, period = 30) {
+export function summary(t: Pick<Target, 'days'>, now: number, period = 30) {
   const days = Array.from({ length: period }, (_, i) => {
     const date = new Date(now - (period - i - 1) * day).toISOString().slice(0, 10);
     return t.days.find((d) => d.date === date) ?? { date, good: 0, total: 0, ms: null };
@@ -186,6 +186,22 @@ export function summary(t: Target, now: number, period = 30) {
   const total = days.reduce((n, d) => n + d.total, 0),
     good = days.reduce((n, d) => n + d.good, 0);
   return { days, total, good, rate: total ? ((100 * good) / total).toFixed(2) + '%' : '—' };
+}
+
+export function monthlyReport(t: Pick<Target, 'days' | 'incidents'>, now: number, offset: 0 | 1) {
+  const d = new Date(now);
+  const since = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - offset, 1);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - offset + 1, 1);
+  const until = Math.min(now, next);
+  const incidents = t.incidents?.filter((i) => Date.parse(i.started) < until && (!i.ended || Date.parse(i.ended) > since)) || [];
+  const downtime = incidents.reduce(
+    (sum, i) => sum + Math.min(i.ended ? Date.parse(i.ended) : now, until) - Math.max(since, Date.parse(i.started)),
+    0,
+  );
+  // Include today even at exactly midnight. The previous UTC month ends just before the next month starts.
+  const last = Math.min(now, next - 1);
+  const monthly = summary(t, last, Math.floor((last - since) / day) + 1);
+  return { monthly, downtime, incidents };
 }
 
 export const monitorLimit = 25;

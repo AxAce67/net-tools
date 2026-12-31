@@ -221,7 +221,7 @@ function Site({
       {tab === 'settings' && (
         <>
           <form
-            className={card + ' space-y-2'}
+            className={card + ' space-y-4'}
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -234,11 +234,11 @@ function Site({
             </h2>
             <label className="block text-sm">
               {ja ? '表示名' : 'Name'}
-              <input name="label" className={field} maxLength={64} defaultValue={t.label} />
+              <input name="label" className={field + ' mt-2'} maxLength={64} defaultValue={t.label} />
             </label>
             <label className="block text-sm">
               {ja ? 'タグ' : 'Tags'}
-              <input name="tags" className={field} maxLength={100} defaultValue={t.tags} />
+              <input name="tags" className={field + ' mt-2'} maxLength={100} defaultValue={t.tags} />
             </label>
             <button className="quiet-action">{ja ? '保存' : 'Save'}</button>
           </form>
@@ -326,7 +326,9 @@ export default function ServerMonitor() {
     const timer = setTimeout(() => tell(''), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
-  const [adding, add] = useState(false);
+  const [details, setDetails] = useState({ label: '', tags: '' });
+  const [creating, add] = useState(false);
+  const adding = creating && !!data?.email && (!data.role || data.role === 'owner') && data.targets.length < monitorLimit;
   const current = data?.targets.find((t) => t.id === selection);
   const [tab, setTab] = useState('summary'),
     [space, setSpace] = useState(''),
@@ -354,11 +356,13 @@ export default function ServerMonitor() {
   }
   useEffect(() => {
     function sync(event?: HashChangeEvent) {
+      tell('');
+      if (event) setError('');
       const [, id, next] = location.hash.slice(1).split('/');
-      choose(id || '');
+      choose(id === 'new' ? '' : id || '');
       setTab(['alerts', 'events', 'settings'].includes(next) ? next : 'summary');
       show('');
-      add(false);
+      add(id === 'new');
       if (!id && event && new URL(event.oldURL).hash.includes('/'))
         requestAnimationFrame(() => window.scrollTo({ top: scrollPosition.current }));
     }
@@ -450,6 +454,7 @@ export default function ServerMonitor() {
       else {
         if (action === 'key' || action === 'beat') show('');
         if (v.secret) {
+          window.scrollTo({ top: 0 });
           show(v.secret);
           delete v.secret;
         }
@@ -466,7 +471,8 @@ export default function ServerMonitor() {
         if (action === 'add') {
           setChecks({ mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 });
           const created = v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id));
-          if (created) openDetail(created.id, checks.mode === 'heartbeat' ? 'settings' : 'summary');
+          if (created) openDetail(created.id, checks.mode === 'heartbeat' ? 'settings' : 'summary', true);
+          setDetails({ label: '', tags: '' });
           add(false);
           setHost('');
           review(false);
@@ -475,6 +481,7 @@ export default function ServerMonitor() {
           choose('');
           add(false);
           setHost('');
+          setDetails({ label: '', tags: '' });
         }
       }
       if (!['refresh', 'login', 'code', 'logout', 'erase', 'test'].includes(action))
@@ -560,13 +567,17 @@ export default function ServerMonitor() {
   }, [message, endpoint, ja, space]);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const guest = data && !data.email;
+  const incident = current?.incidents?.find((i) => !i.ended);
   return (
-    <div className={'mx-auto space-y-3 [overflow-wrap:anywhere] ' + (guest ? 'max-w-[944px] md:pt-6' : 'max-w-6xl')}>
-      {!guest && (data || error) && (
+    <div
+      className={
+        'mx-auto space-y-3 [overflow-wrap:anywhere] ' +
+        (guest ? 'max-w-[944px] md:pt-6' : adding ? 'max-w-2xl' : current ? 'max-w-4xl' : 'max-w-6xl')
+      }
+    >
+      {!data && error && (
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {data?.email ? (ja ? '監視と運用' : 'Operations') : ja ? 'モニター' : 'Monitor'}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{ja ? 'モニター' : 'Monitor'}</h1>
           <button
             disabled={busy}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
@@ -772,6 +783,7 @@ export default function ServerMonitor() {
                 show('');
               }}
               add={() => {
+                history.pushState({ fromDesk: true }, '', '#' + (location.hash.slice(1).split('/')[0] || 'monitors') + '/new');
                 setTab('summary');
                 scrollPosition.current = window.scrollY;
                 window.scrollTo({ top: 0 });
@@ -780,16 +792,16 @@ export default function ServerMonitor() {
               }}
               open={openDetail}
               account={
-                <More label={ja ? 'アカウント' : 'Account'}>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span>{data.email}</span>
-                    <button className="min-h-10 text-primary" disabled={busy} onClick={() => void run('logout')}>
-                      {ja ? 'ログアウト' : 'Sign out'}
-                    </button>
-                  </div>
+                <section className={card}>
+                  <h2 className="font-semibold">{ja ? 'アカウントの削除' : 'Account deletion'}</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {ja
+                      ? 'すべての監視設定と履歴を削除します。この操作は取り消せません。'
+                      : 'This permanently deletes your monitor settings and history.'}
+                  </p>
                   <button
                     disabled={busy}
-                    className="min-h-11 px-2 text-sm text-bad"
+                    className="mt-2 min-h-11 rounded-full px-3 text-sm text-bad hover:bg-bad-soft"
                     onClick={() => {
                       if (
                         confirm(
@@ -801,30 +813,62 @@ export default function ServerMonitor() {
                   >
                     {ja ? 'アカウントを削除' : 'Delete account'}
                   </button>
-                </More>
+                </section>
               }
             />
           </div>
           {(current || adding) && (
-            <button
-              className="quiet-action"
-              onClick={() => {
-                if (current && history.state?.fromDesk) history.back();
-                else closeDetail();
-              }}
-            >
-              ← {ja ? '戻る' : 'Back'}
-            </button>
+            <div className="flex items-center justify-between">
+              <button
+                className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-medium text-primary hover:bg-accent"
+                onClick={() => {
+                  if (history.state?.fromDesk) history.back();
+                  else closeDetail();
+                }}
+              >
+                ← {ja ? '戻る' : 'Back'}
+              </button>
+              {current && (
+                <button
+                  className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs text-muted-foreground hover:bg-accent"
+                  disabled={busy}
+                  aria-label={ja ? '表示を更新' : 'Refresh'}
+                  onClick={() => void run('refresh')}
+                >
+                  {ja ? '更新 ' : 'Updated '}
+                  {new Date(now).toLocaleTimeString(locale)}
+                  <RefreshCw className="size-4" />
+                </button>
+              )}
+              {adding && <span className="text-sm tabular-nums text-muted-foreground">{confirming ? 2 : 1} / 2</span>}
+            </div>
           )}
           {current && (
             <>
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-xl font-semibold">
-                  {current.label && <span className="block text-sm text-muted-foreground">{current.label}</span>}
-                  {checkName(current)} · {current.checks?.mode?.toUpperCase() || 'HTTPS'}
-                </h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
+                <h1 className="text-2xl font-semibold tracking-tight">
+                  {current.label || checkName(current)}
+                  <span className="mt-1 block text-sm font-normal tracking-normal text-muted-foreground">
+                    {current.label && checkName(current) + ' · '}
+                    {current.checks?.mode?.toUpperCase() || 'HTTPS'} {current.tags}
+                  </span>
+                </h1>
                 <StatusBadge site={current} now={now} />
               </div>
+              {incident && tab === 'summary' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-bad-soft px-4 py-3 text-sm">
+                  <div>
+                    <strong>{incident.reason}</strong>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {incident.ack ? (ja ? '対応中' : 'In progress') : ja ? '未対応' : 'Open'} ·{' '}
+                      {new Date(incident.started).toLocaleString(locale)}
+                    </p>
+                  </div>
+                  <a href="#incidents" className="inline-flex min-h-11 items-center font-medium text-primary">
+                    {ja ? '障害対応へ →' : 'View incidents →'}
+                  </a>
+                </div>
+              )}
               {!!current.standbySamples?.length && (
                 <More label={ja ? 'シンガポールでの代替測定' : 'Standby checks in Singapore'}>
                   <p className="mb-3 text-sm">
@@ -863,6 +907,7 @@ export default function ServerMonitor() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!confirming) {
+                  window.scrollTo({ top: 0 });
                   review(true);
                   return;
                 }
@@ -870,26 +915,51 @@ export default function ServerMonitor() {
                 void run('add', { host, minutes, notify, label: f.get('label'), tags: f.get('tags'), checks });
               }}
             >
-              <h2 className="mb-3 font-semibold">
-                {confirming ? (ja ? '条件の確認' : 'Review') : ja ? '監視対象を追加' : 'Add monitor'} · {confirming ? '2' : '1'} / 2
-              </h2>
+              <h1 className="mb-5 text-xl font-semibold">
+                {confirming ? (ja ? '監視条件の確認' : 'Review monitor') : ja ? '監視対象を追加' : 'Add monitor'}
+              </h1>
               <div hidden={confirming}>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    aria-label={ja ? 'ドメイン名' : 'Domain'}
-                    className={field + ' min-w-36 flex-1'}
-                    required
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    placeholder="example.org"
-                    value={host}
-                    onChange={(e) => setHost(e.target.value)}
-                  />
-                  <Interval value={minutes} change={setMinutes} />
+                <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+                  <label className="grid min-w-0 gap-2 text-sm font-medium">
+                    {ja ? 'ドメイン名' : 'Domain'}
+                    <input
+                      className={field}
+                      required
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      placeholder="example.org"
+                      value={host}
+                      onChange={(e) => setHost(e.target.value)}
+                    />
+                  </label>
+                  <div className="grid gap-2 text-sm font-medium">
+                    {ja ? '監視間隔' : 'Interval'}
+                    <Interval value={minutes} change={setMinutes} />
+                  </div>
                 </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <input className={field} maxLength={64} name="label" placeholder={ja ? '表示名（任意）' : 'Display name'} />
-                  <input className={field} maxLength={100} name="tags" placeholder={ja ? 'タグ（任意）' : 'Tags'} />
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="grid gap-2 text-sm">
+                    {ja ? '表示名（任意）' : 'Name (optional)'}
+                    <input
+                      className={field}
+                      maxLength={64}
+                      name="label"
+                      placeholder={ja ? '公式サイト' : 'Website'}
+                      value={details.label}
+                      onChange={(e) => setDetails({ ...details, label: e.target.value })}
+                    />
+                  </label>
+                  <label className="grid gap-2 text-sm">
+                    {ja ? 'タグ（任意）' : 'Tags (optional)'}
+                    <input
+                      className={field}
+                      maxLength={100}
+                      name="tags"
+                      placeholder="production"
+                      value={details.tags}
+                      onChange={(e) => setDetails({ ...details, tags: e.target.value })}
+                    />
+                  </label>
                 </div>
                 <CheckFields checks={checks} set={setChecks} />
                 {saved.some((h) => !data.targets.some((t) => t.host === h)) && (
@@ -907,9 +977,23 @@ export default function ServerMonitor() {
               </div>
               {confirming && (
                 <>
-                  <p>
-                    {host} · {checks.mode.toUpperCase()} · {minutes} min
-                  </p>
+                  <dl className="space-y-3 rounded-2xl bg-muted p-4 text-sm">
+                    {[
+                      [ja ? 'ドメイン名' : 'Domain', host],
+                      [ja ? '表示名' : 'Name', details.label],
+                      [ja ? 'タグ' : 'Tags', details.tags],
+                      [ja ? '監視方法' : 'Method', checks.mode.toUpperCase()],
+                      [ja ? '監視間隔' : 'Interval', minutes + (ja ? '分' : ' min')],
+                    ].map(
+                      ([key, value]) =>
+                        value && (
+                          <div key={key} className="flex justify-between gap-3">
+                            <dt className="shrink-0 text-muted-foreground">{key}</dt>
+                            <dd className="text-right font-medium">{value}</dd>
+                          </div>
+                        ),
+                    )}
+                  </dl>
                   <p className="mt-2 text-sm text-muted-foreground">
                     {checks.mode === 'tcp'
                       ? 'TCP ' + checks.port
@@ -931,7 +1015,7 @@ export default function ServerMonitor() {
                   </button>
                 </>
               )}
-              <button disabled={busy} className="primary-action">
+              <button disabled={busy} className={'primary-action mt-3 ' + (!confirming ? 'w-full' : '')}>
                 {confirming ? (ja ? '監視を開始' : 'Start monitoring') : ja ? '次へ' : 'Next'}
               </button>
             </form>

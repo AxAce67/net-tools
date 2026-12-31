@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { advance, reachable } from './monitor.ts';
+import { advance, reachable, monthlyReport } from './monitor.ts';
 import { day } from './expiry.ts';
 const reading = { at: 100 * day, status: 200, ms: 123, dns: ['A 192.0.2.1'], tls: 131 * day, domain: null };
 test('two failed samples open one incident, successful check closes it once', () => {
@@ -59,4 +59,22 @@ test('two regions decide and a missing probe never votes down', () => {
   const missing = advance(suspect.latest, { ...reading, regions: [up, down, gap] });
   assert.deepEqual(missing.events, []);
   assert.equal(missing.latest.health, 'suspect');
+});
+
+test('monthly reports align UTC dates, measured uptime and incidents across a leap month boundary', () => {
+  const target = {
+    days: ['2024-02-29', '2024-03-01'].map((date, i) => ({ date, total: 2, good: i + 1, ms: null })),
+    incidents: [{ id: '1', started: '2024-02-29T23:59:00Z', ended: null, reason: 'Timeout', ack: null, assignee: null, notes: [] }],
+  };
+  const now = Date.parse('2024-03-01T00:00:00Z');
+  const prev = monthlyReport(target, now, 1);
+  assert.equal(prev.monthly.days.length, 29);
+  assert.equal(prev.monthly.days[0].date, '2024-02-01');
+  assert.equal(prev.monthly.rate, '50.00%');
+  assert.equal(prev.downtime, 60000);
+  const current = monthlyReport(target, now, 0);
+  assert.deepEqual(current.monthly.days, [target.days[1]]);
+  assert.equal(current.monthly.rate, '100.00%');
+  assert.equal(current.downtime, 0);
+  assert.equal(monthlyReport(target, now + 1000, 0).downtime, 1000);
 });

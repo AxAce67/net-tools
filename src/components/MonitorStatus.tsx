@@ -50,7 +50,7 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
   });
   const total = days.reduce((sum, d) => sum + d.total, 0);
   const good = days.reduce((sum, d) => sum + d.good, 0);
-  const ratio = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(2) + '%' : '—');
+
   return (
     <section className="rounded-3xl bg-card p-4 sm:p-6">
       {!('id' in site) && (
@@ -125,6 +125,15 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
           ))}
         </div>
       </div>
+      <DailyHistory days={days} />
+    </section>
+  );
+}
+
+export function DailyHistory({ days }: { days: Target['days'] }) {
+  const ja = useLocale() === 'ja';
+  return (
+    <div>
       <div className="mt-3 flex gap-px" aria-hidden>
         {days.map((d) => (
           <span
@@ -174,6 +183,8 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
           </table>
         </div>
       </details>
-    </section>
+    </div>
   );
 }
+
+const ratio = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(2) + '%' : '—');

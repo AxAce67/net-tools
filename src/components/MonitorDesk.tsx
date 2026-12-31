@@ -3,6 +3,9 @@ import MonitorTeam, { Incoming } from './MonitorTeam';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Activity,
+  Search,
+  RefreshCw,
+  CircleCheck,
   Fingerprint,
   TriangleAlert,
   Monitor,
@@ -14,9 +17,18 @@ import {
   ChevronRight,
   Plus,
 } from 'lucide-react';
-import { checkName, monitorLimit, displayState, summary, type Dashboard, type Target, type Checks } from '@/lib/monitor';
+import {
+  checkName,
+  monitorLimit,
+  displayState,
+  monthlyReport,
+  summary,
+  type Dashboard,
+  type Target,
+  type Checks,
+} from '@/lib/monitor';
 import { useLocale } from '@/i18n/useLocale';
-import { StatusBadge, MonitorStatus } from './MonitorStatus';
+import { StatusBadge, DailyHistory } from './MonitorStatus';
 import Picker from './Picker';
 import { pill } from './ui';
 
@@ -130,14 +142,17 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
   const regional = c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
   return (
     <div className="my-4 space-y-3">
-      <Picker
-        label={ja ? '監視方法' : 'Method'}
-        items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
-        value={c.mode}
-        onChange={(mode) =>
-          set({ mode: mode as Checks['mode'], path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 })
-        }
-      />
+      <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+        {ja ? '監視方法' : 'Method'}
+        <Picker
+          label={ja ? '監視方法' : 'Method'}
+          items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
+          value={c.mode}
+          onChange={(mode) =>
+            set({ mode: mode as Checks['mode'], path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 })
+          }
+        />
+      </div>
       <p className={sub}>
         {c.mode === 'heartbeat'
           ? ja
@@ -161,7 +176,9 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
       )}
       {web && (
         <details>
-          <summary className={action}>{ja ? 'パス・本文・JSON の条件' : 'Path, keyword and JSON checks'}</summary>
+          <summary className="cursor-pointer py-3 text-sm font-medium text-primary">
+            {ja ? 'パス・本文・JSON の条件' : 'Path, keyword and JSON checks'}
+          </summary>
           <p className={sub}>
             {ja ? '本文の先頭64 KiBを照合します。秘密情報は入力しないでください。' : 'Checks the first 64 KiB. Do not enter secrets.'}
           </p>
@@ -173,7 +190,7 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
                   : ['Path', 'Keyword', 'JSON field (data.status)', 'Expected value'])[i]
               }
               <input
-                className={field}
+                className={field + ' mt-2 text-base'}
                 value={c[k]}
                 required={k === 'path'}
                 maxLength={k === 'path' ? 200 : 120}
@@ -187,7 +204,7 @@ export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Check
         <label className="block text-sm">
           {ja ? '応答時間の上限（ms、0 で無効）' : 'Latency limit (ms, 0 disables)'}
           <input
-            className={field}
+            className={field + ' mt-2 text-base'}
             type="number"
             min="0"
             max="60000"
@@ -263,6 +280,18 @@ export function Samples({ t }: { t: Target }) {
   );
 }
 
+function MonitorName({ target: t }: { target: Target }) {
+  return (
+    <span className="block min-w-0 text-left">
+      <strong>{t.label || checkName(t)}</strong>
+      <span className={'block ' + sub}>
+        {t.label && checkName(t) + ' · '}
+        {t.checks?.mode?.toUpperCase() || 'HTTPS'}
+      </span>
+    </span>
+  );
+}
+
 const sections = ['monitors', 'incidents', 'status', 'maintenance', 'reports', 'notifications', 'team', 'account'];
 export default function Desk({
   data,
@@ -299,6 +328,17 @@ export default function Desk({
     setPage(i);
     window.scrollTo({ top: 0 });
   }
+  const refresh = (
+    <button
+      type="button"
+      aria-label={ja ? '表示を更新' : 'Refresh'}
+      title={ja ? '表示を更新' : 'Refresh'}
+      className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent"
+      onClick={() => void run('refresh')}
+    >
+      <RefreshCw className="size-[18px]" />
+    </button>
+  );
   const [month, setMonth] = useState('0');
   const owner = !data.role || data.role === 'owner';
   const names = ja
@@ -320,12 +360,36 @@ export default function Desk({
     )
     .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1));
   const date = (s: string) => new Date(s).toLocaleString(ja ? 'ja' : 'en');
+  const create = owner && data.targets.length < monitorLimit && (
+    <button
+      aria-label={ja ? '監視を追加' : 'Add monitor'}
+      className={'primary-action ' + (data.targets.length ? 'max-[380px]:size-11 max-[380px]:px-0' : '')}
+      onClick={add}
+    >
+      <Plus className="size-5 shrink-0" />
+      <span className={data.targets.length ? 'max-[380px]:sr-only' : ''}>{ja ? '監視を追加' : 'Add monitor'}</span>
+    </button>
+  );
+  const empty = (
+    <section className={card + ' text-center sm:py-12'}>
+      <Activity className="mx-auto size-9 text-primary" />
+      <h2 className="text-lg font-semibold">{ja ? '監視対象がありません' : 'No monitors yet'}</h2>
+      {owner && (
+        <>
+          <p className={sub}>
+            {ja ? 'ドメインと監視方法を選んで、最初の監視を始めましょう。' : 'Choose a domain and a check type to start monitoring.'}
+          </p>
+          {create}
+        </>
+      )}
+    </section>
+  );
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[196px_minmax(0,1fr)] lg:gap-8">
+    <div className="grid items-start gap-4 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-8">
       <div className="min-w-0 space-y-3 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto">
         {!!data.teams?.length && (
           <Picker
-            label="Workspace"
+            label={ja ? 'ワークスペース' : 'Workspace'}
             value={data.workspace || data.email!}
             items={[
               { value: data.email!, label: ja ? '個人' : 'Personal' },
@@ -334,23 +398,22 @@ export default function Desk({
             onChange={workspace}
           />
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
-          <Picker
-            label={ja ? '監視メニュー' : 'Navigation'}
-            value={String(pageId)}
-            onChange={(v) => navigate(Number(v))}
-            items={names.flatMap((n, i) =>
-              owner || [0, 1, 4].includes(i)
-                ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
-                : [],
-            )}
-          />
-          {pageId === 0 && owner && data.targets.length < monitorLimit && (
-            <button className="primary-action" onClick={add}>
-              <Plus className="size-4" />
-              {ja ? '監視を追加' : 'Add monitor'}
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2 lg:hidden">
+          <div className="mr-auto">
+            {' '}
+            <Picker
+              label={ja ? '監視メニュー' : 'Navigation'}
+              value={String(pageId)}
+              onChange={(v) => navigate(Number(v))}
+              items={names.flatMap((n, i) =>
+                owner || [0, 1, 4].includes(i)
+                  ? [{ value: String(i), label: n + (i === 1 && active.length ? ' · ' + active.length : '') }]
+                  : [],
+              )}
+            />
+          </div>
+          {refresh}
+          {pageId === 0 && !!data.targets.length && create}
         </div>
         <nav aria-label={ja ? '監視と運用' : 'Operations'} className="hidden gap-1 lg:flex lg:flex-col">
           {names.map((n, j) => {
@@ -365,7 +428,9 @@ export default function Desk({
                 >
                   <Icon className="hidden size-4 lg:block" />
                   {n}
-                  {j === 1 && !!active.length && <span className="text-bad">{active.length}</span>}
+                  {j === 1 && !!active.length && (
+                    <span className="ml-auto rounded-full bg-bad-soft px-2 text-xs leading-5 text-bad">{active.length}</span>
+                  )}
                 </button>
               )
             );
@@ -373,14 +438,12 @@ export default function Desk({
         </nav>
       </div>
       <div className="min-w-0 space-y-3">
-        <div className="hidden flex-wrap items-center justify-between gap-2 lg:flex">
-          <h2 className="text-xl font-semibold">{names[pageId]}</h2>
-          {pageId === 0 && owner && data.targets.length < monitorLimit && (
-            <button className="primary-action" onClick={add}>
-              <Plus className="size-4" />
-              {ja ? '監視を追加' : 'Add monitor'}
-            </button>
-          )}
+        <div className="max-lg:sr-only max-lg:mb-0 flex items-center gap-2">
+          <h1 className="mr-auto text-2xl font-semibold tracking-tight">{names[pageId]}</h1>
+          <div className="hidden lg:flex lg:gap-2">
+            {refresh}
+            {pageId === 0 && !!data.targets.length && create}
+          </div>
         </div>
         {owner && <Incoming data={data} run={run} />}
         {pageId === 0 && (
@@ -406,14 +469,14 @@ export default function Desk({
             {!!active.length && (
               <button
                 onClick={() => navigate(1)}
-                className="flex w-full items-center gap-3 rounded-3xl bg-card p-5 text-left hover:bg-accent"
+                className="flex w-full items-center gap-3 rounded-2xl bg-bad-soft p-4 text-left hover:brightness-95"
               >
                 <TriangleAlert className="size-5 shrink-0 text-bad" />
                 <span className="flex-1">
                   <strong>
                     {active[0].t.label || checkName(active[0].t)} · {active[0].i.reason}
                   </strong>
-                  <span className={'block ' + sub}>
+                  <span className="block text-xs leading-5 text-muted-foreground sm:text-sm">
                     {new Date(active[0].i.started).toLocaleString(ja ? 'ja' : 'en', {
                       month: 'short',
                       day: 'numeric',
@@ -424,7 +487,7 @@ export default function Desk({
                     {ja ? ' 件の障害' : ' active'}
                   </span>
                 </span>
-                <span className="text-sm text-primary">{ja ? '確認 →' : 'Review →'}</span>
+                <span className="shrink-0 text-sm font-medium text-primary">{ja ? '確認 →' : 'Review →'}</span>
               </button>
             )}
             {data.targets.length ? (
@@ -435,17 +498,20 @@ export default function Desk({
                       {n} {data.targets.filter((t) => !i || group(t) === i).length}
                     </button>
                   ))}
-                  <input
-                    type="search"
-                    className="h-11 min-w-0 flex-1 rounded-full bg-muted px-4 text-sm sm:ml-auto sm:max-w-64 max-sm:basis-full"
-                    value={query}
-                    onChange={(e) => search(e.target.value)}
-                    placeholder={ja ? '名前・ドメイン・タグを検索' : 'Search name, domain, tag'}
-                    aria-label={ja ? '検索' : 'Search'}
-                  />
+                  <div className="relative min-w-0 flex-1 sm:ml-auto sm:max-w-64 max-sm:basis-full">
+                    <Search aria-hidden className="pointer-events-none absolute left-4 top-3.5 size-4 text-muted-foreground" />
+                    <input
+                      type="search"
+                      className="h-11 w-full rounded-full bg-muted pl-10 pr-4 text-base sm:text-sm"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                      placeholder={ja ? '名前・ドメイン・タグを検索' : 'Search name, domain, tag'}
+                      aria-label={ja ? '検索' : 'Search'}
+                    />
+                  </div>
                 </div>
                 <div className="rounded-3xl bg-card p-2">
-                  <div className="hidden grid-cols-[2fr_1fr_2fr_1fr_1fr] gap-3 px-4 py-3 text-xs text-muted-foreground md:grid">
+                  <div className="hidden grid-cols-[2fr_1.1fr_2fr_1fr_1.1fr] gap-3 px-4 py-3 text-xs text-muted-foreground md:grid">
                     {(ja
                       ? ['監視対象', '状態', '過去30日', '稼働率', '応答時間']
                       : ['Monitor', 'Status', '30 days', 'Uptime', 'Latency']
@@ -459,7 +525,7 @@ export default function Desk({
                       <button
                         key={t.id}
                         onClick={() => open(t.id, 'summary')}
-                        className="grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-4 text-left text-sm hover:bg-accent md:grid-cols-[2fr_1fr_2fr_1fr_1fr] md:px-4"
+                        className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-3 py-4 text-left text-sm hover:bg-accent md:grid-cols-[2fr_1.1fr_2fr_1fr_1.1fr] md:px-4"
                       >
                         <span>
                           <strong>{t.label || checkName(t)}</strong>
@@ -468,10 +534,15 @@ export default function Desk({
                             {t.checks?.mode?.toUpperCase() || 'HTTPS'} {t.tags}
                           </span>
                         </span>
-                        <span>
+                        <span className="max-md:text-right">
                           <StatusBadge site={t} now={now} />
+                          {t.latest?.ms != null && (
+                            <span className="mt-1 block text-right text-xs tabular-nums text-muted-foreground md:hidden">
+                              {t.latest.ms} ms
+                            </span>
+                          )}
                         </span>
-                        <span className="flex gap-[2px]">
+                        <span className="flex gap-[2px]" aria-hidden>
                           {s.days.map((d) => (
                             <span
                               key={d.date}
@@ -483,37 +554,63 @@ export default function Desk({
                             />
                           ))}
                         </span>
-                        <span className="tabular-nums">{s.rate}</span>
-                        <span className="hidden items-center justify-between md:flex">
+                        <span className="tabular-nums max-md:text-right">{s.rate}</span>
+                        <span className="hidden items-center justify-between tabular-nums md:flex">
                           {t.latest?.ms != null ? t.latest.ms + ' ms' : '—'}
                           <ChevronRight className="size-4" />
                         </span>
                       </button>
                     );
                   })}
-                  {!list.length && <p className="p-5">{ja ? '条件に合う監視対象はありません' : 'No matches'}</p>}
+                  {!list.length && (
+                    <div className="p-5 text-center text-sm">
+                      <p>{ja ? '条件に合う監視対象はありません' : 'No matches'}</p>
+                      <button
+                        className={action}
+                        onClick={() => {
+                          select(0);
+                          search('');
+                        }}
+                      >
+                        {ja ? '条件をクリア' : 'Clear filters'}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <p className={sub}>{ja ? '過去30日間の稼働率。グレーは測定なし。' : '30-day uptime. Gray indicates missing data.'}</p>
+                <p className="px-1 text-xs text-muted-foreground">
+                  {ja ? '過去30日間の稼働率。グレーは測定なし。' : '30-day uptime. Gray indicates missing data.'}
+                </p>
               </>
             ) : (
-              <div className={card}>
-                {ja ? '最初のドメインを追加して監視を始めましょう。' : 'Add your first domain to start monitoring.'}
-              </div>
+              empty
             )}
           </>
         )}
         {pageId === 1 &&
           (!incidents.length ? (
-            <p className={card}>{ja ? '障害の記録はありません' : 'No incidents'}</p>
+            <p className="flex items-center gap-3 rounded-3xl bg-card p-6">
+              <CircleCheck className="size-5 text-good" />
+              {ja ? '障害の記録はありません' : 'No incidents'}
+            </p>
           ) : (
             incidents.map(({ i, t }) => (
               <section key={i.id} className={card}>
-                <button className="font-semibold text-primary" onClick={() => open(t.id, 'summary')}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={
+                      'rounded-full px-3 py-1 text-xs font-medium ' +
+                      (i.ended ? 'bg-good-soft text-good' : i.ack ? 'bg-muted' : 'bg-bad-soft text-bad')
+                    }
+                  >
+                    {i.ended ? (ja ? '復旧済み' : 'Resolved') : i.ack ? (ja ? '対応中' : 'In progress') : ja ? '未対応' : 'Open'}
+                  </span>
+                  <time className={sub}>{date(i.started)}</time>
+                </div>
+                <button className="text-left font-semibold text-primary hover:underline" onClick={() => open(t.id, 'summary')}>
+                  {t.label && <span className="block text-foreground">{t.label}</span>}
                   {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'} →
                 </button>
-                <p>
-                  {date(i.started)} · {i.reason}
-                </p>
+                <p className="text-sm">{i.reason}</p>
                 {i.ack ? (
                   <p>
                     {date(i.ack)} · {i.assignee} · {ja ? '対応開始' : 'Acknowledged'}
@@ -574,9 +671,10 @@ export default function Desk({
                   >
                     <textarea
                       name="body"
+                      aria-label={ja ? '対応メモ' : 'Incident note'}
                       required
                       maxLength={800}
-                      className={field + ' py-2'}
+                      className={field + ' py-3 text-base'}
                       placeholder={ja ? '対応メモ・原因・復旧報告' : 'Update, cause or resolution'}
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -592,8 +690,17 @@ export default function Desk({
               </section>
             ))
           ))}
-        {[2, 3, 4, 5].includes(pageId) && !data.targets.length && (
-          <p className={card}>{ja ? 'モニターから監視対象を追加してください。' : 'Add a monitor first.'}</p>
+        {[2, 3, 4, 5].includes(pageId) && !data.targets.length && empty}
+        {[2, 5].includes(pageId) && !!data.targets.length && (
+          <p className={sub}>
+            {pageId === 2
+              ? ja
+                ? '監視対象を選択して、公開範囲と共有リンクを管理します。'
+                : 'Choose a monitor to manage visibility and sharing.'
+              : ja
+                ? '監視対象ごとにメール、Discord、Webhook を設定できます。'
+                : 'Configure email, Discord and webhooks for each monitor.'}
+          </p>
         )}
         {[2, 5].includes(pageId) &&
           data.targets.map((t) => (
@@ -602,10 +709,8 @@ export default function Desk({
               key={t.id}
               onClick={() => open(t.id, pageId === 2 ? 'settings' : 'alerts')}
             >
-              <strong>
-                {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
-              </strong>
-              <span className={sub}>
+              <MonitorName target={t} />
+              <span className="ml-auto max-w-[45%] shrink-0 text-right text-sm text-muted-foreground">
                 {pageId === 2
                   ? t.publication
                     ? ja
@@ -614,12 +719,13 @@ export default function Desk({
                     : ja
                       ? '非公開'
                       : 'Private'
-                  : [t.notify ? 'Email' : '', ...t.channels].filter(Boolean).join(' · ') || '—'}{' '}
-                →
+                  : [t.notify ? (ja ? 'メール' : 'Email') : '', ...t.channels].filter(Boolean).join(' · ') ||
+                    (ja ? '未設定' : 'Not configured')}
               </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </button>
           ))}
-        {pageId === 3 && (
+        {pageId === 3 && !!data.targets.length && (
           <p className={sub}>
             {ja
               ? '指定期間中も測定を継続し、新しい通知を停止します。時刻は端末の現地時間です。'
@@ -631,20 +737,33 @@ export default function Desk({
             <form
               key={t.id}
               className={card}
-              onSubmit={(e) => {
+              onChange={(e) => {
+                (e.currentTarget.elements.namedItem('end') as HTMLInputElement).setCustomValidity('');
+              }}
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const d = new FormData(e.currentTarget);
-                void run('maintenance', {
-                  id: t.id,
-                  start: new Date(String(d.get('start'))).toISOString(),
-                  end: new Date(String(d.get('end'))).toISOString(),
-                });
+                const f = e.currentTarget;
+                const d = new FormData(f);
+                const end = f.elements.namedItem('end') as HTMLInputElement;
+                if (new Date(end.value).getTime() <= Math.max(Date.now(), new Date(String(d.get('start'))).getTime())) {
+                  end.setCustomValidity(
+                    ja ? '現在時刻と開始時刻より後を指定してください。' : 'Choose a time after both now and the start.',
+                  );
+                  end.reportValidity();
+                  return;
+                }
+                if (
+                  await run('maintenance', {
+                    id: t.id,
+                    start: new Date(String(d.get('start'))).toISOString(),
+                    end: new Date(String(d.get('end'))).toISOString(),
+                  })
+                )
+                  f.reset();
               }}
             >
-              <strong>
-                {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
-              </strong>
-              {t.muted_from && t.muted_until && (
+              <MonitorName target={t} />
+              {t.muted_from && t.muted_until && Date.parse(t.muted_until) > now && (
                 <p>
                   {date(t.muted_from)} – {date(t.muted_until)}{' '}
                   <button type="button" className={action} onClick={() => void run('maintenance', { id: t.id, start: null })}>
@@ -652,18 +771,23 @@ export default function Desk({
                   </button>
                 </p>
               )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {['start', 'end'].map((n, i) => (
-                  <label key={n}>
-                    {ja ? ['開始', '終了'][i] : n}
-                    <input type="datetime-local" name={n} required className={field} />
-                  </label>
-                ))}
-              </div>
-              <button className="quiet-action">{ja ? '予約する' : 'Schedule'}</button>
+              <details className="group">
+                <summary className="cursor-pointer py-2 text-sm font-medium text-primary">
+                  {ja ? '通知の停止期間を設定' : 'Schedule a mute window'}
+                </summary>
+                <div className="my-3 grid gap-3 sm:grid-cols-2">
+                  {['start', 'end'].map((n, i) => (
+                    <label key={n} className="grid min-w-0 gap-2 text-sm">
+                      {ja ? ['開始', '終了'][i] : n}
+                      <input type="datetime-local" name={n} required className={field + ' text-base'} />
+                    </label>
+                  ))}
+                </div>
+                <button className="primary-action">{ja ? '予約する' : 'Schedule'}</button>
+              </details>
             </form>
           ))}
-        {pageId === 4 && (
+        {pageId === 4 && !!data.targets.length && (
           <Picker
             label={ja ? '集計月' : 'Month'}
             value={month}
@@ -678,26 +802,33 @@ export default function Desk({
         )}
         {pageId === 4 &&
           data.targets.map((t) => {
-            const d = new Date(now);
-            const since = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - Number(month), 1);
-            const until = Math.min(now, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - Number(month) + 1, 1));
-            const incidents =
-              t.incidents?.filter((i) => Date.parse(i.started) < until && (!i.ended || Date.parse(i.ended) > since)) || [];
-            const downtime = incidents.reduce(
-              (sum, i) => sum + Math.min(i.ended ? Date.parse(i.ended) : now, until) - Math.max(since, Date.parse(i.started)),
-              0,
-            );
-            const monthly = summary(t, until - 1, Math.max(1, Math.ceil((until - since) / 86400000)));
+            const { monthly, downtime, incidents } = monthlyReport(t, now, month === '0' ? 0 : 1);
             return (
-              <section key={t.id}>
-                <h3 className="mb-2 font-semibold">
-                  {checkName(t)} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}
-                </h3>
-                <p className={sub}>
-                  {new Date(since).toISOString().slice(0, 7)} · {monthly.rate} ({monthly.good}/{monthly.total}) · {incidents.length}
-                  {ja ? ' 件の障害' : ' incidents'} · {Math.round(downtime / 60000)} min
-                </p>
-                <MonitorStatus site={t} now={now} />
+              <section key={t.id} className={card}>
+                <button
+                  className="flex w-full items-center justify-between gap-3 hover:text-primary"
+                  onClick={() => open(t.id, 'summary')}
+                >
+                  <MonitorName target={t} />
+                  <ChevronRight className="size-4 shrink-0" />
+                </button>
+                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    [ja ? '稼働率' : 'Uptime', monthly.rate],
+                    [ja ? '成功 / 測定' : 'Up / checks', monthly.good + ' / ' + monthly.total],
+                    [ja ? '障害件数' : 'Incidents', incidents.length],
+                    [
+                      ja ? '障害時間' : 'Downtime',
+                      (downtime > 0 && downtime < 60000 ? '<1' : Math.round(downtime / 60000)) + (ja ? ' 分' : ' min'),
+                    ],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-xs text-muted-foreground">{k}</dt>
+                      <dd className="mt-1 font-semibold tabular-nums">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <DailyHistory days={monthly.days} />
               </section>
             );
           })}
@@ -705,6 +836,13 @@ export default function Desk({
         {pageId === 7 && (
           <>
             <section className={card}>
+              <h2 className="font-semibold">{ja ? 'プロフィール' : 'Profile'}</h2>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+                <span>{data.email}</span>
+                <button className={action} onClick={() => void run('logout')}>
+                  {ja ? 'ログアウト' : 'Sign out'}
+                </button>
+              </div>
               <form
                 className="flex items-center gap-2"
                 onSubmit={(e) => {
@@ -716,8 +854,9 @@ export default function Desk({
                   {Array.from(data.name || data.email!)[0]?.toUpperCase()}
                 </span>
                 <input
-                  className={field}
+                  className={field + ' text-base'}
                   name="name"
+                  aria-label={ja ? '表示名' : 'Display name'}
                   maxLength={50}
                   defaultValue={data.name}
                   placeholder={ja ? '表示名' : 'Display name'}
@@ -739,6 +878,19 @@ export default function Desk({
             </section>
             <section className={card}>
               <h3 className="font-semibold">{ja ? 'ログインと認証' : 'Sign-in and security'}</h3>
+              <p className={sub}>
+                {data.mfa
+                  ? ja
+                    ? '二段階認証は有効です。'
+                    : 'Two-step verification is on.'
+                  : !data.keys?.length
+                    ? ja
+                      ? 'パスキーを追加すると、指紋や顔認証などでログインできます。'
+                      : 'Add a passkey to sign in with your device.'
+                    : ja
+                      ? '二段階認証は無効です。'
+                      : 'Two-step verification is off.'}
+              </p>
               <SignInOptions data={data} run={run} />
               {data.keys?.map((k) => (
                 <p key={k.id}>
@@ -773,9 +925,9 @@ export default function Desk({
               )}
               <h3 className="font-semibold">{ja ? 'ログイン端末' : 'Sessions'}</h3>
               {data.devices?.map((d) => (
-                <div key={d.id} className={sub}>
+                <div key={d.id} className={sub + ' rounded-2xl bg-muted px-4 py-2'}>
                   <details>
-                    <summary className="cursor-pointer">
+                    <summary className="cursor-pointer py-2 text-foreground">
                       {/iPhone|iPad/.test(d.device)
                         ? 'iOS'
                         : /Android/.test(d.device)
@@ -799,27 +951,27 @@ export default function Desk({
                             : /Safari/.test(d.device)
                               ? 'Safari'
                               : 'Browser'}{' '}
-                      · {ja ? '期限 ' : 'Expires '}
-                      {date(d.expires)}
+                      {d.current && <span className="ml-2 text-xs text-good">{ja ? 'この端末' : 'Current'}</span>}
                     </summary>
-                    {d.device}
-                  </details>{' '}
-                  {d.current ? (
-                    ja ? (
-                      'この端末'
-                    ) : (
-                      'Current'
-                    )
-                  ) : (
-                    <button className={action} onClick={() => void run('device', { id: d.id })}>
-                      {ja ? 'ログアウト' : 'Sign out'}
-                    </button>
-                  )}
+                    <p className="pb-2 text-xs">{d.device}</p>
+                  </details>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                    <span>
+                      {ja ? '期限 ' : 'Expires '}
+                      {date(d.expires)}
+                    </span>
+                    {!d.current && (
+                      <button className={action} onClick={() => void run('device', { id: d.id })}>
+                        {ja ? 'ログアウト' : 'Sign out'}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </section>
             <section className={card}>
-              <h3>API · GET /api/monitor/summary</h3>
+              <h3 className="font-semibold">{ja ? '読み取り専用 API' : 'Read-only API'}</h3>
+              <code className="block text-sm">GET /api/monitor/summary</code>
               <p className={sub}>Authorization: Bearer &lt;key&gt;</p>
               <button
                 className="quiet-action"

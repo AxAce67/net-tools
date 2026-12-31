@@ -41,10 +41,10 @@ export default function MonitorTeam({ data, run }: Props) {
     <>
       <section className={card}>
         <h3 className="font-semibold">{ja ? 'メールで招待' : 'Invite by email'}</h3>
-        <p className={muted}>
+        <p className={muted + ' leading-6'}>
           {ja
-            ? '招待メールにあなたのメールアドレスが記載されます。承認後に全監視対象と内部メモを閲覧できます。対応者は対応開始とメモの記入も可能です。招待は7日間有効です。'
-            : 'Invitations include your email address. Once accepted, members can view all monitors and notes. Operators can also acknowledge and comment. Invitations expire in 7 days.'}
+            ? '招待メールにあなたのメールアドレスが記載されます。招待は7日間有効です。'
+            : 'Invitations include your email address. Invitations expire in 7 days.'}
         </p>
         <form
           className="flex flex-wrap items-center gap-2"
@@ -69,6 +69,15 @@ export default function MonitorTeam({ data, run }: Props) {
           <Picker label={ja ? '権限' : 'Role'} value={role} items={items} onChange={setRole} />
           <button className="primary-action">{ja ? '招待を送信' : 'Send invite'}</button>
         </form>
+        <p role="status" className={muted}>
+          {role === 'viewer'
+            ? ja
+              ? '閲覧者はすべての監視対象と内部メモを閲覧できます。'
+              : 'Viewers can see all monitors and internal notes.'
+            : ja
+              ? '対応者はすべての監視対象と内部メモを閲覧し、障害対応の開始とメモの記入ができます。'
+              : 'Operators can view all monitors and notes, acknowledge incidents and add notes.'}
+        </p>
       </section>
       {!!data.outgoing?.length && (
         <section className={card}>
