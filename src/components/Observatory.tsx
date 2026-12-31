@@ -2,9 +2,9 @@
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/i18n/useLocale';
 import { AGENTS, type Region } from '@/lib/agents';
-import type { Observation } from '@/lib/server/monitor/observe';
+import type { Summary } from '@/lib/observationStats';
 import WorldMap from './WorldMap';
-import { Badge, Card, PageHeader } from './ui';
+import { Badge, Card, PageHeader, pill } from './ui';
 import PageTabs from './PageTabs';
 
 const muted = 'text-sm leading-6 text-muted-foreground';
@@ -12,22 +12,30 @@ const ms = (n?: number | null) => (n == null ? '—' : n + ' ms');
 export default function Observatory() {
   const locale = useLocale(),
     ja = locale === 'ja';
-  const [rows, set] = useState<Observation[]>(),
+  const [summary, set] = useState<Summary | null>(),
+    [days, period] = useState(1),
+    [selectedDay, selectDay] = useState(''),
     [failed, error] = useState(false),
     [origin, from] = useState('jp'),
     [stale, warn] = useState(false);
   const names = ja ? { jp: '大阪', us: 'フェニックス', sg: 'シンガポール' } : { jp: 'Osaka', us: 'Phoenix', sg: 'Singapore' };
+  const extra = {
+    tyo: { lon: 139.69, lat: 35.68, name: ja ? '東京' : 'Tokyo' },
+    ams: { lon: 4.9, lat: 52.37, name: ja ? 'アムステルダム' : 'Amsterdam' },
+    syd: { lon: 151.21, lat: -33.87, name: ja ? 'シドニー' : 'Sydney' },
+  };
+  const endpoint = '/api/observations?days=' + days;
   useEffect(() => {
     let live = true;
     async function load() {
       try {
-        const response = await fetch('/api/observations', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        const response = await fetch(endpoint + '&view=summary', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
         if (!response.ok) throw Error();
         const data = await response.json();
         if (live) {
           set(data);
           error(false);
-          warn(data.length > 0 && Date.now() - Date.parse(data[0].at) > 660000);
+          warn(!!data && Date.now() - Date.parse(data.latest.at) > 660000);
         }
       } catch {
         if (live) error(true);
@@ -39,19 +47,62 @@ export default function Observatory() {
       live = false;
       clearInterval(timer);
     };
-  }, []);
-  const latest = rows?.[0];
+  }, [endpoint]);
+  const latest = summary?.latest,
+    rows = summary?.series;
+  const node = latest?.nodes.find((n) => n.region === origin);
+  const source = node ? extra[node.region] : null;
+  const active = node ? origin : AGENTS.some((a) => a.region === origin) ? origin : 'jp';
+  const day = summary?.calendar.find((c) => c.day === selectedDay) ?? summary?.calendar.at(-1);
+  const date = (at: string) =>
+    new Date(at).toLocaleString(locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
   const point = (id: Region): [number, number] => {
     const a = AGENTS.find((a) => a.region === id)!;
     return [a.lon, a.lat];
   };
-  const links = latest?.links.filter((r) => r.from === origin) || [];
+  const links = latest?.links.filter((r) => r.from === active) || [];
   return (
     <div className="space-y-4">
       <PageHeader title={ja ? 'インターネット観測' : 'Internet observatory'} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1">
+          {[1, 7, 30].map((n) => (
+            <button
+              key={n}
+              aria-pressed={days === n}
+              className={pill(days === n)}
+              onClick={() => {
+                if (days !== n) {
+                  period(n);
+                  set(undefined);
+                  error(false);
+                  warn(false);
+                  selectDay('');
+                }
+              }}
+            >
+              {n === 1 ? (ja ? '24時間' : '24h') : n + (ja ? '日' : 'd')}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-4 px-1 text-sm text-primary">
+          {['CSV', 'JSON'].map((f) => (
+            <a key={f} className="py-3" download href={endpoint + '&format=' + f.toLowerCase()}>
+              ↓ {f}
+            </a>
+          ))}
+        </div>
+      </div>
       <p className={muted}>
-        {ja ? '3拠点で5分ごとに観測。時刻は端末の現地時間です。' : 'Measured every five minutes. Times are local to your device.'}{' '}
-        {latest && new Date(latest.at).toLocaleString(locale)}
+        {ja ? '5分ごとに観測 · 画面は1分ごとに更新' : 'Sampled every 5 min · refreshed every minute'}
+        {summary && (
+          <>
+            {' '}
+            · {date(summary.start)} – {date(summary.latest.at)} · {summary.count}
+            {ja ? ' 回' : ' samples'}
+          </>
+        )}
       </p>
       {(stale || failed) && (
         <p role="status" className="rounded-2xl bg-muted p-4 text-warn">
@@ -60,71 +111,119 @@ export default function Observatory() {
       )}
       {!latest && !failed && (
         <div role="status" className="grid min-h-48 place-items-center rounded-3xl bg-card">
-          {!rows ? (ja ? '読み込み中…' : 'Loading…') : ja ? '最初の観測を待っています。' : 'Waiting for the first sample.'}
+          {summary === undefined
+            ? ja
+              ? '読み込み中…'
+              : 'Loading…'
+            : ja
+              ? '最初の観測を待っています。'
+              : 'Waiting for the first sample.'}
         </div>
       )}
-      {latest && rows && (
+      {latest && rows && summary && (
         <>
-          <Card title={ja ? '拠点間の往復時間' : 'Inter-region latency'}>
+          <Card title={ja ? '拠点間の通信品質' : 'Inter-region performance'}>
             <PageTabs
               label={ja ? '測定元' : 'From'}
-              items={AGENTS.map((a) => ({ id: a.region, name: names[a.region] }))}
-              value={origin}
+              items={[
+                ...AGENTS.map((a) => ({ id: a.region, name: names[a.region] })),
+                ...latest.nodes.map((n) => ({ id: n.region, name: extra[n.region].name })),
+              ]}
+              value={active}
               onChange={from}
             />
-            <WorldMap
-              points={AGENTS.map((a) => ({
-                ...a,
-                kind: a.region === origin ? 'main' : 'site',
-                label: names[a.region] + (a.region === origin ? '' : ' · ' + ms(links.find((r) => r.to === a.region)?.ms)),
-              }))}
-              lines={links.map((r) => ({ points: [point(r.from), point(r.to)], dashed: r.ms == null }))}
-            />
-            <div className="grid gap-5 py-4 sm:grid-cols-2">
-              {links.map((link) => {
-                const history = rows
-                  .slice()
-                  .reverse()
-                  .map((row) => ({ at: row.at, ms: row.links.find((r) => r.from === link.from && r.to === link.to)?.ms }));
-                const max = Math.max(1, ...history.map((r) => r.ms || 0));
-                return (
-                  <div key={link.to} className="min-w-0">
-                    <h3 className="flex flex-wrap justify-between gap-2 font-medium">
-                      {names[link.from]} → {names[link.to]}
-                      <span className="tabular-nums">{ms(link.ms)}</span>
-                    </h3>
-                    <p className={muted}>
-                      {ja ? '損失率 ' : 'Loss '}
-                      {link.loss == null ? '—' : link.loss + '%'}
-                    </p>
-                    <div className="mt-2 flex h-16 items-end gap-px">
-                      {history.map((h) => (
-                        <span
-                          key={h.at}
-                          title={new Date(h.at).toLocaleString(locale) + ' · ' + ms(h.ms)}
-                          className={'min-w-0 max-w-3 flex-1 rounded-t-sm ' + (h.ms == null ? 'bg-border' : 'bg-primary/80')}
-                          style={{ height: Math.max(5, ((h.ms ?? 0) * 100) / max) + '%' }}
-                        />
-                      ))}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {new Date(history[0].at).toLocaleTimeString(locale)} – {new Date(latest.at).toLocaleTimeString(locale)} ·{' '}
-                      {history.length}
-                      {ja ? ' 回' : ' samples'}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-            <p className={muted}>
-              {ja
-                ? '直近24時間の観測順。線は拠点間の接続を示します。破線・グレー・「—」は応答時間のデータがありません。'
-                : 'Samples from the last 24 hours. Lines connect regions. Gray bars, dashes and dashed lines mean no latency reading.'}
+            <p className="py-3 text-sm text-muted-foreground">
+              {source && node ? 'HTTPS · TTFB · ' + date(node.at) : 'Ping · ICMP · ' + date(latest.at)}
             </p>
+            <WorldMap
+              points={[
+                ...AGENTS.map((a) => ({
+                  ...a,
+                  kind: a.region === active ? ('main' as const) : ('site' as const),
+                  label:
+                    names[a.region] +
+                    (a.region === active ? '' : ' · ' + ms((node?.links ?? links).find((r) => r.to === a.region)?.ms)),
+                })),
+                ...(source ? [{ ...source, kind: 'main' as const, label: source.name }] : []),
+              ]}
+              lines={
+                source && node
+                  ? node.links.map((r) => ({ points: [[source.lon, source.lat], point(r.to)], dashed: r.ms == null }))
+                  : links.map((r) => ({ points: [point(r.from), point(r.to)], dashed: r.ms == null }))
+              }
+            />
+            {node && source ? (
+              <>
+                <div className="grid gap-3 py-4 sm:grid-cols-3">
+                  {node.links.map((r) => (
+                    <div key={r.to} className="flex justify-between gap-2 rounded-2xl bg-muted p-3 text-sm">
+                      {names[r.to]}
+                      <b>{ms(r.ms)}</b>
+                    </div>
+                  ))}
+                </div>
+                <p className={muted}>
+                  {ja
+                    ? 'HTTPS の接続開始から最初の応答まで。Ping の往復時間とは測定方法が異なります。'
+                    : 'HTTPS time to first byte includes connection setup and is measured separately from ping.'}
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="grid gap-5 py-4 sm:grid-cols-2">
+                  {links.map((link) => {
+                    const history = rows.map((row) => ({
+                      at: row.at,
+                      ms: row.links.find((r) => r.from === link.from && r.to === link.to)?.ms,
+                    }));
+                    const max = Math.max(1, ...history.map((r) => r.ms || 0));
+                    return (
+                      <div key={link.to} className="min-w-0">
+                        <h3 className="flex flex-wrap justify-between gap-2 font-medium">
+                          {names[link.from]} → {names[link.to]}
+                          <span className="tabular-nums">{ms(link.ms)}</span>
+                        </h3>
+                        <p className={muted}>
+                          {ja ? '損失率 ' : 'Loss '}
+                          {link.loss == null ? '—' : link.loss + '%'} · {ja ? 'ジッター' : 'Jitter'} {ms(link.jitter)}
+                        </p>
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          {ja ? '期間内' : 'Period'} · p50 {ms(link.stats.median)} · p95 {ms(link.stats.p95)} ·{' '}
+                          {ja ? '平均損失' : 'Avg loss'} {link.stats.loss == null ? '—' : link.stats.loss + '%'} ·{' '}
+                          {ja ? '平均ジッター' : 'Avg jitter'} {ms(link.stats.jitter)}
+                        </p>
+                        <div className="mt-2 flex h-16 items-end md:gap-px">
+                          {history.map((h) => (
+                            <span
+                              key={h.at}
+                              title={new Date(h.at).toLocaleString(locale) + ' · ' + ms(h.ms)}
+                              className={'min-w-0 max-w-3 flex-1 md:rounded-t-sm ' + (h.ms == null ? 'bg-border' : 'bg-primary/80')}
+                              style={{ height: Math.max(5, ((h.ms ?? 0) * 100) / max) + '%' }}
+                            />
+                          ))}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {date(history[0].at)} – {date(latest.at)} · {link.stats.count}
+                          {ja ? ' 回' : ' readings'}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className={muted}>
+                  {days * 5}
+                  {ja ? '分ごとの平均。破線・灰色・「—」は測定値なし。' : ' min averages. Dashes and gray indicate missing readings.'}
+                </p>
+              </>
+            )}
           </Card>
           <div className="grid gap-4 md:grid-cols-2">
             <Card title={ja ? 'IPv4 と IPv6' : 'IPv4 and IPv6'}>
-              <p className={muted}>Ping · one.one.one.one</p>
+              <p className={muted}>
+                Ping · one.one.one.one
+                <br />
+                {ja ? '期間の中央値 / 平均損失率 / 平均ジッター' : 'Median / mean loss / mean jitter'}
+              </p>
               <table className="mt-3 w-full text-left text-sm tabular-nums">
                 <thead>
                   <tr>
@@ -137,25 +236,37 @@ export default function Observatory() {
                   {AGENTS.map((a) => (
                     <tr key={a.region}>
                       <td className="py-3">{names[a.region]}</td>
-                      {latest.families.map((f) => (
-                        <td key={f.family}>{ms(f.rows.find((r) => r.region === a.region)?.ms)}</td>
-                      ))}
+                      {summary.families.map((f) => {
+                        const r = f.rows.find((v) => v.region === a.region);
+                        return (
+                          <td key={f.family} className="py-2">
+                            {ms(r?.median)}
+                            <div className="text-xs text-muted-foreground">
+                              {r?.loss == null ? '—' : r.loss + '%'} / {ms(r?.jitter)}
+                            </div>
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </Card>
             <Card title={ja ? '公開DNSの応答時間' : 'Public DNS latency'}>
-              <p className={muted}>{ja ? '大阪からの単発測定' : 'One sample from Osaka'} · DoH</p>
-              {latest.dns
-                .slice()
-                .sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity))
-                .map((r) => (
-                  <div key={r.name} className="mt-4 flex justify-between text-sm capitalize">
-                    {r.name}
-                    <span className="tabular-nums normal-case">{ms(r.ms)}</span>
-                  </div>
-                ))}
+              <p className={muted}>{ja ? '大阪からの DoH · 期間の中央値順' : 'DoH from Osaka · ranked by median'}</p>
+              {summary.dns.map((r, i) => (
+                <div key={r.name} className="mt-4 flex flex-wrap justify-between gap-2 text-sm capitalize">
+                  <span>
+                    {i + 1}. {r.name}
+                  </span>
+                  <span className="text-right tabular-nums normal-case">
+                    {ms(r.median)}
+                    <span className="block text-xs text-muted-foreground">
+                      p95 {ms(r.p95)} · {r.count}/{summary.count}
+                    </span>
+                  </span>
+                </div>
+              ))}
             </Card>
           </div>
           <Card title={ja ? '主要サイトの応答' : 'Website reachability'}>
@@ -165,10 +276,7 @@ export default function Observatory() {
                 : 'HTTPS checks require two matching results. These are independent measurements.'}
             </p>
             {latest.services.map((s) => {
-              const changes = rows.filter((r, i) => {
-                const v = r.services.find((x) => x.host === s.host);
-                return v?.state === 'down' && rows[i + 1]?.services.find((x) => x.host === s.host)?.state === 'up';
-              });
+              const changes = s.transitions;
               return (
                 <div key={s.host} className="mt-5">
                   <div className="flex flex-wrap justify-between gap-2 font-medium">
@@ -188,37 +296,107 @@ export default function Observatory() {
                       · {s.success}/3
                     </Badge>
                   </div>
-                  <div className="my-2 flex gap-px">
-                    {rows
-                      .slice()
-                      .reverse()
-                      .map((r) => {
-                        const state = r.services.find((x) => x.host === s.host)?.state;
-                        return (
-                          <span
-                            key={r.at}
-                            className={
-                              'h-4 min-w-0 max-w-4 flex-1 rounded-sm ' +
-                              (state === 'up' ? 'bg-good' : state === 'down' ? 'bg-bad' : 'bg-border')
-                            }
-                            title={new Date(r.at).toLocaleString(locale) + ' · ' + (state || '—')}
-                          />
-                        );
-                      })}
+                  <div className="my-2 flex sm:gap-px">
+                    {rows.map((r) => {
+                      const state = r.services.find((x) => x.host === s.host)?.state;
+                      return (
+                        <span
+                          key={r.at}
+                          className={
+                            'h-4 min-w-0 max-w-4 flex-1 sm:rounded-sm ' +
+                            (state === 'up' ? 'bg-good' : state === 'down' ? 'bg-bad' : 'bg-border')
+                          }
+                          title={new Date(r.at).toLocaleString(locale) + ' · ' + (state || '—')}
+                        />
+                      );
+                    })}
                   </div>
+                  <p className={muted}>
+                    {ja ? '正常応答率' : 'Up'} {s.up + s.down ? ((100 * s.up) / (s.up + s.down)).toFixed(2) + '%' : '—'} · {s.up}/
+                    {s.up + s.down} · {ja ? '判定保留' : 'Unknown'} {summary.count - s.up - s.down}
+                  </p>
                   {changes.length > 0 && (
                     <details>
                       <summary className={muted}>
                         {ja ? '応答異常への変化' : 'Down transitions'} · {changes.length}
                       </summary>
                       {changes.map((r) => (
-                        <p key={r.at}>{new Date(r.at).toLocaleString(locale)}</p>
+                        <p key={r}>{new Date(r).toLocaleString(locale)}</p>
                       ))}
                     </details>
                   )}
                 </div>
               );
             })}
+          </Card>
+          <Card title={ja ? '応答異常カレンダー' : 'Outage calendar'}>
+            <p className={muted}>
+              UTC ·{' '}
+              {ja
+                ? '観測日のみ表示。赤は異常あり、灰色は全件判定保留。数値は異常を観測した回数です。'
+                : 'Observed dates only. Red marks failures, gray means no verdict. Counts are failed checks.'}
+            </p>
+            <div className="my-4 grid grid-cols-5 gap-2 sm:grid-cols-10">
+              {summary.calendar.map((c) => (
+                <button
+                  key={c.day}
+                  aria-pressed={day?.day === c.day}
+                  onClick={() => selectDay(c.day)}
+                  className={
+                    'rounded-xl py-3 text-xs font-medium tabular-nums ' +
+                    (day?.day === c.day ? 'ring-2 ring-primary ' : '') +
+                    (!c.sites.length ? 'bg-muted' : c.sites.some((s) => s.down) ? 'bg-bad/15 text-bad' : 'bg-good/15 text-good')
+                  }
+                >
+                  {c.day.slice(5).replace('-', '/')}
+                </button>
+              ))}
+            </div>
+            {day && (
+              <div className="grid gap-2 text-sm sm:grid-cols-2">
+                {latest.services.map((s) => (
+                  <p className="flex justify-between gap-3 px-1" key={s.host}>
+                    {s.host}
+                    <b>{day.sites.find((v) => v.host === s.host)?.down ?? '—'}</b>
+                  </p>
+                ))}
+              </div>
+            )}
+          </Card>
+          <Card title={ja ? 'BGP 経路の変化' : 'BGP route changes'}>
+            <p className={muted}>
+              RIPEstat ·{' '}
+              {ja
+                ? '約1時間ごとにプレフィックスと起点 AS を確認。∅ は経路なし。'
+                : 'Hourly prefix and origin checks. ∅ means unannounced.'}
+            </p>
+            {!summary.routes.length && <p>{ja ? '期間内の観測なし' : 'No observations yet'}</p>}
+            {summary.routes.map(({ item, at }) => (
+              <div key={item.ip} className="mt-3 flex flex-wrap justify-between gap-1 text-sm">
+                <span>
+                  {item.ip} · {date(at)}
+                </span>
+                <code className="break-all">
+                  {item.route
+                    ? item.route.prefix
+                      ? item.route.prefix + ' ' + item.route.origins.map((n) => 'AS' + n).join(' ')
+                      : '∅'
+                    : '—'}
+                </code>
+              </div>
+            ))}
+            <details className="mt-4 text-sm">
+              <summary>
+                {ja ? '変更履歴' : 'Changes'} · {summary.changes.length}
+              </summary>
+              {summary.changes.map((c, i) => (
+                <p className="mt-3 break-all" key={i}>
+                  {date(c.at)} · {c.ip}
+                  <br />
+                  {c.before} → {c.after}
+                </p>
+              ))}
+            </details>
           </Card>
           <Card title={ja ? 'NTP 時刻差' : 'Clock offsets'}>
             <p className={muted}>{ja ? '大阪の時計を基準にした推定値です。' : 'Estimated relative to Osaka.'}</p>

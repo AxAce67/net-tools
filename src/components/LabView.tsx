@@ -93,7 +93,11 @@ export default function LabView({ tool }: { tool: Lab }) {
       {
         vlsm: ja ? 'IPv4 CIDR とホスト数（スペース区切り）' : 'IPv4 CIDR and host counts separated by spaces',
         mss: ja ? 'MTU と追加ヘッダー長（バイト）' : 'MTU and overhead in bytes',
-        bdp: 'Mbps × RTT (ms)',
+        cron: ja ? '分 時 日 月 曜日（UTC）' : 'Minute hour day month weekday (UTC)',
+        epoch: 'Unix (s / ms) · ISO 8601 (Z / ±hh:mm)',
+        v6split: ja ? 'IPv6 CIDR と分割後の長さ' : 'IPv6 CIDR and new length',
+        ipformat: 'IP / 0b… / 0x… / DEC · IPv6 1',
+        bdp: ja ? '帯域 (Mbps) RTT (ms) 任意で TCP ウィンドウ (KiB)' : 'Mbps, RTT (ms), optional TCP window (KiB)',
         spf: 'IP / CIDR / v=spf1',
         dmarc: 'none | quarantine | reject · Email / v=DMARC1',
         asncompare: 'AS1 AS2',
@@ -131,7 +135,7 @@ export default function LabView({ tool }: { tool: Lab }) {
         >
           <label className="block text-sm font-medium">
             {label}
-            {online || ['ipformat', 'vlsm', 'mss', 'bdp'].includes(tool) ? (
+            {online || ['cron', 'epoch', 'v6split', 'ipformat', 'vlsm', 'mss', 'bdp'].includes(tool) ? (
               <input
                 className="mt-2 block h-12 w-full rounded-2xl border border-input bg-background px-4 font-mono text-base"
                 required

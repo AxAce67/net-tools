@@ -13,7 +13,7 @@ import { SiteLink, type ResultProps } from './shared';
 
 function edgeHeaders(headers: [string, string][]) {
   return headers.filter(([name]) =>
-    ['cf-ray', 'cf-cache-status', 'x-amz-cf-pop', 'x-served-by', 'x-cache', 'x-vercel-id', 'age', 'via', 'cdn-cache-control'].includes(
+    ['x-fastly-request-id', 'x-akamai-transformed', 'cf-ray', 'cf-cache-status', 'x-amz-cf-pop', 'x-served-by', 'x-cache', 'x-vercel-id', 'age', 'via', 'cdn-cache-control'].includes(
       name,
     ),
   );
@@ -158,7 +158,7 @@ export function HttpResult({ data, t, common, locale }: ResultProps<HttpData>) {
                 ))}
               </div>
               <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-                {ja ? '開始' : 'Start'} {start} ms · {ja ? 'ヘッダー受信' : 'Headers received'} {start + hop.timing.total} ms
+                {ja ? '開始' : 'Start'} {start} ms · TTFB ≈ {hop.timing.total} ms · {ja ? 'ヘッダー受信' : 'Headers received'} {start + hop.timing.total} ms
                 {focus !== null &&
                   phases[focus].ms !== null &&
                   hop.timing.total > 0 &&
@@ -200,7 +200,9 @@ export function HttpResult({ data, t, common, locale }: ResultProps<HttpData>) {
       <ProtocolPanel host={host} />
       {kindOf(host) === 'domain' && <RegionalWeb host={host} common={common} />}
       {!!edge.length && (
-        <More label="CDN / Edge" aside={edge.length}>
+        <More label={ja?'CDN の推定・応答ヘッダー':'CDN hints and headers'} aside={edge.length}>
+          {header('x-fastly-request-id')!=='—'&&<p>Fastly</p>}
+          {header('x-akamai-transformed')!=='—'&&<p>Akamai</p>}
           <p className="text-sm">
             {header('cf-ray') !== '—'
               ? 'Cloudflare · ' + header('cf-ray').split('-').at(-1)

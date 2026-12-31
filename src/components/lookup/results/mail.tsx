@@ -82,6 +82,7 @@ export function MailResult({ data, t, common, locale }: ResultProps<MailData>) {
           { ok: okOf(tones.spf), label: m.short.spf, value: !data.spf ? m.short.missing : tones.spf === 'good' ? m.short.present : tones.spf === 'bad' ? m.short.broken : m.short.weak, hint: data.spf ? undefined : t.check.advice.spf },
           { ok: okOf(tones.dkim), label: m.short.dkim, value: data.dkim.found.length ? withNote(locale, m.short.present, listText(locale, data.dkim.found.map((k) => k.selector))) : m.dkimStates[data.dkim.state], hint: data.dkim.state === 'none' ? t.check.advice.dkim : data.dkim.state === 'found' || data.dkim.state === 'off' ? undefined : m.dkimHint },
           { ok: okOf(tones.dmarc), label: m.short.dmarc, value: !data.dmarc ? m.short.missing : (m.policies[policy ?? ''] ?? policy ?? '—'), hint: tones.dmarc === 'good' ? undefined : t.check.advice.dmarc },
+          ...(!data.mx.nullMx?[{label:'MTA-STS',ok:data.mtaSts.enforced?true:undefined,value:data.mtaSts.enforced?'enforce':data.mtaSts.record?m.mtaStsOff:m.notSet}]:[]),
           ...(data.spf?.services.length ? [{ label: m.senders, value: listText(locale, data.spf.services) }] : []),
         ]}
       />

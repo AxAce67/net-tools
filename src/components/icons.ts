@@ -44,6 +44,7 @@ export const TOOL_ICONS: Record<Tool | ExtraTool, LucideIcon> = {
   ogp: Layers,
   socket: Cable,
   vlsm: Network,
+  cron: Clock, epoch: Timer, v6split: Network,
   ipformat: Calculator,
   mss: Calculator,
   bdp: Gauge,

@@ -57,7 +57,7 @@ export const LABS = [
   'ogp',
   'socket',
   'vlsm',
-  'ipformat',
+  'cron', 'epoch', 'v6split', 'ipformat',
   'mss',
   'bdp',
   'asncompare',
@@ -106,7 +106,7 @@ export const TOOL_GROUPS: {
   },
   { id: 'network', tools: ['ipinfo', 'ping', 'ipv6', 'ipv6format', 'mac'] },
   { id: 'mail', tools: ['mail', 'blacklist', 'mailheader', 'spf', 'dmarc', 'dkim', 'bimi', 'mtasts'] },
-  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer', 'vlsm', 'ipformat', 'mss', 'bdp'] },
+  { id: 'calc', tools: ['subnet', 'aggregate', 'range', 'overlap', 'transfer', 'vlsm', 'cron', 'epoch', 'v6split', 'ipformat', 'mss', 'bdp'] },
 ];
 
 /** Shown under an empty search box. */

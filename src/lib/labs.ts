@@ -1,3 +1,4 @@
+import { epoch, schedule } from './schedules.ts';
 import { parseAddress, parseCidr, formatAddress, maskOf } from './ip.ts';
 import { parseServers, spfRecord, isMailbox, dmarcRecord } from './recordMaker.ts';
 
@@ -8,10 +9,13 @@ export const examples = {
   bimi: 'google.com',
   mtasts: 'google.com',
   socket: 'wss://example.org/ws',
+  cron: '*/15 9-17 * * 1-5',
+  epoch: '2030-01-01T09:00:00+09:00',
+  v6split: '2001:db8::/48 /52',
   ipformat: '192.0.2.1',
   vlsm: '192.0.2.0/24 100 50 20',
   mss: '1500 80',
-  bdp: '100 50',
+  bdp: '100 50 256',
   spf: '192.0.2.0/24 2001:db8::1',
   dmarc: 'none reports@example.org',
   dkim: 'v=DKIM1; k=ed25519; p=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
@@ -36,7 +40,14 @@ export function localReport(tool: keyof typeof examples, text: string, ja: boole
   };
   check(input && input.length <= 500000 && lines.length <= 5000);
   if (tool === 'ipformat') {
-    const a = parseAddress(input);
+    let a = parseAddress(input);
+    const num = /^(IPv[46] )?(0b[01]{1,128}|0x[0-9a-f]{1,32}|[0-9]{1,39})$/i.exec(input);
+    if (num) {
+      const value = BigInt(num[2]),
+        family = num[1] ? (num[1][3] === '6' ? 6 : 4) : value > 4294967295n ? 6 : 4;
+      check(value < 1n << BigInt(family === 4 ? 32 : 128));
+      a = { family, value };
+    }
     if (!a) throw Error(invalid);
     const bits = a.family === 4 ? 32 : 128;
     return [
@@ -44,6 +55,34 @@ export function localReport(tool: keyof typeof examples, text: string, ja: boole
       'BIN · ' + a.value.toString(2).padStart(bits, '0').match(/.{8}/g)?.join(' '),
       'DEC · ' + a.value,
       'HEX · 0x' + a.value.toString(16).padStart(bits / 4, '0'),
+    ];
+  }
+  if (tool === 'cron' || tool === 'epoch') {
+    try {
+      return tool === 'cron' ? schedule(input, ja) : epoch(input);
+    } catch {
+      throw Error(invalid);
+    }
+  }
+  if (tool === 'v6split') {
+    const net = parseCidr(parts[0]),
+      prefix = Number(parts[1]?.replace(/^\//, ''));
+    if (
+      !net ||
+      net.address.family !== 6 ||
+      parts.length !== 2 ||
+      !/^\/?\d{1,3}$/.test(parts[1]) ||
+      prefix <= net.prefix ||
+      prefix > 128
+    )
+      throw Error(invalid);
+    const base = net.address.value & maskOf(6, net.prefix),
+      count = 1n << BigInt(prefix - net.prefix);
+    const subnet = (n: bigint) => formatAddress({ family: 6, value: base + (n << BigInt(128 - prefix)) }) + '/' + prefix;
+    return [
+      count + (ja ? ' サブネット' : ' subnets'),
+      ...Array.from({ length: Math.min(256, Number(count)) }, (_, i) => subnet(BigInt(i))),
+      ...(count > 256n ? ['…', subnet(count - 1n)] : []),
     ];
   }
   if (tool === 'vlsm') {
@@ -68,6 +107,15 @@ export function localReport(tool: keyof typeof examples, text: string, ja: boole
   }
   if (tool === 'bdp' || tool === 'mss') {
     const [a, b] = parts.map(Number);
+    if (tool === 'bdp' && parts.length === 3) {
+      const w = Number(parts[2]);
+      check(a > 0 && b > 0 && w > 0 && Number.isFinite((w * 8192) / b) && Number.isSafeInteger(Math.ceil(a * b * 125)));
+      return [
+        ...localReport('bdp', parts.slice(0, 2).join(' '), ja),
+        'TCP window ≥ ' + Math.ceil((a * b * 125) / 1024) + ' KiB',
+        (ja ? '理論上限' : 'Upper bound') + ' · ' + Math.min(a, (w * 8192) / b / 1000).toLocaleString() + ' Mbps',
+      ];
+    }
     check(parts.length === 2 && a > 0 && b >= 0 && Number.isFinite(a * b));
     if (tool === 'bdp') return [((a * b) / 8).toLocaleString() + ' kB', (a * b * 125).toLocaleString() + ' B'];
     check(Number.isInteger(a) && Number.isInteger(b) && a <= 65535 && a - b > 60);

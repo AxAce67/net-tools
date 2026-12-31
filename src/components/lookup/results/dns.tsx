@@ -175,6 +175,7 @@ export function DnsResult({ data, t, common, locale }: ResultProps<DnsData>) {
         <Note>{d.delegationNote} {data.delegation.truncated && d.limited}</Note>
       </More>
       <Link className="my-2 inline-block text-sm" href={`/${locale}/dnssec?q=${encodeURIComponent(data.domain)}`}>{locale==='ja'?'DNSSEC の信頼の連鎖を見る':'View DNSSEC chain'} →</Link>
+      <Link className="block py-3 text-sm" href={'/'+locale+'/monitor?host='+encodeURIComponent(data.domain)+'#monitors/new'}>{locale==='ja'?'このドメインの DNS 変更を監視':'Monitor DNS changes'} →</Link>
       <ResolverPanel host={data.domain}/>
       <More label={d.compare}>
         <Table

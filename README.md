@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, `scripts/monitor-v5.sql`, `scripts/monitor-v6.sql`, then `scripts/monitor-v7.sql` as the owner. Apply missing versions in order before deploying. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, `scripts/monitor-v3.sql`, `scripts/monitor-v4.sql`, `scripts/monitor-v5.sql`, `scripts/monitor-v6.sql`, `scripts/monitor-v7.sql`, then `scripts/monitor-v8.sql` as the owner. Apply missing versions in order before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -460,3 +460,25 @@ for 90 days. It does not log secrets or actual field values. JSON and CSV
 imports create paused monitors with email disabled. Review paths and
 conditions before enabling them. Endpoints, credentials, public links,
 dependencies and historical data are excluded.
+
+### Monitor v8 and observatory
+
+Apply `scripts/monitor-v8.sql` before updating the worker and web service.
+The default observations endpoint keeps its 24-hour array. Use
+`/api/observations?view=summary&days=7` for charts or set `format=json` or
+`format=csv` for raw downloads. Allowed periods are 1, 7 and 30 days.
+Times are UTC in downloads and the outage calendar. The chart averages
+latency over 5, 35 or 150 minutes. Any observed failure marks that bin red.
+Rates exclude unknown checks. Hourly RIPEstat prefix and origin snapshots
+cover three fixed addresses and can miss changes between samples.
+
+Optional HTTPS reporters run `bash scripts/observation-node.sh REGION KEYFILE`
+every five minutes. Use an independent random 32-byte key encoded as 64
+lowercase hex characters in a private file. Provision the region and the
+SHA-256 hex digest of the ASCII key without its trailing newline in
+`observation_nodes(region,digest)`. Reporters only time the three public
+ping endpoints. An upload older than ten minutes disappears from the live
+map. These measurements never vote on user incidents.
+
+Monitor DNS changes are private. The detail view queries up to 250 changes
+from the last 90 days under the same membership check as sample history.

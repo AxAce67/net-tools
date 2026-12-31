@@ -5,20 +5,41 @@ import { AGENTS } from '../../agents';
 import { doh, only, RESOLVERS, type ResolverName } from '../doh';
 import { db } from './store';
 
-async function sample() {
+import { routeOfIp } from '../bgp';
+import { supplemental } from './nodes';
+
+async function routing() {
+  return Promise.all(
+    ['1.1.1.1', '8.8.8.8', '2606:4700:4700::1111'].map(async (ip) => {
+      const route = await routeOfIp(ip).catch(() => null);
+      return { ip, route: route && { prefix: route.prefix, origins: route.origins.map((r) => r.asn).sort((a, b) => a - b) } };
+    }),
+  );
+}
+async function sample(hourly: boolean) {
+  const bgp = hourly ? routing() : null;
   const links = await Promise.all(
     AGENTS.map(async (peer) => {
       const host = new URL(peer.publicUrl).hostname;
       const rows = await askAll('/measure/ping?host=' + host, 18000, pingReply);
       return rows
         .filter((r) => r.region !== peer.region)
-        .map((r) => ({ from: r.region, to: peer.region, ms: r.medianMs ?? null, loss: r.lossPct ?? null }));
+        .map((r) => ({
+          from: r.region,
+          to: peer.region,
+          ms: r.medianMs ?? null,
+          loss: r.lossPct ?? null,
+          jitter: r.jitterMs ?? null,
+        }));
     }),
   );
   const families = await Promise.all(
     [4, 6].map(async (family) => {
       const rows = await askAll('/measure/ping?host=one.one.one.one&family=' + family, 18000, pingReply);
-      return { family, rows: rows.map((r) => ({ region: r.region, ms: r.medianMs ?? null, loss: r.lossPct ?? null })) };
+      return {
+        family,
+        rows: rows.map((r) => ({ region: r.region, ms: r.medianMs ?? null, loss: r.lossPct ?? null, jitter: r.jitterMs ?? null })),
+      };
     }),
   );
   const dns = await Promise.all(
@@ -41,7 +62,7 @@ async function sample() {
       return { host, success, failed, state: success >= 2 ? 'up' : failed >= 2 ? 'down' : 'unknown' };
     }),
   );
-  return { links: links.flat(), dns, clocks, services, families };
+  return { links: links.flat(), dns, clocks, services, families, bgp: await bgp, nodes: await supplemental().catch(() => []) };
 }
 export type Observation = Awaited<ReturnType<typeof sample>> & { at: string };
 export async function observe() {
@@ -49,7 +70,14 @@ export async function observe() {
     'insert into observations(slot) values(to_timestamp(floor(extract(epoch from now())/300)*300)) on conflict do nothing returning slot',
   );
   if (!claim.rowCount) return;
-  const result = await sample();
+  const result = await sample(
+    claim.rows[0].slot.getUTCMinutes() === 0 ||
+      !(
+        await db().query(
+          "select 1 from observations where measured>now()-interval '65 minutes' and jsonb_typeof(data->'bgp')='array' limit 1",
+        )
+      ).rowCount,
+  );
   await db().query('update observations set measured=now(),data=$2 where slot=$1', [claim.rows[0].slot, result]);
   await db().query("delete from observations where slot<now()-interval '30 days'");
 }

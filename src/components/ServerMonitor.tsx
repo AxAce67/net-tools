@@ -110,6 +110,74 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
   );
 }
 
+function DnsChanges({ id, ja }: { id: string; ja: boolean }) {
+  const [rows, set] = useState<{ at: string; detail: string }[] | null>();
+  const [type, pick] = useState('');
+  const [open, toggle] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const ctl = new AbortController();
+    fetch('/api/monitor/dns-history?id=' + id, { signal: ctl.signal })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const changes = await r.json();
+        if (!ctl.signal.aborted) set(changes);
+      })
+      .catch(() => {
+        if (!ctl.signal.aborted) set(null);
+      });
+    return () => ctl.abort();
+  }, [id, open]);
+  const filtered = rows?.flatMap((r) => {
+    const lines = r.detail.split('\n').filter((line) => !type || line.startsWith(type));
+    return lines.length ? [{ ...r, lines }] : [];
+  });
+  return (
+    <details onToggle={(e) => toggle(e.currentTarget.open)}>
+      <summary className="cursor-pointer py-2 text-sm font-medium text-primary">{ja ? 'DNS 変更履歴' : 'DNS change history'}</summary>
+      <p className="text-xs text-muted-foreground">
+        {ja
+          ? '過去90日、最新250件まで。長い変更は一部省略されます。'
+          : 'Last 90 days, up to 250 changes. Long diffs may be truncated.'}
+      </p>
+      <div className="flex gap-2 py-3">
+        {['', '+', '−'].map((sign, i) => (
+          <button
+            className={'rounded-full px-4 py-2 text-sm ' + (sign === type ? 'bg-primary text-primary-foreground' : 'bg-secondary')}
+            key={sign}
+            aria-pressed={sign === type}
+            onClick={() => pick(sign)}
+          >
+            {(ja ? ['すべて', '追加', '削除'] : ['All', 'Added', 'Removed'])[i]}
+          </button>
+        ))}
+      </div>
+      <div className="max-h-96 overflow-auto text-sm">
+        {!rows
+          ? rows === null
+            ? ja
+              ? '取得できません。開き直して再試行してください。'
+              : 'Reopen to retry.'
+            : '…'
+          : !filtered?.length
+            ? ja
+              ? '該当する変更はありません。'
+              : 'No matching changes.'
+            : filtered.map(({ at, lines }, i) => (
+                <div key={i} className="pb-4">
+                  <time>{new Date(at).toLocaleString(ja ? 'ja' : 'en')}</time>
+                  {lines.map((line, n) => (
+                    <p key={n} className={'break-all font-mono text-xs ' + (line.startsWith('+') ? 'text-good' : 'text-warn')}>
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ))}
+      </div>
+    </details>
+  );
+}
+
 function Site({
   tab,
   select,
@@ -179,6 +247,7 @@ function Site({
               {t.latest?.uncertain && <p>{ja ? '判定保留' : 'Inconclusive'}</p>}
               <p className="whitespace-pre-wrap font-mono text-xs">{t.latest?.dns?.join('\n') || '—'}</p>
             </details>
+            <DnsChanges key={id} id={id} ja={ja} />
           </section>
         </>
       )}
@@ -425,6 +494,7 @@ export default function ServerMonitor({ accountOnly = false }: { accountOnly?: b
       setTab(['alerts', 'events', 'settings'].includes(next) ? next : 'summary');
       show('');
       add(id === 'new');
+      if (!event && id === 'new') setHost(new URLSearchParams(location.search).get('host')?.slice(0, 253) ?? '');
       if (!id && event && new URL(event.oldURL).hash.includes('/'))
         requestAnimationFrame(() => window.scrollTo({ top: scrollPosition.current }));
     }

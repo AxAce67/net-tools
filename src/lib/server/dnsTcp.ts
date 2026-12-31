@@ -33,7 +33,7 @@ function skipName(buf: Buffer, offset: number): number {
   throw new Error('bad_name');
 }
 
-export function parseAnswers(buf: Buffer, id: number, type: number): string[] {
+export function parseAnswers(buf: Buffer, id: number, type: number, ttls?: number[]): string[] {
   if (buf.readUInt16BE(0) !== id) throw new Error('bad_id');
   const rcode = buf.readUInt16BE(2) & 0x000f;
   if (rcode !== 0 && rcode !== 3) throw new Error(`rcode_${rcode}`);
@@ -46,6 +46,8 @@ export function parseAnswers(buf: Buffer, id: number, type: number): string[] {
     offset = skipName(buf, offset);
     const rrType = buf.readUInt16BE(offset);
     const length = buf.readUInt16BE(offset + 8);
+    if(offset+10+length>buf.length)throw Error('truncated');
+    if(rrType===type&&((type===TYPES.A&&length===4)||(type===TYPES.AAAA&&length===16)))ttls?.push(buf.readUInt32BE(offset+4));
     const data = buf.subarray(offset + 10, offset + 10 + length);
     if (rrType === type && type === TYPES.A && length === 4) out.push([...data].join('.'));
     if (rrType === type && type === TYPES.AAAA && length === 16) {

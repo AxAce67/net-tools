@@ -117,6 +117,15 @@ export function harRows(raw: string) {
     const status = entry.response.status;
     if (!Number.isInteger(status) || !Number.isFinite(entry.time) || typeof entry.request.method !== 'string') throw Error();
     return {
+      ...(Number.isFinite(Date.parse(entry.startedDateTime)) ? { at: Date.parse(entry.startedDateTime) } : {}),
+      ...(entry.timings
+        ? {
+            phases: ['blocked', 'dns', 'connect', 'ssl', 'send', 'wait', 'receive'].flatMap((name) => {
+              const ms = entry.timings[name];
+              return Number.isFinite(ms) && ms >= 0 ? [name + ' ' + Math.round(ms) + ' ms'] : [];
+            }),
+          }
+        : {}),
       method: entry.request.method.slice(0, 16),
       path: ['http:', 'https:'].includes(url.protocol) ? (url.host + url.pathname).slice(0, 500) : url.protocol,
       status: Number(status),

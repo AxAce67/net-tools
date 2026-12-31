@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import LabView from './LabView'
-import {LABS,type Lab} from './lookup/tools'
+import LabView from './LabView';
+import { LABS, type Lab } from './lookup/tools';
 import CertificateDates from './CertificateDates';
 import Link from 'next/link';
 import { useLocale } from '@/i18n/useLocale';
@@ -155,12 +155,14 @@ function Har() {
   const [error, fail] = useState(false);
   const [filter, search] = useState('');
   const [limit, show] = useState(50);
+  const [timeline, order] = useState(false);
   const seq = useRef(0);
   async function read(file: File) {
     const id = ++seq.current;
     set(null);
     fail(false);
     show(50);
+    order(false);
     search('');
     try {
       if (file.size > 20 * 1024 * 1024) throw Error();
@@ -171,6 +173,9 @@ function Har() {
     }
   }
   const list = rows?.filter((r) => (r.method + ' ' + r.status + ' ' + r.path).toLowerCase().includes(filter.toLowerCase()));
+  if (timeline) list?.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
+  const start = timeline ? (list?.[0]?.at ?? 0) : 0;
+  const duration = list?.reduce((end, r) => Math.max(end, (timeline ? (r.at ?? start) - start : 0) + r.ms), 1) ?? 1;
   return (
     <>
       <Card>
@@ -218,7 +223,18 @@ function Har() {
             }}
           />
           <p className="py-2 text-sm text-muted-foreground">
-            {list.length} · {ja ? '所要時間の長い順' : 'Slowest first'}
+            {list.length} ·{' '}
+            <button className={pill(!timeline, true)} aria-pressed={!timeline} onClick={() => order(false)}>
+              {ja ? '遅い順' : 'Slowest'}
+            </button>{' '}
+            <button
+              className={pill(timeline, true)}
+              disabled={!rows.some((r) => r.at != null)}
+              aria-pressed={timeline}
+              onClick={() => order(true)}
+            >
+              {ja ? '開始順' : 'Timeline'}
+            </button>
           </p>
           {list.slice(0, limit).map((r, i) => (
             <div key={i} className="py-2 text-sm">
@@ -226,10 +242,18 @@ function Har() {
                 <b className={r.status >= 400 ? 'text-warn' : ''}>
                   {r.method} {r.status}
                 </b>
+                {timeline && r.at != null ? '+' + (r.at - start) + ' ms · ' : ''}
                 {r.ms} ms
               </div>
               <div className="break-all text-muted-foreground">{r.path}</div>
-              <div className="mt-1 h-1 rounded-full bg-primary" style={{ width: (100 * r.ms) / Math.max(1, list[0].ms) + '%' }} />
+              <div
+                className="mt-1 h-1 rounded-full bg-primary"
+                style={{
+                  marginLeft: timeline ? (100 * ((r.at ?? start) - start)) / duration + '%' : 0,
+                  width: timeline && r.at == null ? 0 : (100 * r.ms) / duration + '%',
+                }}
+              />
+              {r.phases?.length ? <p className="mt-1 text-xs text-muted-foreground">{r.phases.join(' · ')}</p> : null}
             </div>
           ))}
           {limit < list.length && (
@@ -326,6 +350,14 @@ function DelegationView({ data }: { data: Delegation }) {
               ? '未確認の階層があります'
               : 'Verification incomplete'}
       </Hero>
+      <ol className="flex flex-wrap gap-2 px-1 text-sm font-medium">
+        {data.steps.map((s, i) => (
+          <li key={s.name} className="break-all">
+            {i ? '→ ' : ''}
+            {s.name === '.' ? 'Root (.)' : s.name}
+          </li>
+        ))}
+      </ol>
       {data.steps.map((s) => (
         <Card
           key={s.name}
@@ -381,11 +413,16 @@ function DelegationView({ data }: { data: Delegation }) {
 }
 function ResolverView({ rows }: { rows: Insights['dns'] }) {
   const ja = useLocale() === 'ja';
+  const answers = new Set(rows.flatMap((r) => (r.last ? [r.last.status + ' ' + r.last.addresses.slice().sort().join(',')] : [])));
   const sorted = [...rows].sort((a, b) => (a.median ?? Infinity) - (b.median ?? Infinity));
   const max = Math.max(1, ...rows.map((r) => r.median ?? 0));
   return (
     <>
       <Card title={ja ? '応答時間の中央値' : 'Median response time'}>
+        <p className="text-sm text-muted-foreground">
+          {ja ? '応答パターン（状態と A レコード）' : 'Distinct status and A sets'} · {answers.size} /{' '}
+          {rows.filter((r) => r.last).length} {ja ? '応答' : 'responses'}
+        </p>
         {sorted.map((r) => (
           <div className="py-3" key={r.resolver}>
             <div className="flex justify-between">
@@ -401,7 +438,9 @@ function ResolverView({ rows }: { rows: Insights['dns'] }) {
                   {r.last.status} · AD={Number(r.last.ad)}
                   <div className="flex flex-wrap gap-x-3 font-mono">
                     {r.last.addresses.map((ip, i) => (
-                      <span key={i}>{ip}</span>
+                      <span key={i}>
+                        {ip} <small>TTL {r.last?.ttls?.[i] ?? '—'} s</small>
+                      </span>
                     ))}
                   </div>
                 </>
@@ -427,8 +466,8 @@ function ResolverView({ rows }: { rows: Insights['dns'] }) {
 }
 export default function UtilityView({ tool }: { tool: Utility }) {
   const q = useSearchParams().get('q') ?? '';
-  if((LABS as readonly string[]).includes(tool))return <LabView key={tool} tool={tool as Lab}/>;
-  if(tool==='expiry')return <CertificateDates key={q} initial={q}/>;
+  if ((LABS as readonly string[]).includes(tool)) return <LabView key={tool} tool={tool as Lab} />;
+  if (tool === 'expiry') return <CertificateDates key={q} initial={q} />;
   if (tool === 'har') return <Har />;
   if (tool === 'resolvers' || tool === 'delegation') return <DnsUtility key={q} tool={tool} q={q} />;
   return <Calculator key={q} tool={tool as Local} initial={q} />;

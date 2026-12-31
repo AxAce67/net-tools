@@ -53,7 +53,7 @@ export async function benchmark(name: string) {
       'Quad9 · DoT': 'dns.quad9.net',
     }).map(async ([resolver, url]) => {
       const samples: number[] = [];
-      let last: { status: string; ad: boolean; addresses: string[] } | null = null;
+      let last: { status: string; ad: boolean; ttls:number[]; addresses: string[] } | null = null;
       for (let i = 0; i < 3; i++) {
         const start = performance.now();
         try {
@@ -76,8 +76,9 @@ export async function benchmark(name: string) {
           const flags = packet.readUInt16BE(2);
           if (!(flags & 0x8000) || flags & 0x0200 || packet.readUInt16BE(0) !== 0) throw Error();
           const status = rcodeName(flags & 15);
-          const addresses = (flags & 15) === 0 ? parseAnswers(packet, 0, 1) : [];
-          last = { status, ad: Boolean(flags & 32), addresses };
+          const ttls:number[]=[];
+          const addresses = (flags & 15) === 0 ? parseAnswers(packet, 0, 1, ttls) : [];
+          last = { status, ad: Boolean(flags & 32), ttls, addresses };
           samples.push(Math.round(performance.now() - start));
         } catch {
           if (!samples.length && !url.startsWith('https:')) break;

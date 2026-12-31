@@ -103,11 +103,42 @@ export default function CertificateViewer() {
           }
         />
       )}
+      {!!result.length && (
+        <Surface className="mt-4 py-4">
+          <h2 className="font-semibold">{ja ? '証明書チェーン' : 'Certificate chain'}</h2>
+          <Footnote>
+            {ja
+              ? '発行者名と対象名の一致による候補です。署名や信頼性は検証していません。'
+              : 'Name matches only. Signatures and trust are unverified.'}
+          </Footnote>
+          {result.map((cert, i) => {
+            const parents = result.flatMap((p, n) => (cert.issuer && p.subject === cert.issuer ? [n] : []));
+            return (
+              <div className="flex flex-wrap items-center gap-2 py-2 text-sm" key={i}>
+                <a className="min-w-0 flex-1 break-all text-primary" href={'#cert-' + i}>
+                  #{i + 1} {cert.subject || '—'}
+                </a>
+                →{' '}
+                {parents.length
+                  ? parents.map((n) => (
+                      <a className="rounded-xl bg-secondary p-2" key={n} href={'#cert-' + n}>
+                        #{n + 1}
+                        {n === i ? (ja ? ' 同名' : ' same name') : ''}
+                      </a>
+                    ))
+                  : ja
+                    ? '候補なし'
+                    : 'No match'}
+              </div>
+            );
+          })}
+        </Surface>
+      )}
       {result.map((cert, i) => {
         const early = now < cert.from,
           expired = now > cert.to;
         return (
-          <section key={i} className="mt-5">
+          <section id={'cert-' + i} key={i} className="mt-5 scroll-mt-24">
             <h2 className="mb-2 flex items-center gap-3 px-1 font-semibold">
               {ja ? '証明書' : 'Certificate'} {i + 1} / {result.length}
               <Badge tone={expired || early ? 'bad' : 'good'}>
