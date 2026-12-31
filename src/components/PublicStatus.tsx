@@ -36,6 +36,12 @@ export default function PublicStatus({ site }: { site: string }) {
       {data && state ? (
         <>
           <MonitorStatus site={data} now={state.time} />
+          {data.updates?.map((n) => (
+            <article key={n.at} className="rounded-3xl bg-card p-5">
+              <time className="text-xs text-muted-foreground">{new Date(n.at).toLocaleString(locale)}</time>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{n.body}</p>
+            </article>
+          ))}
           <section className="rounded-3xl bg-card p-5">
             <h2 className="mb-2 text-lg font-semibold">{ja ? '障害・復旧履歴' : 'Incident history'}</h2>
             {!data.events.length && (
@@ -54,8 +60,8 @@ export default function PublicStatus({ site }: { site: string }) {
           </section>
           <p className="px-1 text-sm text-muted-foreground">
             {ja
-              ? '2拠点以上の結果が一致した測定を集計します。2回連続で失敗した場合に障害として記録します。表示は毎分更新されます。'
-              : 'Uptime counts checks with two matching votes. Two consecutive failures open an incident. This page refreshes every minute.'}
+              ? '複数拠点での監視は2拠点以上の判定が一致した測定を集計します。2回連続で失敗した場合に障害として記録します。表示は毎分更新されます。'
+              : 'Multi-region checks require two matching votes. Two consecutive failures open an incident. This page refreshes every minute.'}
           </p>
         </>
       ) : (

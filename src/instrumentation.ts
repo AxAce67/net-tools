@@ -18,7 +18,7 @@ export async function register() {
       startRefreshing();
       startSelfChecks();
       const { startMonitoring } = await import('./lib/server/monitor/worker');
-      startMonitoring();
+      if(process.env.MONITOR_EXTERNAL !== '1')startMonitoring();
     }
   }
 }

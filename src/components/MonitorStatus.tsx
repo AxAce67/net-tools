@@ -43,6 +43,7 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
     ja = locale === 'ja';
   const [period, setPeriod] = useState(30);
   const s = site.latest;
+  const mode = ('id' in site ? site.checks?.mode : site.mode) || 'https';
   const days = Array.from({ length: period }, (_, i) => {
     const date = new Date(now - (period - i - 1) * day).toISOString().slice(0, 10);
     return site.days.find((d) => d.date === date) ?? { date, total: 0, good: 0, ms: null };
@@ -66,31 +67,48 @@ export function MonitorStatus({ site, now }: { site: PublicSite | Target; now: n
             : 'Waiting for the first reading.'}{' '}
         · {ja ? site.minutes + '分間隔' : 'Every ' + site.minutes + ' min'}
       </p>
-      <div className="my-5 grid gap-2 sm:grid-cols-3">
-        {AGENTS.map(({ region }) => {
-          const r = s?.regions?.find((x) => x.region === region);
-          const up = reachable(r?.status ?? null);
-          const Icon = !r?.available ? MinusCircle : up ? CheckCircle2 : CircleAlert;
-          const name = ja ? { jp: '大阪', us: 'フェニックス', sg: 'シンガポール' } : { jp: 'Osaka', us: 'Phoenix', sg: 'Singapore' };
-          return (
-            <div key={region} className="flex items-center gap-2 rounded-2xl bg-muted px-3.5 py-3 sm:block sm:p-4">
-              <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
-                <Icon
-                  aria-hidden
-                  className={'size-4 shrink-0 ' + (!r?.available ? 'text-muted-foreground' : up ? 'text-good' : 'text-bad')}
-                />
-                {name[region]}
-              </div>
-              <div className="text-right sm:mt-2 sm:text-left">
-                <div className="font-semibold tabular-nums sm:text-xl">{r?.ms != null ? r.ms + ' ms' : '—'}</div>
-                <div className="text-xs text-muted-foreground">
-                  {!r?.available ? (ja ? '測定なし' : 'No reading') : r.status ? 'HTTP ' + r.status : ja ? '接続失敗' : 'Failed'}
+      {!s?.regions ? (
+        <p className="my-4 rounded-2xl bg-muted p-4">
+          {mode.toUpperCase()} · {mode === 'heartbeat' ? 'Cron' : s ? (ja ? '監視ワーカー' : 'Worker') : '—'}{' '}
+          {s?.ms != null ? s.ms + ' ms' : ''} {'id' in site && site.latest?.failure}
+        </p>
+      ) : (
+        <div className="my-5 grid gap-2 sm:grid-cols-3">
+          {AGENTS.map(({ region }) => {
+            const r = s?.regions?.find((x) => x.region === region);
+            const up = reachable(r?.status ?? null);
+            const Icon = !r?.available ? MinusCircle : up ? CheckCircle2 : CircleAlert;
+            const name = ja ? { jp: '大阪', us: 'フェニックス', sg: 'シンガポール' } : { jp: 'Osaka', us: 'Phoenix', sg: 'Singapore' };
+            return (
+              <div key={region} className="flex items-center gap-2 rounded-2xl bg-muted px-3.5 py-3 sm:block sm:p-4">
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
+                  <Icon
+                    aria-hidden
+                    className={'size-4 shrink-0 ' + (!r?.available ? 'text-muted-foreground' : up ? 'text-good' : 'text-bad')}
+                  />
+                  {name[region]}
+                </div>
+                <div className="text-right sm:mt-2 sm:text-left">
+                  <div className="font-semibold tabular-nums sm:text-xl">{r?.ms != null ? r.ms + ' ms' : '—'}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {!r?.available
+                      ? ja
+                        ? '測定なし'
+                        : 'No reading'
+                      : r.status
+                        ? mode === 'ping'
+                          ? 'ICMP'
+                          : 'HTTP ' + r.status
+                        : ja
+                          ? '接続失敗'
+                          : 'Failed'}
+                  </div>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-xs text-muted-foreground">

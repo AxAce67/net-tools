@@ -3,6 +3,8 @@ import { day } from './expiry.ts';
 import type { Region } from './agents.ts';
 export type Probe = { region: Region; status: number | null; ms: number | null; available: boolean };
 export type Reading = {
+  failure?: string;
+  protocol?: string;
   regions?: Probe[];
   at: number;
   status: number | null;
@@ -12,10 +14,10 @@ export type Reading = {
   domain: number | null;
 };
 export type Health = 'pending' | 'up' | 'suspect' | 'down';
-export type EventKind = 'down' | 'recovered' | 'dns' | 'tls' | 'domain';
+export type EventKind = 'reminder' | 'down' | 'recovered' | 'dns' | 'tls' | 'domain';
 export type Notice = { kind: EventKind; detail: string };
 export type Snapshot = Reading & { health: Health };
-export type Target = {
+export type Target = Operations & {
   id: string;
   host: string;
   minutes: number;
@@ -27,7 +29,24 @@ export type Target = {
   days: { date: string; total: number; good: number; ms: number | null }[];
   events: (Notice & { channels: Record<string, string>; at: number; delivery: 'sent' | 'pending' | 'failed' | 'off' })[];
 };
-export type Dashboard = { email: string | null; targets: Target[] };
+export type Dashboard = {
+  pending?: boolean;
+  name?: string;
+  mfa?: boolean;
+  providers?: string[];
+  linked?: string[];
+  keys?: { id: string; created: string }[];
+  devices?: { id: string; device: string; expires: string; current: boolean }[];
+  members?: { email: string; role: string }[];
+  teams?: { owner: string; role: string }[];
+  workspace?: string;
+  role?: string;
+  apiKey?: boolean;
+  worker?: string;
+  secret?: string;
+  email: string | null;
+  targets: Target[];
+};
 
 export function reachable(status: number | null) {
   return status !== null && status >= 200 && status < 400;
@@ -39,7 +58,8 @@ export function quorum(regions: Probe[]) {
   return success.length >= 2 ? true : measured.length - success.length >= 2 ? false : null;
 }
 export function decision(r: Reading) {
-  return r.regions ? quorum(r.regions) : reachable(r.status);
+  const vote = r.regions ? quorum(r.regions) : reachable(r.status);
+  return vote === true && r.failure ? false : vote;
 }
 export function advance(before: Snapshot | null, reading: Reading) {
   const events: Notice[] = [];
@@ -53,9 +73,12 @@ export function advance(before: Snapshot | null, reading: Reading) {
           ? 'down'
           : 'suspect';
   if (result !== null && health === 'down' && before?.health !== 'down')
-    events.push({ kind: 'down', detail: reading.status ? 'HTTP ' + reading.status : 'HTTPS' });
+    events.push({
+      kind: 'down',
+      detail: reading.failure || (reading.status ? 'HTTP ' + reading.status : reading.protocol || 'HTTPS'),
+    });
   if (result !== null && health === 'up' && before?.health === 'down')
-    events.push({ kind: 'recovered', detail: 'HTTP ' + reading.status });
+    events.push({ kind: 'recovered', detail: reading.protocol || 'HTTP ' + reading.status });
   if (reading.dns && before?.dns && reading.dns.join('\n') !== before.dns.join('\n')) {
     const removed = before.dns.filter((x) => !reading.dns?.includes(x));
     const added = reading.dns.filter((x) => !before.dns?.includes(x));
@@ -80,6 +103,8 @@ export function advance(before: Snapshot | null, reading: Reading) {
 }
 
 export type PublicSite = Pick<Target, 'host' | 'minutes' | 'paused' | 'days'> & {
+  updates?: { at: string; body: string }[];
+  mode?: string;
   latest: Pick<Snapshot, 'regions' | 'health' | 'at' | 'ms' | 'status'> | null;
   events: { kind: 'down' | 'recovered'; at: number }[];
 };
@@ -91,4 +116,70 @@ export function displayState(t: PublicSite | Target, now: number) {
   if (s.regions && quorum(s.regions) === null) return 'unknown';
   if (s.health === 'up' && s.regions?.some((r) => r.available && !reachable(r.status))) return 'partial';
   return s.health;
+}
+
+export type Checks = {
+  mode: 'https' | 'http' | 'tcp' | 'ping' | 'heartbeat';
+  port: number;
+  path: string;
+  keyword: string;
+  json: string;
+  expected: string;
+  threshold: number;
+};
+export type Incident = {
+  id: string;
+  started: string;
+  ended: string | null;
+  reason: string;
+  ack: string | null;
+  assignee: string | null;
+  notes: { at: string; author: string; body: string; shared: boolean }[];
+};
+export type Operations = {
+  label?: string;
+  tags?: string;
+  checks?: Checks;
+  muted_from?: string;
+  muted_until?: string;
+  hasbeat?: boolean;
+  incidents?: Incident[];
+  samples?: { at: string; regions: Probe[] | null; ms: number | null }[];
+};
+export function validChecks(v: Checks) {
+  return (
+    !!v &&
+    ['https', 'http', 'tcp', 'ping', 'heartbeat'].includes(v.mode) &&
+    [80, 443, 587, 993, 465, 853].includes(v.port) &&
+    typeof v.path === 'string' &&
+    /^\/(?!\/)[^\\\s#]{0,200}$/.test(v.path) &&
+    [v.keyword, v.expected, v.json].every((s) => typeof s === 'string' && s.length <= 120) &&
+    /^[\w.-]*$/.test(v.json) &&
+    Number.isInteger(v.threshold) &&
+    v.threshold >= 0 &&
+    v.threshold <= 60000
+  );
+}
+export function matches(body: string, c: Checks) {
+  if (c.keyword && !body.includes(c.keyword)) return false;
+  if (!c.json) return true;
+  try {
+    let value = JSON.parse(body);
+    for (const part of c.json.split('.')) {
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, part)) return false;
+      value = value[part];
+    }
+    return typeof value !== 'object' && String(value) === c.expected;
+  } catch {
+    return false;
+  }
+}
+export function summary(t: Target, now: number, period = 30) {
+  const days = Array.from({ length: period }, (_, i) => {
+    const date = new Date(now - (period - i - 1) * day).toISOString().slice(0, 10);
+    return t.days.find((d) => d.date === date) ?? { date, good: 0, total: 0, ms: null };
+  });
+  const total = days.reduce((n, d) => n + d.total, 0),
+    good = days.reduce((n, d) => n + d.good, 0);
+  return { days, total, good, rate: total ? ((100 * good) / total).toFixed(2) + '%' : '—' };
 }

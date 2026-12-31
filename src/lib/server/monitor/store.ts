@@ -55,9 +55,32 @@ export async function send(to: string, subject: string, text: string, alert = fa
     text,
   });
 }
-export async function dashboard(email: string) {
+export const providers = () =>
+  ['google', 'github'].filter(
+    (p) => process.env['MONITOR_' + p.toUpperCase() + '_ID'] && process.env['MONITOR_' + p.toUpperCase() + '_SECRET'],
+  );
+export async function dashboard(email: string, token = '', workspace = email) {
+  const profile = await db().query(
+    `select name,mfa,
+ (select at from scheduler where id=1) worker,
+ exists(select 1 from access_keys where email=$1) as "apiKey",
+ array(select provider from identities where email=$1) linked,
+ array(select json_build_object('id',id,'created',created) from credentials where email=$1) keys,
+ array(select json_build_object('id',id,'device',device,'expires',expires,'current',digest=$2) from sessions where email=$1 and expires>now() and not pending order by expires desc) devices,
+ array(select json_build_object('email',email,'role',role) from members where owner=$1) members,
+ array(select json_build_object('owner',owner,'role',role) from members where email=$1) teams
+ from accounts where email=$1`,
+    [email, digest(token)],
+  );
+  const role = workspace === email ? 'owner' : profile.rows[0]?.teams.find((t: { owner: string }) => t.owner === workspace)?.role;
+  if (!role) return dashboard(email, token, email);
+
   const { rows } = await db().query(
-    `SELECT id,host,minutes,paused,notify,latest,publication,
+    `SELECT id,host,minutes,paused,notify,latest,publication,label,tags,checks,muted_from,muted_until,heartbeat is not null hasbeat,
+ array(select json_build_object('at',at,'regions',regions,'ms',ms) from samples where target=t.id order by at desc limit 60) samples,
+ array(select json_build_object('id',i.id,'started',started,'ended',ended,'reason',reason,'ack',ack,'assignee',assignee,
+ 'notes',array(select json_build_object('body',body,'author',author,'at',at,'shared',shared) from notes where incident=i.id order by at desc limit 50))
+ from incidents i where target=t.id order by started desc limit 100) incidents,
  array(select channel from endpoints where target=t.id order by channel) channels,
  coalesce((select json_agg(d order by d.date) from
  (select date,total,good,round(elapsed::numeric/nullif(responses,0))::int ms from daily
@@ -71,7 +94,7 @@ export async function dashboard(email: string) {
  when attempts>0 then 'failed' else 'off' end delivery
  from events where target=t.id and at>now()-interval '90 days' order by at desc limit 50) e),'[]') events
  FROM targets t WHERE email=$1 order by host`,
-    [email],
+    [workspace],
   );
-  return { email, targets: rows };
+  return { ...profile.rows[0], providers: providers(), email, workspace, role, targets: rows };
 }

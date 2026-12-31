@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Plus, RefreshCw, Mail, Activity } from 'lucide-react';
+import Desk, { SignInOptions, CheckFields, Samples } from './MonitorDesk';
+import type { Checks } from '@/lib/monitor';
+import { RefreshCw, Mail, Activity } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
 import { watches } from '@/lib/watch';
 import PageTabs from './PageTabs';
@@ -106,14 +108,14 @@ function Endpoint({ target, channel, run, busy }: { target: Target; channel: 'di
   );
 }
 
-function Site({ target: t, run, busy, now }: { target: Target; run: Command; busy: boolean; now: number }) {
+function Site({ initial, target: t, run, busy, now }: { initial: string; target: Target; run: Command; busy: boolean; now: number }) {
   const locale = useLocale(),
     ja = locale === 'ja';
   const id = t.id;
-  const [tab, select] = useState('summary');
+  const [tab, select] = useState(initial);
   const names: Record<EventKind, string> = ja
-    ? { down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
-    : { down: 'Outage', recovered: 'Recovery', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
+    ? { reminder: '再通知', down: '障害', recovered: '復旧', tls: '証明書の期限', domain: 'ドメインの期限', dns: 'DNS 変更' }
+    : { reminder: 'Reminder', down: 'Outage', recovered: 'Recovery', tls: 'TLS expiry', domain: 'Domain expiry', dns: 'DNS changed' };
   const expiry = (v?: number | null) => (v ? new Date(v).toLocaleDateString(locale) : '—');
   const link = '/' + locale + '/status?site=' + t.publication;
   const delivery: Record<string, string> = ja
@@ -135,6 +137,7 @@ function Site({ target: t, run, busy, now }: { target: Target; run: Command; bus
       {tab === 'summary' && (
         <>
           <MonitorStatus site={t} now={now} />
+          <Samples t={t} />
           <section className={card}>
             <h2 className="font-semibold">{ja ? '有効期限と DNS' : 'Expiry and DNS'}</h2>
             <dl className="my-3 grid grid-cols-2 gap-3">
@@ -203,6 +206,42 @@ function Site({ target: t, run, busy, now }: { target: Target; run: Command; bus
       )}
       {tab === 'settings' && (
         <>
+          <form
+            className={card + ' space-y-2'}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              void run('rename', { id, label: f.get('label'), tags: f.get('tags') });
+            }}
+          >
+            <h2 className="font-semibold">
+              {ja ? '監視対象' : 'Monitor'} · {t.checks?.mode?.toUpperCase() || 'HTTPS'}{' '}
+              {t.checks?.mode === 'tcp' ? t.checks.port : t.checks?.path}
+            </h2>
+            <label className="block text-sm">
+              {ja ? '表示名' : 'Name'}
+              <input name="label" className={field} maxLength={64} defaultValue={t.label} />
+            </label>
+            <label className="block text-sm">
+              {ja ? 'タグ' : 'Tags'}
+              <input name="tags" className={field} maxLength={100} defaultValue={t.tags} />
+            </label>
+            <button className="quiet-action">{ja ? '保存' : 'Save'}</button>
+          </form>
+          {t.checks?.mode === 'heartbeat' && (
+            <section className={card}>
+              <h3>POST /api/monitor/beat</h3>
+              <p className="my-2 text-sm">Authorization: Bearer &lt;key&gt;</p>
+              <button
+                className="quiet-action"
+                onClick={() => {
+                  if (!t.hasbeat || confirm(ja ? '古いキーを無効にしますか？' : 'Replace existing key?')) void run('beat', { id });
+                }}
+              >
+                {ja ? '送信用キーを発行' : 'Create heartbeat key'}
+              </button>
+            </section>
+          )}
           <section className={card}>
             <h2 className="text-lg font-semibold">{ja ? '公開ステータスページ' : 'Public status page'}</h2>
             <SettingSwitch
@@ -266,8 +305,22 @@ export default function ServerMonitor() {
     [notify, setNotify] = useState(true),
     [saved, setSaved] = useState<string[]>([]);
   const [selection, choose] = useState('');
+  const [confirming, review] = useState(false);
   const [adding, add] = useState(false);
-  const current = data?.targets.find((t) => t.id === selection) ?? data?.targets[0];
+  const current = data?.targets.find((t) => t.id === selection);
+  const [tab, setTab] = useState('summary'),
+    [space, setSpace] = useState(''),
+    [secret, show] = useState('');
+  const [checks, setChecks] = useState<Checks>({
+    mode: 'https',
+    path: '/',
+    port: 443,
+    keyword: '',
+    json: '',
+    expected: '',
+    threshold: 0,
+  });
+  const endpoint = space ? api + '?workspace=' + encodeURIComponent(space) : api;
   const [legacy, setLegacy] = useState('');
   const serial = useRef(0),
     pending = useRef(false);
@@ -303,13 +356,13 @@ export default function ServerMonitor() {
     setError('');
     try {
       const r = await fetch(
-        api,
+        endpoint,
         action === 'refresh'
           ? { cache: 'no-store', signal: AbortSignal.timeout(12000) }
           : {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ action, locale, ...params }),
+              body: JSON.stringify({ action, locale, workspace: space || undefined, ...params }),
               signal: AbortSignal.timeout(30000),
             },
       );
@@ -319,20 +372,42 @@ export default function ServerMonitor() {
           setData({ email: null, targets: [] });
           setSent(false);
         }
-        setError(errors[v.error] ?? message);
+        setError(
+          v.error === 'fresh'
+            ? ja
+              ? 'この操作には再ログインが必要です。'
+              : 'Sign in again to continue.'
+            : v.error === 'invalid'
+              ? ja
+                ? '入力内容をご確認ください。'
+                : 'Check your input.'
+              : (errors[v.error] ?? message),
+        );
         return false;
       }
       if (action === 'code') setSent(true);
       else {
+        if (action === 'key' || action === 'beat') show('');
+        if (v.secret) {
+          show(v.secret);
+          delete v.secret;
+        }
+        if (!v.email) {
+          show('');
+          setSpace('');
+        }
         setData(v);
         setNow(Date.now());
         setSent(false);
         setCode('');
         if (!v.email) setEmail('');
+        if (action === 'add' && checks.mode === 'heartbeat') setTab('settings');
         if (action === 'add') {
+          setChecks({ mode: 'https', path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 });
           choose(v.targets.find((t: Target) => !data?.targets.some((old) => old.id === t.id))?.id ?? '');
           add(false);
           setHost('');
+          review(false);
         }
         if (!v.email) {
           choose('');
@@ -355,13 +430,29 @@ export default function ServerMonitor() {
       if (pending.current) return;
       const n = ++serial.current;
       try {
-        const r = await fetch(api, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+        const r = await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
         if (!r.ok) throw Error();
         const v = await r.json();
         if (active && serial.current === n) {
+          if (!v.email || (v.workspace !== space && space)) {
+            show('');
+            setSpace('');
+          }
           setData(v);
           setNow(Date.now());
-          setError((old) => (old === message ? '' : old));
+          const auth = new URLSearchParams(location.search).get('auth');
+          if (auth) {
+            history.replaceState(null, '', location.pathname);
+            setError(
+              auth === 'link'
+                ? ja
+                  ? '先にメールでログインして連携してください。'
+                  : 'Sign in with email and link first.'
+                : ja
+                  ? '連携できませんでした。再ログインしてください。'
+                  : 'Sign in again to link.',
+            );
+          } else setError((old) => (old === message ? '' : old));
         }
       } catch {
         if (active && serial.current === n) {
@@ -390,11 +481,13 @@ export default function ServerMonitor() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', resume);
     };
-  }, [message]);
+  }, [message, endpoint, ja, space]);
   return (
-    <div className="mx-auto max-w-3xl space-y-3 [overflow-wrap:anywhere]">
+    <div className="mx-auto max-w-6xl space-y-3 [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{ja ? 'モニター' : 'Monitor'}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {data?.email ? (ja ? '監視と運用' : 'Operations') : ja ? 'モニター' : 'Monitor'}
+        </h1>
         <button
           disabled={busy}
           className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
@@ -410,8 +503,22 @@ export default function ServerMonitor() {
         </p>
       )}
       {!data && !error && <p role="status">{ja ? '読み込み中…' : 'Loading…'}</p>}
-      {data && !data.email && (
+      {secret && data?.email && (
         <section className={card}>
+          <p>{ja ? '今回のみ表示します。安全な場所に保存してください。' : 'Shown once. Save securely.'}</p>
+          <code>{secret}</code>{' '}
+          <button className="quiet-action" onClick={() => show('')}>
+            {ja ? '閉じる' : 'Close'}
+          </button>
+        </section>
+      )}
+      {data?.pending && (
+        <div className={card}>
+          <SignInOptions data={data} run={run} />
+        </div>
+      )}
+      {data && !data.email && !data.pending && (
+        <section className={card + ' mx-auto max-w-xl'}>
           <Activity className="mb-3 size-7 text-primary" />
           <h2 className="text-xl font-semibold">{ja ? '3拠点からサイトの稼働状況を監視' : 'Monitor uptime from three regions'}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -485,91 +592,163 @@ export default function ServerMonitor() {
               )}
             </div>
           </form>
+          <div className="mt-4">
+            <SignInOptions data={data} run={run} />
+          </div>
         </section>
       )}
       {data?.email && (
         <>
-          {!!current && (
-            <div className="flex flex-wrap items-center gap-2">
-              {data.targets.length > 1 ? (
-                data.targets.map((t) => (
+          <div hidden={!!current || adding}>
+            <Desk
+              key={data.workspace}
+              data={data}
+              run={run}
+              now={now}
+              workspace={(v) => {
+                setSpace(v);
+                setData(null);
+                show('');
+              }}
+              add={() => {
+                setTab('summary');
+                review(false);
+                add(true);
+              }}
+              open={(id, t) => {
+                choose(id);
+                setTab(t);
+              }}
+              account={
+                <More label={ja ? 'アカウント' : 'Account'}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <span>{data.email}</span>
+                    <button className="min-h-10 text-primary" disabled={busy} onClick={() => void run('logout')}>
+                      {ja ? 'ログアウト' : 'Sign out'}
+                    </button>
+                  </div>
                   <button
-                    key={t.id}
-                    className="flex min-h-11 max-w-full items-center gap-2 rounded-2xl bg-card px-3 py-2 text-sm hover:bg-accent aria-pressed:bg-secondary"
-                    aria-pressed={!adding && t.id === current.id}
+                    disabled={busy}
+                    className="min-h-11 px-2 text-sm text-bad"
                     onClick={() => {
-                      choose(t.id);
-                      add(false);
+                      if (
+                        confirm(
+                          ja ? 'アカウントとすべての常時監視データを削除しますか？' : 'Delete this account and all monitoring data?',
+                        )
+                      )
+                        void run('erase');
                     }}
                   >
-                    <span className="min-w-0 text-left">{t.host}</span>
-                    <StatusBadge site={t} now={now} />
+                    {ja ? 'アカウントを削除' : 'Delete account'}
                   </button>
-                ))
-              ) : (
-                <>
-                  <h2 className="text-lg font-semibold tracking-tight">{current.host}</h2>
-                  <StatusBadge site={current} now={now} />
-                </>
-              )}
-              {data.targets.length < 5 && (
-                <button className="quiet-action ml-auto" onClick={() => add(!adding)}>
-                  {adding ? (
-                    ja ? (
-                      '閉じる'
-                    ) : (
-                      'Close'
-                    )
-                  ) : (
-                    <>
-                      <Plus className="size-4" />
-                      {ja ? '追加' : 'Add'}
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+                </More>
+              }
+            />
+          </div>
+          {(current || adding) && (
+            <button
+              className="quiet-action"
+              onClick={() => {
+                choose('');
+                add(false);
+                show('');
+              }}
+            >
+              ← {ja ? '戻る' : 'Back'}
+            </button>
           )}
-          {current && !adding && <Site key={current.id} target={current} run={run} busy={busy} now={now} />}
-          {(!current || adding) && data.targets.length < 5 && (
+          {current && (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-semibold">{current.host}</h2>
+                <StatusBadge site={current} now={now} />
+              </div>
+              {data.role && data.role !== 'owner' ? (
+                <>
+                  <MonitorStatus site={current} now={now} />
+                  <Samples t={current} />
+                </>
+              ) : (
+                <Site initial={tab} key={current.id} target={current} run={run} busy={busy} now={now} />
+              )}
+            </>
+          )}
+          {adding && data.targets.length < 5 && (
             <form
               className={card}
               onSubmit={(e) => {
                 e.preventDefault();
-                void run('add', { host, minutes, notify });
+                if (!confirming) {
+                  review(true);
+                  return;
+                }
+                const f = new FormData(e.currentTarget);
+                void run('add', { host, minutes, notify, label: f.get('label'), tags: f.get('tags'), checks });
               }}
             >
               <h2 className="mb-3 font-semibold">
-                {ja ? '監視対象を追加' : 'Add monitor'} · {data.targets.length}/5
+                {confirming ? (ja ? '条件の確認' : 'Review') : ja ? '監視対象を追加' : 'Add monitor'} · {confirming ? '2' : '1'} / 2
               </h2>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  aria-label={ja ? 'ドメイン名' : 'Domain'}
-                  className={field + ' min-w-36 flex-1'}
-                  required
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  placeholder="example.org"
-                  value={host}
-                  onChange={(e) => setHost(e.target.value)}
-                />
-                <Interval value={minutes} change={setMinutes} />
-              </div>
-              {saved.some((h) => !data.targets.some((t) => t.host === h)) && (
-                <div className="my-3 flex flex-wrap items-center gap-2 text-sm">
-                  {ja ? 'この端末から選択' : 'From this device'}
-                  {saved
-                    .filter((h) => !data.targets.some((t) => t.host === h))
-                    .map((h) => (
-                      <button className="rounded-full bg-muted px-3 py-2 text-left" type="button" key={h} onClick={() => setHost(h)}>
-                        {h}
-                      </button>
-                    ))}
+              <div hidden={confirming}>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    aria-label={ja ? 'ドメイン名' : 'Domain'}
+                    className={field + ' min-w-36 flex-1'}
+                    required
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    placeholder="example.org"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                  />
+                  <Interval value={minutes} change={setMinutes} />
                 </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <input className={field} maxLength={64} name="label" placeholder={ja ? '表示名（任意）' : 'Display name'} />
+                  <input className={field} maxLength={100} name="tags" placeholder={ja ? 'タグ（任意）' : 'Tags'} />
+                </div>
+                <CheckFields checks={checks} set={setChecks} />
+                {saved.some((h) => !data.targets.some((t) => t.host === h)) && (
+                  <div className="my-3 flex flex-wrap items-center gap-2 text-sm">
+                    {ja ? 'この端末から選択' : 'From this device'}
+                    {saved
+                      .filter((h) => !data.targets.some((t) => t.host === h))
+                      .map((h) => (
+                        <button className="rounded-full bg-muted px-3 py-2 text-left" type="button" key={h} onClick={() => setHost(h)}>
+                          {h}
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+              {confirming && (
+                <>
+                  <p>
+                    {host} · {checks.mode.toUpperCase()} · {minutes} min
+                  </p>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {checks.mode === 'tcp'
+                      ? 'TCP ' + checks.port
+                      : ['http', 'https'].includes(checks.mode)
+                        ? [checks.path, checks.keyword, checks.json && checks.json + ' = ' + checks.expected]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : ''}{' '}
+                    {checks.mode !== 'heartbeat' && !!checks.threshold && '≤ ' + checks.threshold + ' ms'}
+                  </p>
+                  <p className="mt-2 text-sm">
+                    {ja
+                      ? 'DNS・ドメイン期限も確認します。通知先は追加後に変更できます。'
+                      : 'Also checks DNS and registration. Edit notification channels after setup.'}
+                  </p>
+                  <SettingSwitch label={ja ? 'メール通知' : 'Email alerts'} checked={notify} onChange={() => setNotify(!notify)} />
+                  <button type="button" className="quiet-action mr-2" onClick={() => review(false)}>
+                    {ja ? '編集' : 'Edit'}
+                  </button>
+                </>
               )}
-              <SettingSwitch label={ja ? 'メール通知' : 'Email alerts'} checked={notify} onChange={() => setNotify(!notify)} />
               <button disabled={busy} className="primary-action">
-                {ja ? '監視を開始' : 'Start monitoring'}
+                {confirming ? (ja ? '監視を開始' : 'Start monitoring') : ja ? '次へ' : 'Next'}
               </button>
             </form>
           )}
@@ -608,60 +787,45 @@ export default function ServerMonitor() {
           </button>
         </More>
       )}
-      <More label={ja ? '回線品質・測定拠点' : 'Connection quality and regions'}>
-        <MonitorQuality />
-      </More>
-      <More label={ja ? '監視方法と通知条件' : 'Checks and alerts'}>
-        <div className="space-y-2 text-sm text-muted-foreground">
-          {ja ? (
-            <>
-              <p>
-                大阪・フェニックス・シンガポールから HTTPS
-                でトップページを確認します。2拠点以上の判定が一致した回だけを集計します。転送先はたどらず、HTTP 200〜399
-                を成功とします。稼働率は測定回数に対する成功の割合です。未測定の時間は含みません。
-              </p>
-              <p>
-                2回連続で失敗すると障害、次の成功で復旧を通知します。DNS
-                の変更（通知は各通知先に1時間1通まで）と、証明書・ドメインの期限まで30日・7日・1日・当日にも通知します。ドメイン登録情報は1日ごとに確認し、取得できない値は前回の情報を表示します。
-              </p>
-              <p>日別集計は UTC 基準で90日間、イベントは90日以内の最新50件を表示します。</p>
-            </>
-          ) : (
-            <>
-              <p>
-                We check the HTTPS root from Osaka, Phoenix and Singapore. Only rounds with two matching votes count. HTTP 200–399
-                counts as success without following redirects. Uptime is the share of successful checks, excluding gaps.
-              </p>
-              <p>
-                Two consecutive failures trigger an incident. The next success triggers recovery. Alerts also cover DNS changes (one
-                alert per channel per hour) and TLS or domain expiry at 30, 7, 1 and 0 days. Registration is checked daily. Missing DNS
-                and expiry values retain the last reading.
-              </p>
-              <p>Daily totals use UTC. View 90 days and the latest 50 events within this period.</p>
-            </>
-          )}
-          <Link href={'/' + locale + '/privacy'}>{ja ? 'プライバシー' : 'Privacy'}</Link>
-        </div>
-      </More>
-      {data?.email && (
-        <More label={ja ? 'アカウント' : 'Account'}>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span>{data.email}</span>
-            <button className="min-h-10 text-primary" disabled={busy} onClick={() => void run('logout')}>
-              {ja ? 'ログアウト' : 'Sign out'}
-            </button>
-          </div>
-          <button
-            disabled={busy}
-            className="min-h-11 px-2 text-sm text-bad"
-            onClick={() => {
-              if (confirm(ja ? 'アカウントとすべての常時監視データを削除しますか？' : 'Delete this account and all monitoring data?'))
-                void run('erase');
-            }}
-          >
-            {ja ? 'アカウントを削除' : 'Delete account'}
-          </button>
-        </More>
+      {(!data?.email || adding || current) && (
+        <>
+          <More label={ja ? '回線品質・測定拠点' : 'Connection quality and regions'}>
+            <MonitorQuality />
+          </More>
+          <More label={ja ? '監視方法と通知条件' : 'Checks and alerts'}>
+            <div className="space-y-2 text-sm text-muted-foreground">
+              {ja ? (
+                <>
+                  <p>
+                    標準の HTTPS 監視では大阪・フェニックス・シンガポールから HTTPS
+                    でトップページを確認します。2拠点以上の判定が一致した回だけを集計します。転送先はたどらず、HTTP 200〜399
+                    を成功とします。稼働率は測定回数に対する成功の割合です。未測定の時間は含みません。
+                  </p>
+                  <p>
+                    2回連続で失敗すると障害、次の成功で復旧を通知します。DNS
+                    の変更（通知は各通知先に1時間1通まで）と、証明書・ドメインの期限まで30日・7日・1日・当日にも通知します。ドメイン登録情報は1日ごとに確認し、取得できない値は前回の情報を表示します。
+                  </p>
+                  <p>日別集計は UTC 基準で90日間、イベントは90日以内の最新50件を表示します。</p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Standard HTTPS checks test the root from Osaka, Phoenix and Singapore. Only rounds with two matching votes count.
+                    HTTP 200–399 counts as success without following redirects. Uptime is the share of successful checks, excluding
+                    gaps.
+                  </p>
+                  <p>
+                    Two consecutive failures trigger an incident. The next success triggers recovery. Alerts also cover DNS changes
+                    (one alert per channel per hour) and TLS or domain expiry at 30, 7, 1 and 0 days. Registration is checked daily.
+                    Missing DNS and expiry values retain the last reading.
+                  </p>
+                  <p>Daily totals use UTC. View 90 days and the latest 50 events within this period.</p>
+                </>
+              )}
+              <Link href={'/' + locale + '/privacy'}>{ja ? 'プライバシー' : 'Privacy'}</Link>
+            </div>
+          </More>
+        </>
       )}
     </div>
   );

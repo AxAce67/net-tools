@@ -273,7 +273,7 @@ text. Remove the cron entry to stop, then remove the host file to forget it.
 
 Open `/{locale}/monitor` to sign in by email. Local monitor data
 stays in the browser until you select and submit a domain. Each account
-can schedule five HTTPS root checks at 5, 15 or 60 minute intervals.
+can schedule five distinct domains at 5, 15 or 60 minute intervals.
 HTTP 200–399 counts as success, including redirects without following
 them. Uptime is successes divided by completed checks. Missing intervals
 are excluded. Two consecutive failures open an incident and the next
@@ -281,7 +281,7 @@ success closes it. DNS change emails are limited to one per host per hour.
 Certificate and registration expiry reminders use 30, 7, 1 and 0 days.
 
 Provision a dedicated PostgreSQL database with a non-owner login named
-`netwatch`. Run `scripts/monitor.sql` and then `scripts/monitor-v2.sql` as the owner. Existing installs only need the second script. Set these server
+`netwatch`. Run `scripts/monitor.sql`, `scripts/monitor-v2.sql`, then `scripts/monitor-v3.sql` as the owner. Existing v2 installs only need v3 before deploying. Set these server
 environment variables at runtime only:
 
 - `MONITOR_URL` — PostgreSQL connection string for the application login
@@ -310,3 +310,45 @@ The application pins public addresses and never follows callback redirects.
 Keep MONITOR_SECRET stable, as it also protects stored notification URLs.
 Public status links are opt-in per domain. Disabling sharing revokes the
 link and a new link is generated on the next publication.
+
+### Monitor operations
+
+Run an independent scheduler with `npm run worker` or build
+`docker build -f scripts/monitor-worker.Dockerfile -t net-monitor-worker .`.
+It needs the four MONITOR variables, the private DB network and access to
+the three agents. Start it, check that the scheduler timestamp advances,
+then set `MONITOR_EXTERNAL=1` on the web app and redeploy. The default
+embedded scheduler is for single-process installations. Both use the same
+leases. To roll back, enable the embedded scheduler before stopping the
+worker. Check `GET /api/monitor/health` externally for HTTP 200. It returns
+503 for a stale scheduler, unavailable database or delayed queue.
+
+Run `scripts/monitor-backup.sh` daily with PostgreSQL client tools,
+PGDATABASE, libpq connection configuration and a dedicated BACKUP_DIR.
+Keep the directory private. The helper retains seven days of dumps and
+excludes sessions, codes and WebAuthn challenges. Restore into a fresh
+database with the netwatch role and verify grants before starting workers.
+Back up the monitoring secret separately.
+
+Standard HTTPS root and Ping use regional votes. Other HTTP(S) paths,
+case-sensitive keywords and JSON checks use the worker and compare the
+first 64 KiB. Use a dot-separated path such as data.0.state and a scalar
+value. Do not put credentials in checks. TCP is a single connection to a
+public service port (80, 443, 465, 587, 853 or 993). Heartbeat requires
+a POST to /api/monitor/beat with Authorization: Bearer and its target key
+within each interval. Generate the key in monitor settings. The separate
+account read key authorizes GET /api/monitor/summary. Keys appear once.
+Individual samples expire after 30 days. The dashboard shows 60 samples
+per target. Resolved incidents expire after 90 days. Maintenance mutes
+new notifications while checks continue. Owners may send one additional
+reminder per target every 15 minutes.
+
+Email is the initial sign-in method. Google and GitHub are optional.
+Configure MONITOR_GOOGLE_ID and MONITOR_GOOGLE_SECRET or MONITOR_GITHUB_ID
+and MONITOR_GITHUB_SECRET and register the callback at
+`${MONITOR_ORIGIN}/api/monitor/oauth`. Link from Account within ten minutes
+of signing in. Provider subjects must be explicitly linked. Register spare
+passkeys before enabling two-step sign-in. This mode requires email or
+a linked provider followed by a passkey. Team access uses verified
+emails. Viewers can read monitoring settings and internal notes. Operators
+can also acknowledge and comment. Only owners may publish notes.

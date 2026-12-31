@@ -1,0 +1,740 @@
+'use client';
+import { useState, type ReactNode } from 'react';
+import {
+  Activity,
+  TriangleAlert,
+  Monitor,
+  Bell,
+  Users,
+  UserRound,
+  CalendarClock,
+  ChartColumn,
+  ChevronRight,
+  Plus,
+} from 'lucide-react';
+import { displayState, summary, type Dashboard, type Target, type Checks } from '@/lib/monitor';
+import { useLocale } from '@/i18n/useLocale';
+import { StatusBadge, MonitorStatus } from './MonitorStatus';
+import Picker from './Picker';
+import { pill } from './ui';
+
+type Command = (action: string, params?: Record<string, unknown>) => Promise<boolean>;
+const field = 'min-h-11 min-w-0 w-full bg-background border border-input rounded-xl px-3';
+const card = 'rounded-3xl bg-card p-4 sm:p-6 space-y-3';
+const sub = 'text-sm text-muted-foreground';
+const action = 'min-h-11 text-sm font-medium text-primary hover:underline';
+export function SignInOptions({ data, run }: { data: Dashboard; run: Command }) {
+  const ja = useLocale() === 'ja';
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function authenticate(register: boolean) {
+    setBusy(true);
+    try {
+      const lib = await import('@simplewebauthn/browser');
+      async function request(response?: unknown) {
+        const r = await fetch('/api/monitor/passkey', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ register, response }),
+        });
+        const v = await r.json();
+        if (!r.ok) throw Error(v.error);
+        return v;
+      }
+      const optionsJSON = await request();
+      await request(register ? await lib.startRegistration({ optionsJSON }) : await lib.startAuthentication({ optionsJSON }));
+      location.assign(location.pathname);
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message === 'second'
+          ? ja
+            ? '先にメールか連携済みのアカウントでログインしてください。'
+            : 'Sign in with email or OAuth first.'
+          : e instanceof Error && e.message === 'fresh'
+            ? ja
+              ? '再ログインしてください'
+              : 'Sign in again'
+            : ja
+              ? 'パスキーを確認できませんでした'
+              : 'Passkey verification failed',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-2">
+      {data.pending && <p>{ja ? '二段階認証を完了してください' : 'Complete two-step verification'}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button className="quiet-action" disabled={busy} onClick={() => void authenticate(!!data.email)}>
+          {data.email ? (ja ? 'パスキーを追加' : 'Add passkey') : ja ? 'パスキーを使う' : 'Use passkey'}
+        </button>
+        {data.pending ? (
+          <button className={action} onClick={() => void run('logout')}>
+            {ja ? 'キャンセル' : 'Cancel'}
+          </button>
+        ) : (
+          data.providers?.map((p) =>
+            data.linked?.includes(p) ? (
+              <button key={p} className={action} onClick={() => void run('unlink', { provider: p })}>
+                {p} · {ja ? '解除' : 'Disconnect'}
+              </button>
+            ) : (
+              <a key={p} className="quiet-action" href={'/api/monitor/oauth?provider=' + p + '&locale=' + (ja ? 'ja' : 'en')}>
+                {p === 'google' ? 'Google' : 'GitHub'}
+                {data.email ? (ja ? ' と連携' : ' · Link') : ''}
+              </a>
+            ),
+          )
+        )}
+      </div>
+      {!!data.providers?.length && !data.email && !data.pending && (
+        <p className={sub}>
+          {ja
+            ? '初回はメールで登録し、アカウント画面から連携してください。'
+            : 'First sign in by email and link your provider in Account.'}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export function CheckFields({ checks: c, set }: { checks: Checks; set: (c: Checks) => void }) {
+  const ja = useLocale() === 'ja';
+  const modes = ['https', 'http', 'ping', 'tcp', 'heartbeat'];
+  const web = c.mode === 'http' || c.mode === 'https';
+  const regional = c.mode === 'ping' || (c.mode === 'https' && c.path === '/' && !c.keyword && !c.json);
+  return (
+    <div className="my-4 space-y-3">
+      <Picker
+        label={ja ? '監視方法' : 'Method'}
+        items={modes.map((value) => ({ value, label: value.toUpperCase() }))}
+        value={c.mode}
+        onChange={(mode) =>
+          set({ mode: mode as Checks['mode'], path: '/', port: 443, keyword: '', json: '', expected: '', threshold: 0 })
+        }
+      />
+      <p className={sub}>
+        {c.mode === 'heartbeat'
+          ? ja
+            ? '追加後、設定で送信用キーを発行してください。'
+            : 'Create a heartbeat key in Settings after adding.'
+          : regional
+            ? ja
+              ? '大阪・フェニックス・シンガポールから測定'
+              : 'Osaka, Phoenix and Singapore'
+            : ja
+              ? '監視ワーカーから測定（1拠点）'
+              : 'Single worker check'}
+      </p>
+      {c.mode === 'tcp' && (
+        <Picker
+          label="Port"
+          value={String(c.port)}
+          items={[80, 443, 465, 587, 853, 993].map((p) => ({ value: String(p), label: 'TCP ' + p }))}
+          onChange={(port) => set({ ...c, port: Number(port) })}
+        />
+      )}
+      {web && (
+        <details>
+          <summary className={action}>{ja ? 'パス・本文・JSON の条件' : 'Path, keyword and JSON checks'}</summary>
+          <p className={sub}>
+            {ja ? '本文の先頭64 KiBを照合します。秘密情報は入力しないでください。' : 'Checks the first 64 KiB. Do not enter secrets.'}
+          </p>
+          {(['path', 'keyword', 'json', 'expected'] as const).map((k, i) => (
+            <label key={k} className="mt-2 block text-sm">
+              {
+                (ja
+                  ? ['パス', '含まれる文字列', 'JSON の項目（例 data.status）', '期待値']
+                  : ['Path', 'Keyword', 'JSON field (data.status)', 'Expected value'])[i]
+              }
+              <input
+                className={field}
+                value={c[k]}
+                required={k === 'path'}
+                maxLength={k === 'path' ? 200 : 120}
+                onChange={(e) => set({ ...c, [k]: e.target.value })}
+              />
+            </label>
+          ))}
+        </details>
+      )}
+      {c.mode !== 'heartbeat' && (
+        <label className="block text-sm">
+          {ja ? '応答時間の上限（ms、0 で無効）' : 'Latency limit (ms, 0 disables)'}
+          <input
+            className={field}
+            type="number"
+            min="0"
+            max="60000"
+            value={c.threshold || ''}
+            placeholder="0"
+            onChange={(e) => set({ ...c, threshold: Number(e.target.value) })}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function Samples({ t }: { t: Target }) {
+  const ja = useLocale() === 'ja';
+  const samples = t.samples?.slice().reverse() || [];
+  if (!samples.length || t.checks?.mode === 'heartbeat') return null;
+  const regions = samples.some((s) => s.regions) ? ['jp', 'us', 'sg'] : [''];
+  return (
+    <section className={card}>
+      <h3 className="font-semibold">{ja ? '応答時間 · 直近の測定' : 'Recent response times'}</h3>
+      {regions.map((region, i) => {
+        const series = samples.map((s) => ({ at: s.at, ms: region ? s.regions?.find((r) => r.region === region)?.ms : s.ms }));
+        const max = Math.max(1, ...series.map((s) => s.ms ?? 0));
+        return (
+          <div key={region}>
+            <p className={sub}>
+              {region ? (ja ? ['大阪', 'フェニックス', 'シンガポール'] : ['Osaka', 'Phoenix', 'Singapore'])[i] : 'Worker'} ·{' '}
+              {series.at(-1)?.ms ?? '—'} ms
+            </p>
+            <div className="mt-2 flex h-14 items-end gap-px">
+              {series.map((s) => (
+                <span
+                  key={s.at}
+                  className={'max-w-5 flex-1 rounded-sm ' + (s.ms == null ? 'bg-border' : 'bg-primary')}
+                  style={{ height: Math.max(5, ((s.ms ?? 0) * 100) / max) + '%' }}
+                  title={new Date(s.at).toLocaleString() + ' · ' + (s.ms ?? '—') + ' ms'}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+export default function Desk({
+  data,
+  now,
+  run,
+  open,
+  add,
+  account,
+  workspace,
+}: {
+  data: Dashboard;
+  now: number;
+  run: Command;
+  open: (id: string, tab: string) => void;
+  add: () => void;
+  account: ReactNode;
+  workspace: (s: string) => void;
+}) {
+  const ja = useLocale() === 'ja';
+  const [page, setPage] = useState(0),
+    [query, search] = useState(''),
+    [filter, select] = useState(0);
+  const [role, setRole] = useState('viewer');
+  const [month, setMonth] = useState('0');
+  const owner = !data.role || data.role === 'owner';
+  const names = ja
+    ? ['モニター', '障害対応', 'ステータスページ', 'メンテナンス', 'レポート', '通知先', 'チーム', 'アカウント']
+    : ['Monitors', 'Incidents', 'Status pages', 'Maintenance', 'Reports', 'Channels', 'Team', 'Account'];
+  const icons = [Activity, TriangleAlert, Monitor, CalendarClock, ChartColumn, Bell, Users, UserRound];
+  const pageId = owner || [0, 1, 4].includes(page) ? page : 0;
+  const incidents = data.targets
+    .flatMap((t) => (t.incidents || []).map((i) => ({ t, i })))
+    .sort((a, b) => Number(!!a.i.ended) - Number(!!b.i.ended) || Date.parse(b.i.started) - Date.parse(a.i.started));
+  const active = incidents.filter((x) => !x.i.ended);
+  const state = (t: Target) => displayState(t, now);
+  const group = (t: Target) => (t.paused ? 2 : ['up', 'pending'].includes(state(t)) ? 0 : 1);
+  const list = data.targets
+    .filter(
+      (t) =>
+        (!filter || group(t) === filter) && [t.host, t.label, t.tags].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+    )
+    .sort((a, b) => Number(group(b) === 1) - Number(group(a) === 1));
+  const date = (s: string) => new Date(s).toLocaleString(ja ? 'ja' : 'en');
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-[196px_minmax(0,1fr)] lg:gap-8">
+      <div className="min-w-0 space-y-3">
+        {!!data.teams?.length && (
+          <Picker
+            label="Workspace"
+            value={data.workspace || data.email!}
+            items={[
+              { value: data.email!, label: ja ? '個人' : 'Personal' },
+              ...data.teams.map((t) => ({ value: t.owner, label: t.owner })),
+            ]}
+            onChange={workspace}
+          />
+        )}
+        <nav aria-label={ja ? '監視と運用' : 'Operations'} className="flex gap-1 overflow-x-auto lg:flex-col">
+          {names.map((n, j) => {
+            const Icon = icons[j];
+            return (
+              (owner || [0, 1, 4].includes(j)) && (
+                <button
+                  key={n}
+                  aria-current={pageId === j ? 'page' : undefined}
+                  className="flex min-h-11 shrink-0 items-center gap-3 rounded-full px-4 text-sm font-medium hover:bg-accent aria-[current=page]:bg-secondary aria-[current=page]:text-secondary-foreground"
+                  onClick={() => setPage(j)}
+                >
+                  <Icon className="hidden size-4 lg:block" />
+                  {n}
+                  {j === 1 && !!active.length && <span className="text-bad">{active.length}</span>}
+                </button>
+              )
+            );
+          })}
+        </nav>
+      </div>
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">{names[pageId]}</h2>
+          {pageId === 0 && owner && data.targets.length < 5 && (
+            <button className="primary-action" onClick={add}>
+              <Plus className="size-4" />
+              {ja ? '監視を追加' : 'Add monitor'}
+            </button>
+          )}
+        </div>
+        {pageId === 0 && (
+          <>
+            {(!data.worker || now - Date.parse(data.worker) > 120000) && (
+              <p role="status" className="rounded-2xl bg-muted p-4 text-sm">
+                {ja ? '監視ワーカーの更新を確認できません。' : 'Waiting for worker heartbeat.'}
+              </p>
+            )}
+            {!!active.length && (
+              <button
+                onClick={() => setPage(1)}
+                className="flex w-full items-center gap-3 rounded-3xl bg-card p-5 text-left hover:bg-accent"
+              >
+                <TriangleAlert className="size-5 shrink-0 text-bad" />
+                <span className="flex-1">
+                  <strong>
+                    {active[0].t.label || active[0].t.host} · {active[0].i.reason}
+                  </strong>
+                  <span className={'block ' + sub}>
+                    {date(active[0].i.started)} · {active.length}
+                    {ja ? ' 件の障害' : ' active'}
+                  </span>
+                </span>
+                <span className="text-sm text-primary">{ja ? '確認 →' : 'Review →'}</span>
+              </button>
+            )}
+            {data.targets.length ? (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(ja ? ['すべて', '要確認', '停止中'] : ['All', 'Review', 'Paused']).map((n, i) => (
+                    <button key={i} className={pill(i === filter, true)} onClick={() => select(i)} aria-pressed={i === filter}>
+                      {n} {data.targets.filter((t) => !i || group(t) === i).length}
+                    </button>
+                  ))}
+                  <input
+                    type="search"
+                    className="h-11 min-w-0 flex-1 rounded-full bg-muted px-4 text-sm sm:ml-auto sm:max-w-64 max-sm:basis-full"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                    placeholder={ja ? '名前・ドメイン・タグを検索' : 'Search name, domain, tag'}
+                    aria-label={ja ? '検索' : 'Search'}
+                  />
+                </div>
+                <div className="rounded-3xl bg-card p-2">
+                  <div className="hidden grid-cols-[2fr_1fr_2fr_1fr_1fr] gap-3 px-4 py-3 text-xs text-muted-foreground md:grid">
+                    {(ja
+                      ? ['監視対象', '状態', '過去30日', '稼働率', '応答時間']
+                      : ['Monitor', 'Status', '30 days', 'Uptime', 'Latency']
+                    ).map((n) => (
+                      <span key={n}>{n}</span>
+                    ))}
+                  </div>
+                  {list.map((t) => {
+                    const s = summary(t, now);
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => open(t.id, 'summary')}
+                        className="grid w-full grid-cols-[1fr_auto] items-center gap-3 rounded-2xl px-3 py-4 text-left text-sm hover:bg-accent md:grid-cols-[2fr_1fr_2fr_1fr_1fr] md:px-4"
+                      >
+                        <span>
+                          <strong>{t.label || t.host}</strong>
+                          <span className={'block ' + sub}>
+                            {t.label && t.host + ' · '}
+                            {t.checks?.mode?.toUpperCase() || 'HTTPS'} {t.tags}
+                          </span>
+                        </span>
+                        <span>
+                          <StatusBadge site={t} now={now} />
+                        </span>
+                        <span className="flex gap-[2px]">
+                          {s.days.map((d) => (
+                            <span
+                              key={d.date}
+                              title={d.date + ' · ' + d.good + '/' + d.total}
+                              className={
+                                'h-5 min-w-0 flex-1 rounded-sm ' +
+                                (!d.total ? 'bg-border' : d.total === d.good ? 'bg-good' : d.good ? 'bg-warn' : 'bg-bad')
+                              }
+                            />
+                          ))}
+                        </span>
+                        <span className="tabular-nums">{s.rate}</span>
+                        <span className="hidden items-center justify-between md:flex">
+                          {t.latest?.ms != null ? t.latest.ms + ' ms' : '—'}
+                          <ChevronRight className="size-4" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {!list.length && <p className="p-5">{ja ? '条件に合う監視対象はありません' : 'No matches'}</p>}
+                </div>
+                <p className={sub}>{ja ? '過去30日間の稼働率。グレーは測定なし。' : '30-day uptime. Gray indicates missing data.'}</p>
+              </>
+            ) : (
+              <div className={card}>
+                {ja ? '最初のドメインを追加して監視を始めましょう。' : 'Add your first domain to start monitoring.'}
+              </div>
+            )}
+          </>
+        )}
+        {pageId === 1 &&
+          (!incidents.length ? (
+            <p className={card}>{ja ? '障害の記録はありません' : 'No incidents'}</p>
+          ) : (
+            incidents.map(({ i, t }) => (
+              <section key={i.id} className={card}>
+                <button className="font-semibold text-primary" onClick={() => open(t.id, 'summary')}>
+                  {t.host} →
+                </button>
+                <p>
+                  {date(i.started)} · {i.reason}
+                </p>
+                {i.ack ? (
+                  <p>
+                    {date(i.ack)} · {i.assignee} · {ja ? '対応開始' : 'Acknowledged'}
+                  </p>
+                ) : (
+                  !i.ended &&
+                  data.role !== 'viewer' && (
+                    <button className="primary-action" onClick={() => void run('ack', { id: i.id })}>
+                      {ja ? '対応を開始' : 'Acknowledge'}
+                    </button>
+                  )
+                )}
+                {owner && !i.ended && !t.paused && (t.notify || t.channels.length > 0) && (
+                  <button
+                    className={action + ' ml-3'}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          ja
+                            ? '設定済みの通知先に再送しますか？（15分に1回）'
+                            : 'Send a reminder to configured channels? Once per 15 minutes.',
+                        )
+                      )
+                        void run('remind', { id: i.id });
+                    }}
+                  >
+                    {ja ? '再通知' : 'Send reminder'}
+                  </button>
+                )}
+                {i.ended && (
+                  <p className="text-good">
+                    {date(i.ended)} · {ja ? '復旧' : 'Recovered'}
+                  </p>
+                )}
+                {i.notes.map((n) => (
+                  <div key={n.at} className="rounded-xl bg-muted p-3">
+                    <p className={sub}>
+                      {date(n.at)} · {n.author} · {n.shared ? (ja ? '公開用' : 'Public') : ja ? '内部用' : 'Internal'}
+                    </p>
+                    <p className="whitespace-pre-wrap">{n.body}</p>
+                    {owner && n.shared && (
+                      <button className={action} onClick={() => void run('withdraw', { id: i.id, at: n.at })}>
+                        {ja ? '掲載を取り下げる' : 'Withdraw update'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {data.role !== 'viewer' && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const f = e.currentTarget,
+                        d = new FormData(f),
+                        shared = d.has('shared');
+                      if (shared && !confirm((ja ? '公開しますか？' : 'Publish?') + '\n' + d.get('body'))) return;
+                      if (await run('note', { id: i.id, body: d.get('body'), shared })) f.reset();
+                    }}
+                  >
+                    <textarea
+                      name="body"
+                      required
+                      maxLength={800}
+                      className={field + ' py-2'}
+                      placeholder={ja ? '対応メモ・原因・復旧報告' : 'Update, cause or resolution'}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {owner && t.publication && (
+                        <label className="text-sm">
+                          <input name="shared" type="checkbox" /> {ja ? 'ステータスページに掲載' : 'Publish on status page'}
+                        </label>
+                      )}
+                      <button className="quiet-action">{ja ? '記録' : 'Save'}</button>
+                    </div>
+                  </form>
+                )}
+              </section>
+            ))
+          ))}
+        {[2, 3, 4, 5].includes(pageId) && !data.targets.length && (
+          <p className={card}>{ja ? 'モニターから監視対象を追加してください。' : 'Add a monitor first.'}</p>
+        )}
+        {[2, 5].includes(pageId) &&
+          data.targets.map((t) => (
+            <button
+              className="flex w-full items-center justify-between gap-2 rounded-2xl bg-card p-5 text-left hover:bg-accent"
+              key={t.id}
+              onClick={() => open(t.id, pageId === 2 ? 'settings' : 'alerts')}
+            >
+              <strong>{t.host}</strong>
+              <span className={sub}>
+                {pageId === 2
+                  ? t.publication
+                    ? ja
+                      ? '公開中'
+                      : 'Shared'
+                    : ja
+                      ? '非公開'
+                      : 'Private'
+                  : [t.notify ? 'Email' : '', ...t.channels].filter(Boolean).join(' · ') || '—'}{' '}
+                →
+              </span>
+            </button>
+          ))}
+        {pageId === 3 && (
+          <p className={sub}>
+            {ja
+              ? '指定期間中も測定を継続し、新しい通知を停止します。時刻は端末の現地時間です。'
+              : 'Continue checks and mute new notifications during this window. Local time.'}
+          </p>
+        )}
+        {pageId === 3 &&
+          data.targets.map((t) => (
+            <form
+              key={t.id}
+              className={card}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const d = new FormData(e.currentTarget);
+                void run('maintenance', {
+                  id: t.id,
+                  start: new Date(String(d.get('start'))).toISOString(),
+                  end: new Date(String(d.get('end'))).toISOString(),
+                });
+              }}
+            >
+              <strong>{t.host}</strong>
+              {t.muted_from && t.muted_until && (
+                <p>
+                  {date(t.muted_from)} – {date(t.muted_until)}{' '}
+                  <button type="button" className={action} onClick={() => void run('maintenance', { id: t.id, start: null })}>
+                    {ja ? '解除' : 'Clear'}
+                  </button>
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {['start', 'end'].map((n, i) => (
+                  <label key={n}>
+                    {ja ? ['開始', '終了'][i] : n}
+                    <input type="datetime-local" name={n} required className={field} />
+                  </label>
+                ))}
+              </div>
+              <button className="quiet-action">{ja ? '予約する' : 'Schedule'}</button>
+            </form>
+          ))}
+        {pageId === 4 && (
+          <Picker
+            label={ja ? '集計月' : 'Month'}
+            value={month}
+            onChange={setMonth}
+            items={['0', '1'].map((v) => {
+              const d = new Date(now);
+              d.setUTCDate(1);
+              d.setUTCMonth(d.getUTCMonth() - Number(v));
+              return { label: d.toISOString().slice(0, 7) + ' UTC', value: v };
+            })}
+          />
+        )}
+        {pageId === 4 &&
+          data.targets.map((t) => {
+            const d = new Date(now);
+            const since = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - Number(month), 1);
+            const until = Math.min(now, Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - Number(month) + 1, 1));
+            const incidents =
+              t.incidents?.filter((i) => Date.parse(i.started) < until && (!i.ended || Date.parse(i.ended) > since)) || [];
+            const downtime = incidents.reduce(
+              (sum, i) => sum + Math.min(i.ended ? Date.parse(i.ended) : now, until) - Math.max(since, Date.parse(i.started)),
+              0,
+            );
+            const monthly = summary(t, until - 1, Math.max(1, Math.ceil((until - since) / 86400000)));
+            return (
+              <section key={t.id}>
+                <h3 className="mb-2 font-semibold">{t.host}</h3>
+                <p className={sub}>
+                  {new Date(since).toISOString().slice(0, 7)} · {monthly.rate} ({monthly.good}/{monthly.total}) · {incidents.length}
+                  {ja ? ' 件の障害' : ' incidents'} · {Math.round(downtime / 60000)} min
+                </p>
+                <MonitorStatus site={t} now={now} />
+              </section>
+            );
+          })}
+        {pageId === 6 && (
+          <section className={card}>
+            <p className={sub}>
+              {ja
+                ? '指定したメールアドレスでログインすると、全監視対象と内部メモを閲覧できます。対応者は対応開始とメモ記入も可能です。招待メールは送信しません。'
+                : 'Grant access to all monitors and notes. Operators can also acknowledge and comment. No invitation email is sent.'}
+            </p>
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run('invite', { member: new FormData(e.currentTarget).get('member'), role });
+              }}
+            >
+              <input type="email" className={field} name="member" placeholder="team@example.com" required />
+              <Picker
+                label="Role"
+                value={role}
+                onChange={setRole}
+                items={[
+                  { value: 'viewer', label: ja ? '閲覧者' : 'Viewer' },
+                  { value: 'operator', label: ja ? '対応者' : 'Operator' },
+                ]}
+              />
+              <button className="primary-action">{ja ? '権限を設定' : 'Grant access'}</button>
+            </form>
+            {data.members?.map((m) => (
+              <p key={m.email}>
+                {m.email} · {m.role}{' '}
+                <button className={action} onClick={() => void run('kick', { member: m.email })}>
+                  {ja ? '解除' : 'Remove'}
+                </button>
+              </p>
+            ))}
+          </section>
+        )}
+        {pageId === 7 && (
+          <>
+            <section className={card}>
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run('profile', { name: new FormData(e.currentTarget).get('name') });
+                }}
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground">
+                  {Array.from(data.name || data.email!)[0]?.toUpperCase()}
+                </span>
+                <input
+                  className={field}
+                  name="name"
+                  maxLength={50}
+                  defaultValue={data.name}
+                  placeholder={ja ? '表示名' : 'Display name'}
+                />
+                <button className="quiet-action shrink-0">{ja ? '保存' : 'Save'}</button>
+              </form>
+              <button
+                className={action}
+                onClick={() => {
+                  const a = document.createElement('a');
+                  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+                  a.download = 'monitor.json';
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                }}
+              >
+                {ja ? '表示中の監視データを保存' : 'Export dashboard'} · JSON
+              </button>
+            </section>
+            <section className={card}>
+              <h3 className="font-semibold">{ja ? 'ログインと認証' : 'Sign-in and security'}</h3>
+              <SignInOptions data={data} run={run} />
+              {data.keys?.map((k) => (
+                <p key={k.id}>
+                  Passkey · {date(k.created)}{' '}
+                  <button
+                    className={action}
+                    disabled={data.mfa && data.keys?.length === 1}
+                    onClick={() => {
+                      if (confirm(ja ? 'パスキーを削除しますか？' : 'Remove passkey?')) void run('forget', { id: k.id });
+                    }}
+                  >
+                    {ja ? '削除' : 'Remove'}
+                  </button>
+                </p>
+              ))}
+              {!!data.keys?.length && (
+                <button
+                  className="quiet-action"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        ja
+                          ? 'ログインにメールまたは外部認証とパスキーの両方が必要になります。変更すると他の端末からログアウトします。'
+                          : 'Two-step sign-in requires a passkey plus email or OAuth. Changing this signs out other devices.',
+                      )
+                    )
+                      void run('mfa', { value: !data.mfa });
+                  }}
+                >
+                  {data.mfa ? (ja ? '二段階認証を解除' : 'Disable two-step') : ja ? '二段階認証を有効化' : 'Enable two-step'}
+                </button>
+              )}
+              {data.devices?.map((d) => (
+                <div key={d.id} className={sub}>
+                  {d.device} · {date(d.expires)}{' '}
+                  {d.current ? (
+                    ja ? (
+                      'この端末'
+                    ) : (
+                      'Current'
+                    )
+                  ) : (
+                    <button className={action} onClick={() => void run('device', { id: d.id })}>
+                      {ja ? 'ログアウト' : 'Sign out'}
+                    </button>
+                  )}
+                </div>
+              ))}
+            </section>
+            <section className={card}>
+              <h3>API · GET /api/monitor/summary</h3>
+              <p className={sub}>Authorization: Bearer &lt;key&gt;</p>
+              <button
+                className="quiet-action"
+                onClick={() => {
+                  if (!data.apiKey || confirm(ja ? '以前のキーを無効にしますか？' : 'Invalidate existing key?'))
+                    void run('key', { value: true });
+                }}
+              >
+                {ja ? '読み取りキーを発行' : 'Issue read-only key'}
+              </button>{' '}
+              {data.apiKey && (
+                <button className={action} onClick={() => void run('key', { value: false })}>
+                  {ja ? '無効化' : 'Revoke'}
+                </button>
+              )}
+            </section>
+            {account}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

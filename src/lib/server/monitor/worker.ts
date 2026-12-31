@@ -1,4 +1,5 @@
-import { advance, quorum, reachable, type Snapshot, type Probe } from '@/lib/monitor';
+import { measure } from './probes';
+import { advance, decision, type Checks, quorum, reachable, type Snapshot, type Probe } from '@/lib/monitor';
 import { askAll } from '../agents';
 import { webReply } from '../agentClient';
 import { deliverHooks } from './hooks';
@@ -43,24 +44,34 @@ async function registration(host: string) {
   const expiry = result.source === 'rdap' ? result.events.expiration : result.fields.expires;
   return expiry ? Date.parse(expiry) || null : null;
 }
-type Job = { id: string; lease: string; host: string; latest: Snapshot | null; renew: boolean };
+type Job = {
+  checks: Checks;
+  beat: Date | null;
+  minutes: number;
+  id: string;
+  lease: string;
+  host: string;
+  latest: Snapshot | null;
+  renew: boolean;
+};
 async function check(job: Job) {
   const { host, id, lease } = job;
   const [web, records, domain] = await Promise.all([
-    https(host),
+    measure(job, https),
     dns(host).catch(() => null),
     job.renew ? registration(host).catch(() => null) : null,
   ]);
-  const result = advance(job.latest, { ...web, at: Date.now(), dns: records, domain });
+  const result = advance(job.latest, { ...web, protocol: job.checks.mode?.toUpperCase(), at: Date.now(), dns: records, domain });
   await transaction(async (c) => {
     const updated = await c.query(
       `update targets set latest=$3,lease=null,due=now()+minutes*interval '1 minute',
  registration_due=case when $4 then now()+interval '1 day' else registration_due end
- where id=$1 and lease=$2 and not paused returning notify`,
+ where id=$1 and lease=$2 and not paused returning notify,coalesce(now() between muted_from and muted_until,false) muted`,
       [id, lease, result.latest, job.renew],
     );
     if (!updated.rowCount) return;
-    const vote = quorum(web.regions);
+    await c.query('insert into samples(target,regions,ms) values($1,$2,$3)', [id, JSON.stringify(web.regions ?? null), web.ms]);
+    const vote = decision(result.latest);
     if (vote !== null)
       await c.query(
         `insert into daily values($1,(now() at time zone 'UTC')::date,1,$2,$3,$4)
@@ -68,12 +79,16 @@ async function check(job: Job) {
         [id, +vote, web.ms ?? 0, +(web.ms !== null)],
       );
     for (const e of result.events) {
+      if (e.kind === 'down')
+        await c.query('insert into incidents(target,reason) values($1,$2) on conflict do nothing', [id, e.detail]);
+      if (e.kind === 'recovered') await c.query('update incidents set ended=now() where target=$1 and ended is null', [id]);
       const { rows } = await c.query(
         `insert into events(target,kind,detail,retry) values($1,$2,$3,case when $4 and
        ($2::text <> 'dns' or not exists(select 1 from events where target=$1 and kind='dns' and (sent is not null or retry is not null) and at>now()-interval '1 hour'))
        then now() end) returning id`,
-        [id, e.kind, e.detail, updated.rows[0].notify],
+        [id, e.kind, e.detail, updated.rows[0].notify && !updated.rows[0].muted],
       );
+      if (updated.rows[0].muted) continue;
       await c.query(
         `insert into deliveries(endpoint,event) select p.id,$2 from endpoints p where target=$1 and
        ($3::text <> 'dns' or not exists(select 1 from deliveries d join events e on e.id=d.event
@@ -86,7 +101,7 @@ async function check(job: Job) {
 async function deliver() {
   const { rows } = await db().query(`with candidate as (
  select e.id,t.host,t.email,a.locale from events e join targets t on e.target=t.id join accounts a on a.email=t.email
- where retry<=now() and notify and not paused and e.at>now()-interval '1 day'
+ where retry<=now() and notify and not paused and not coalesce(now() between muted_from and muted_until,false) and e.at>now()-interval '1 day'
  order by retry limit 4 for update of e skip locked)
  update events e set attempts=attempts+1,retry=now()+interval '2 minutes'
  from candidate c where c.id=e.id returning e.*,c.host,c.email,c.locale`);
@@ -94,8 +109,22 @@ async function deliver() {
     rows.map(async (e) => {
       const ja = e.locale === 'ja';
       const titles: Record<string, string> = ja
-        ? { down: 'HTTPS 障害', recovered: 'HTTPS 復旧', dns: 'DNS 変更', tls: '証明書の期限', domain: 'ドメインの期限' }
-        : { down: 'HTTPS down', recovered: 'HTTPS recovered', dns: 'DNS changed', tls: 'Certificate expiry', domain: 'Domain expiry' };
+        ? {
+            reminder: '障害の再通知',
+            down: '監視障害',
+            recovered: '監視復旧',
+            dns: 'DNS 変更',
+            tls: '証明書の期限',
+            domain: 'ドメインの期限',
+          }
+        : {
+            reminder: 'Incident reminder',
+            down: 'Monitor down',
+            recovered: 'Monitor recovered',
+            dns: 'DNS changed',
+            tls: 'Certificate expiry',
+            domain: 'Domain expiry',
+          };
       const subject = titles[e.kind] + ' · ' + e.host;
       try {
         await send(
@@ -118,19 +147,21 @@ async function deliver() {
 async function poll() {
   const { rows } = await db().query<Job>(`update targets t set lease=gen_random_uuid(),due=now()+interval '3 minutes'
  where id in (select id from targets where not paused and due<=now() order by due limit 3 for update skip locked)
- returning id,lease,host,latest,registration_due<=now() renew`);
+ returning id,lease,host,checks,beat,minutes,latest,registration_due<=now() renew`);
   const checks = await Promise.allSettled(rows.map(check));
   if (checks.some((c) => c.status === 'rejected')) console.error('Monitor check failed');
   await Promise.all([deliver(), deliverHooks()]);
+  if (checks.every((c) => c.status === 'fulfilled'))
+    await db().query('insert into scheduler values(1,now()) on conflict(id) do update set at=now()');
 }
 async function cleanup() {
   await db().query(`delete from sessions where expires<=now();
  delete from codes where issued<now()-interval '10 minutes';
  delete from daily where date<(now() at time zone 'UTC')::date-89;
  delete from events where at<now()-interval '90 days';
- delete from accounts a where not exists(select 1 from targets where email=a.email) and not exists(select 1 from sessions where email=a.email)`);
+ delete from samples where at<now()-interval '30 days'; delete from incidents where ended<now()-interval '90 days'; delete from challenges where created<now()-interval '5 minutes'`);
 }
-export function startMonitoring() {
+export function startMonitoring(standalone = false) {
   if (!configured()) return;
   let nextCleanup = 0;
   const run = async () => {
@@ -143,8 +174,10 @@ export function startMonitoring() {
     } catch {
       console.error('Monitor scheduler failed');
     } finally {
-      setTimeout(run, 15000).unref();
+      const timer = setTimeout(run, 15000);
+      if (!standalone) timer.unref();
     }
   };
-  setTimeout(run, 3000).unref();
+  const timer = setTimeout(run, 3000);
+  if (!standalone) timer.unref();
 }

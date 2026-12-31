@@ -9,7 +9,8 @@ export async function GET(req: NextRequest) {
   try {
     // A separate projection keeps DNS, certificate details, owners and delivery settings private.
     const { rows } = await db().query(
-      `select host,minutes,paused,
+      `select host,minutes,paused,checks->>'mode' mode,
+ array(select json_build_object('at',n.at,'body',n.body) from notes n join incidents i on i.id=n.incident where i.target=t.id and shared order by n.at desc limit 30) updates,
  case when latest is not null then json_build_object('at',latest->'at','status',latest->'status','ms',latest->'ms',
  'health',latest->'health','regions',latest->'regions') end latest,
  coalesce((select json_agg(d order by d.date) from

@@ -1,31 +1,26 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { type NextRequest } from 'next/server';
 import { randomBytes, randomInt } from 'node:crypto';
 import { rateLimited, fail, ok } from '@/lib/server/guard';
-import { configured, db, digest, send, dashboard, transaction } from '@/lib/server/monitor/store';
+import { providers, configured, db, digest, send, dashboard, transaction } from '@/lib/server/monitor/store';
 import { destination, seal } from '@/lib/notifications';
 import { post } from '@/lib/server/monitor/hooks';
 import { domainName } from '@/lib/expiry';
+import { validChecks } from '@/lib/monitor';
+import { session, identity, issue, cookie } from '@/lib/server/monitor/session';
 import { assertPublic } from '@/lib/server/safeNet';
 
-const cookie = '__Host-net-monitor';
 const anonymous = { email: null, targets: [] };
-const ttl = 30 * 86400;
-function session(response: NextResponse, value = '') {
-  response.cookies.set(cookie, value, { secure: true, httpOnly: true, sameSite: 'lax', path: '/', maxAge: value ? ttl : 0 });
-  return response;
-}
-async function owner(req: NextRequest) {
-  const token = req.cookies.get(cookie)?.value;
-  if (!token) return null;
-  const { rows } = await db().query('select email from sessions where digest=$1 and expires>now()', [digest(token)]);
-  return rows[0]?.email as string | undefined;
-}
 export async function GET(req: NextRequest) {
   if (!configured()) return fail('unavailable', 503);
   if (rateLimited(req, { name: 'monitor-view', limit: 120, windowMs: 60000 })) return fail('limit', 429);
   try {
-    const email = await owner(req);
-    return ok(email ? await dashboard(email) : anonymous);
+    const user = await identity(req);
+    if (user?.pending) return ok({ ...anonymous, pending: true });
+    return ok(
+      user
+        ? await dashboard(user.email, req.cookies.get(cookie)!.value, req.nextUrl.searchParams.get('workspace') || user.email)
+        : { ...anonymous, providers: providers() },
+    );
   } catch {
     return fail('unavailable', 503);
   }
@@ -34,7 +29,7 @@ export async function POST(req: NextRequest) {
   if (!configured()) return fail('unavailable', 503);
   if (req.headers.get('origin') !== process.env.MONITOR_ORIGIN || req.headers.get('content-type') !== 'application/json')
     return fail('origin', 403);
-  if (Number(req.headers.get('content-length') ?? Infinity) > 2048) return fail('size', 413);
+  if (Number(req.headers.get('content-length') ?? Infinity) > 4096) return fail('size', 413);
   if (rateLimited(req, { name: 'monitor', limit: 40, windowMs: 60000 })) return fail('limit', 429);
   const b = await req.json().catch(() => null);
   if (!b || typeof b.action !== 'string') return fail('invalid');
@@ -68,7 +63,7 @@ export async function POST(req: NextRequest) {
         return ok({ sent: true });
       }
       if (typeof b.code !== 'string' || !/^\d{8}$/.test(b.code)) return fail('code');
-      const token = randomBytes(32).toString('hex');
+
       const valid = await transaction(async (c) => {
         const result = await c.query(
           `update codes set tries=tries+1 where email=$1 and tries<5 and issued>now()-interval '10 minutes' returning digest=$2 as valid`,
@@ -76,21 +71,155 @@ export async function POST(req: NextRequest) {
         );
         if (!result.rows[0]?.valid) return false;
         await c.query('delete from codes where email=$1', [email]);
-        await c.query('insert into accounts values($1,$2) on conflict(email) do update set locale=$2', [email, ja ? 'ja' : 'en']);
-        await c.query("insert into sessions values($1,$2,now()+interval '30 days')", [digest(token), email]);
+        await c.query('insert into accounts(email,locale) values($1,$2) on conflict(email) do update set locale=$2', [
+          email,
+          ja ? 'ja' : 'en',
+        ]);
         return true;
       });
       if (!valid) return fail('code', 401);
-      return session(ok(await dashboard(email)), token);
+      const { token, pending } = await issue(req, email);
+      return session(ok(pending ? { ...anonymous, pending } : await dashboard(email, token)), token, pending);
     }
-    const email = await owner(req);
-    if (!email) return session(fail('expired', 401));
+    const user = await identity(req);
+    if (!user || (user.pending && action !== 'logout')) return session(fail('expired', 401));
+    const email = user.email,
+      token = req.cookies.get(cookie)!.value;
+    const workspace = typeof b.workspace === 'string' ? b.workspace : email;
+    if (workspace !== email && !['ack', 'note'].includes(action)) return fail('role', 403);
+    if (['erase', 'mfa', 'forget', 'unlink', 'key', 'invite'].includes(action) && !user.fresh) return fail('fresh', 403);
     if (action === 'logout' || action === 'erase') {
-      if (action === 'erase') await db().query('delete from accounts where email=$1', [email]);
+      if (action === 'erase')
+        await transaction(async (c) => {
+          await c.query('delete from codes where email=$1', [email]);
+          await c.query('delete from members where email=$1', [email]);
+          await c.query("update notes set author='—' where author=$1", [email]);
+          await c.query("update incidents set assignee='—' where assignee=$1", [email]);
+          await c.query('delete from accounts where email=$1', [email]);
+        });
       else await db().query('delete from sessions where digest=$1', [digest(req.cookies.get(cookie)!.value)]);
       return session(ok(anonymous));
     }
-    if (action === 'add') {
+    let secret: string | undefined;
+    if (action === 'profile' && typeof b.name === 'string')
+      await db().query('update accounts set name=$2 where email=$1', [email, b.name.trim().slice(0, 50)]);
+    else if (action === 'device')
+      await db().query('delete from sessions where email=$1 and id=$2 and digest<>$3', [email, id, digest(token)]);
+    else if (action === 'unlink') await db().query('delete from identities where email=$1 and provider=$2', [email, b.provider]);
+    else if (action === 'mfa' || action === 'forget') {
+      const done = await transaction(async (c) => {
+        const a = (await c.query('select mfa from accounts where email=$1 for update', [email])).rows[0];
+        const count = (await c.query('select id from credentials where email=$1', [email])).rows.length;
+        if (action === 'forget') {
+          if (a.mfa && count <= 1) return false;
+          await c.query('delete from credentials where email=$1 and id=$2', [email, id]);
+        } else {
+          if (!count || typeof b.value !== 'boolean') return false;
+          await c.query('update accounts set mfa=$2 where email=$1', [email, b.value]);
+          await c.query('delete from sessions where email=$1 and digest<>$2', [email, digest(token)]);
+        }
+        return true;
+      });
+      if (!done) return fail('invalid');
+    } else if (action === 'key') {
+      if (b.value === true) {
+        secret = randomBytes(32).toString('hex');
+        await db().query(
+          'insert into access_keys(token,email) values($1,$2) on conflict(email) do update set token=$1,created=now()',
+          [digest(secret), email],
+        );
+      } else await db().query('delete from access_keys where email=$1', [email]);
+    } else if (action === 'invite' || action === 'kick') {
+      const address = typeof b.member === 'string' ? b.member.trim().toLowerCase() : '';
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address) || address.length > 254 || address === email) return fail('email');
+      if (action === 'kick') await db().query('delete from members where owner=$1 and email=$2', [email, address]);
+      else if (['operator', 'viewer'].includes(b.role))
+        await db().query('insert into members values($1,$2,$3) on conflict(owner,email) do update set role=$3', [
+          email,
+          address,
+          b.role,
+        ]);
+      else return fail('role');
+    } else if (action === 'note' || action === 'ack') {
+      const done = await transaction(async (c) => {
+        const result = await c.query(
+          `select i.id,t.publication from incidents i join targets t on i.target=t.id where i.id=$1 and t.email=$2 and ($2=$3 or exists(select 1 from members where owner=$2 and email=$3 and role='operator')) for update of i`,
+          [id, workspace, email],
+        );
+        if (!result.rowCount) return false;
+        if (action === 'ack')
+          return !!(
+            await c.query('update incidents set ack=now(),assignee=$2 where id=$1 and ended is null and ack is null', [id, email])
+          ).rowCount;
+        if (
+          typeof b.body !== 'string' ||
+          !b.body.trim() ||
+          b.body.length > 800 ||
+          (b.shared && (!result.rows[0].publication || workspace !== email))
+        )
+          return false;
+        await c.query('insert into notes(incident,author,body,shared) values($1,$2,$3,$4)', [
+          id,
+          email,
+          b.body.trim(),
+          b.shared === true,
+        ]);
+        return true;
+      });
+      if (!done) return fail('invalid', 409);
+    } else if (action === 'withdraw') {
+      const r = await db().query(
+        'update notes n set shared=false from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and n.incident=i.id and n.at=$3',
+        [email, id, b.at],
+      );
+      if (!r.rowCount) return fail('missing', 404);
+    } else if (action === 'remind') {
+      const queued = await transaction(async (c) => {
+        const t = (
+          await c.query(
+            `select t.id,i.reason,t.notify from incidents i join targets t on t.id=i.target where t.email=$1 and i.id=$2 and i.ended is null and not t.paused and not coalesce(now() between muted_from and muted_until,false) and (notify or exists(select 1 from endpoints where target=t.id)) for update of t,i`,
+            [email, id],
+          )
+        ).rows[0];
+        if (!t) return false;
+        const event = (
+          await c.query(
+            `insert into events(target,kind,detail,retry) select $1,'reminder',$2,case when $3 then now() end where not exists(select 1 from events where target=$1 and kind='reminder' and at>now()-interval '15 minutes') returning id`,
+            [t.id, t.reason, t.notify],
+          )
+        ).rows[0];
+        if (!event) return false;
+        await c.query('insert into deliveries(endpoint,event) select id,$2 from endpoints where target=$1', [t.id, event.id]);
+        return true;
+      });
+      if (!queued) return fail('limit', 429);
+    } else if (action === 'maintenance') {
+      if (
+        b.start !== null &&
+        (!Number.isFinite(Date.parse(b.start)) || !(Date.parse(b.end) > Date.parse(b.start)) || Date.parse(b.end) <= Date.now())
+      )
+        return fail('invalid');
+      await db().query('update targets set muted_from=$3,muted_until=$4 where email=$1 and id=$2', [
+        email,
+        id,
+        b.start,
+        b.start ? b.end : null,
+      ]);
+    } else if (action === 'beat') {
+      secret = randomBytes(32).toString('hex');
+      if (
+        !(
+          await db().query("update targets set heartbeat=$3,beat=null where email=$1 and id=$2 and checks->>'mode'='heartbeat'", [
+            email,
+            id,
+            digest(secret),
+          ])
+        ).rowCount
+      )
+        return fail('missing', 404);
+    } else if (action === 'add') {
+      if (b.checks !== undefined && !validChecks(b.checks)) return fail('invalid');
+
       const host = typeof b.host === 'string' ? domainName(b.host) : null;
       if (!host || ![5, 15, 60].includes(b.minutes)) return fail('host');
       if (rateLimited(req, { name: 'monitor-add', limit: 10, windowMs: 600000 })) return fail('limit', 429);
@@ -102,14 +231,29 @@ export async function POST(req: NextRequest) {
       const added = await transaction(async (c) => {
         await c.query('select email from accounts where email=$1 for update', [email]);
         return c.query(
-          'insert into targets(email,host,minutes,notify) select $1,$2,$3,$4 where (select count(*) from targets where email=$1)<5 on conflict do nothing',
-          [email, host, b.minutes, b.notify === true],
+          'insert into targets(email,host,minutes,notify,checks,label,tags) select $1,$2,$3,$4,$5,$6,$7 where (select count(*) from targets where email=$1)<5 on conflict do nothing',
+          [
+            email,
+            host,
+            b.minutes,
+            b.notify === true,
+            b.checks || {},
+            String(b.label || '').slice(0, 64),
+            String(b.tags || '').slice(0, 100),
+          ],
         );
       });
       if (!added.rowCount) return fail('duplicate', 409);
     } else {
       if (typeof id !== 'string' || !/^[-a-f0-9]{36}$/.test(id)) return fail('invalid');
-      if (action === 'publish' && typeof b.value === 'boolean') {
+      if (action === 'rename' && typeof b.label === 'string' && typeof b.tags === 'string') {
+        await db().query('update targets set label=$3,tags=$4 where email=$1 and id=$2', [
+          email,
+          id,
+          b.label.trim().slice(0, 64),
+          b.tags.trim().slice(0, 100),
+        ]);
+      } else if (action === 'publish' && typeof b.value === 'boolean') {
         await db().query(
           'update targets set publication=case when $3 then coalesce(publication,gen_random_uuid()) end where email=$1 and id=$2',
           [email, id, b.value],
@@ -177,7 +321,7 @@ export async function POST(req: NextRequest) {
         });
       else return fail('invalid');
     }
-    return ok(await dashboard(email));
+    return ok({ ...(await dashboard(email, token, workspace)), secret });
   } catch {
     return fail('unavailable', 503);
   }

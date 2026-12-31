@@ -13,11 +13,14 @@
     "test": "node --experimental-strip-types --test src/lib/*.test.ts src/lib/cli/*.test.ts src/components/*.test.ts src/components/me/*.test.ts src/components/lookup/*.test.ts src/i18n/*.test.ts",
     "map": "sh scripts/prepare-map.sh",
     "prebuild": "npm run map",
-    "predev": "npm run map"
+    "predev": "npm run map",
+    "worker": "tsx scripts/monitor-worker.ts"
   },
   "dependencies": {
     "@peculiar/x509": "^3.1.1",
     "@sentry/nextjs": "11.28.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.96.0",
@@ -25,6 +28,7 @@
     "mmdb-lib": "^3.0.1",
     "next": "^16.4.3",
     "nodemailer": "^11.4.1",
+    "oauth4webapi": "^3.8.9",
     "pg": "^8.23.1",
     "pmtiles": "^4.5.0",
     "punycode": "^2.3.1",
@@ -32,6 +36,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "reflect-metadata": "^0.2.2",
+    "tsx": "^4.23.18",
     "undici": "^7.30.2"
   },
   "devDependencies": {
