@@ -3,6 +3,7 @@ import MonitorTeam, { Incoming } from './MonitorTeam';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Activity,
+  Fingerprint,
   TriangleAlert,
   Monitor,
   Bell,
@@ -24,11 +25,13 @@ const field = 'min-h-11 min-w-0 w-full bg-background border border-input rounded
 const card = 'rounded-3xl bg-card p-4 sm:p-6 space-y-3';
 const sub = 'text-sm text-muted-foreground';
 const action = 'min-h-11 text-sm font-medium text-primary hover:underline';
-export function SignInOptions({ data, run }: { data: Dashboard; run: Command }) {
+export function SignInOptions({ data, run, onBusy }: { data: Dashboard; run: Command; onBusy?: (busy: boolean) => void }) {
   const ja = useLocale() === 'ja';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function authenticate(register: boolean) {
+    setError('');
+    onBusy?.(true);
     setBusy(true);
     try {
       const lib = await import('@simplewebauthn/browser');
@@ -60,18 +63,33 @@ export function SignInOptions({ data, run }: { data: Dashboard; run: Command }) 
               : 'Passkey verification failed',
       );
     } finally {
+      onBusy?.(false);
       setBusy(false);
     }
   }
   return (
     <div className="space-y-2">
-      {data.pending && <p>{ja ? '二段階認証を完了してください' : 'Complete two-step verification'}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button className="quiet-action" disabled={busy} onClick={() => void authenticate(!!data.email)}>
-          {data.email ? (ja ? 'パスキーを追加' : 'Add passkey') : ja ? 'パスキーを使う' : 'Use passkey'}
+      <div className={data.email ? 'flex flex-wrap gap-2' : 'grid gap-2'}>
+        <button
+          className={data.email ? 'quiet-action' : 'quiet-action border border-input bg-transparent text-primary'}
+          disabled={busy}
+          onClick={() => void authenticate(!!data.email)}
+        >
+          {!data.email && <Fingerprint className="size-5" aria-hidden />}
+          {busy
+            ? ja
+              ? '確認中…'
+              : 'Verifying…'
+            : data.email
+              ? ja
+                ? 'パスキーを追加'
+                : 'Add passkey'
+              : ja
+                ? 'パスキーを使う'
+                : 'Use passkey'}
         </button>
         {data.pending ? (
-          <button className={action} onClick={() => void run('logout')}>
+          <button disabled={busy} className={action} onClick={() => void run('logout')}>
             {ja ? 'キャンセル' : 'Cancel'}
           </button>
         ) : (
@@ -96,7 +114,11 @@ export function SignInOptions({ data, run }: { data: Dashboard; run: Command }) 
             : 'First sign in by email and link your provider in Account.'}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p className="text-sm text-bad" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

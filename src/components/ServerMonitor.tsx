@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Desk, { SignInOptions, CheckFields, Samples } from './MonitorDesk';
 import { monitorLimit, checkName, type Checks } from '@/lib/monitor';
-import { RefreshCw, Mail, Activity } from 'lucide-react';
+import { RefreshCw, Mail, Activity, CircleHelp } from 'lucide-react';
 import { useLocale } from '@/i18n/useLocale';
 import { watches } from '@/lib/watch';
 import PageTabs from './PageTabs';
@@ -558,22 +558,26 @@ export default function ServerMonitor() {
       document.removeEventListener('visibilitychange', resume);
     };
   }, [message, endpoint, ja, space]);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const guest = data && !data.email;
   return (
-    <div className="mx-auto max-w-6xl space-y-3 [overflow-wrap:anywhere]">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {data?.email ? (ja ? '監視と運用' : 'Operations') : ja ? 'モニター' : 'Monitor'}
-        </h1>
-        <button
-          disabled={busy}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
-          aria-label={ja ? '表示を更新' : 'Refresh'}
-          onClick={() => void run('refresh')}
-        >
-          <RefreshCw className={busy ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
-        </button>
-      </div>
-      {busy && (
+    <div className={'mx-auto space-y-3 [overflow-wrap:anywhere] ' + (guest ? 'max-w-[944px] md:pt-6' : 'max-w-6xl')}>
+      {!guest && (data || error) && (
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {data?.email ? (ja ? '監視と運用' : 'Operations') : ja ? 'モニター' : 'Monitor'}
+          </h1>
+          <button
+            disabled={busy}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+            aria-label={ja ? '表示を更新' : 'Refresh'}
+            onClick={() => void run('refresh')}
+          >
+            <RefreshCw className={busy ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
+          </button>
+        </div>
+      )}
+      {busy && !guest && (
         <div
           role="status"
           className="fixed bottom-6 inset-x-0 z-50 mx-auto w-fit rounded-full bg-foreground text-background px-5 py-3 text-sm"
@@ -589,7 +593,7 @@ export default function ServerMonitor() {
           {notice}
         </div>
       )}
-      {error && (
+      {error && !guest && (
         <p role="alert" className="sticky top-24 z-20 rounded-2xl bg-bad-soft p-3 text-sm text-bad">
           {error}
         </p>
@@ -608,88 +612,148 @@ export default function ServerMonitor() {
           </button>
         </section>
       )}
-      {data?.pending && (
-        <div className={card}>
-          <SignInOptions data={data} run={run} />
-        </div>
-      )}
-      {data && !data.email && !data.pending && (
-        <section className={card + ' mx-auto max-w-xl'}>
-          <Activity className="mb-3 size-7 text-primary" />
-          <h2 className="text-xl font-semibold">{ja ? '3拠点からサイトの稼働状況を監視' : 'Monitor uptime from three regions'}</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {ja
-              ? '最大25件を登録できます。標準HTTPSとPingは大阪・フェニックス・シンガポールで測定。障害と復旧をメール、Discord、Webhook でお知らせします。'
-              : 'Add up to 25 monitors. Standard HTTPS and Ping run in Osaka, Phoenix and Singapore. Get alerts by email, Discord or webhook.'}
-          </p>
-          <form
-            className="mt-5"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run(sent ? 'login' : 'code', { email, code });
-            }}
-          >
-            <label className="block text-sm font-medium">
-              {sent ? (ja ? '8桁の確認コード' : '8-digit code') : ja ? 'メールアドレス' : 'Email'}
-              {sent ? (
-                <input
-                  key="code"
-                  autoFocus
-                  required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{8}"
-                  maxLength={8}
-                  className={field + ' mt-2'}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
+      {data && guest && (
+        <section className="grid items-center gap-7 rounded-3xl bg-card p-5 sm:p-9 md:grid-cols-2 md:gap-12 md:rounded-[32px] lg:gap-20 lg:p-12">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3 md:block">
+              <svg aria-hidden viewBox="0 0 128 88" className="w-16 shrink-0 text-primary md:mb-6 md:w-32" fill="none">
+                <path d="M10 59V33Q10 24 19 24H110Q119 24 119 33V52" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4" />
+                <circle cx="10" cy="59" r="5" fill="currentColor" />
+                <circle cx="119" cy="52" r="5" fill="currentColor" />
+                <rect x="25" y="6" width="78" height="61" rx="11" className="fill-secondary" />
+                <path d="M26 21H102" stroke="currentColor" opacity=".45" />
+                <path d="M35 14h.1m6 0h.1m6 0h.1" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                <path
+                  d="M35 45h12l7-15 10 27 7-17 4 5h16"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                 />
-              ) : (
-                <input
-                  key="email"
-                  type="email"
-                  required
-                  maxLength={254}
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  className={field + ' mt-2'}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              )}
-            </label>
-            <p role="status" className="my-3 text-sm text-muted-foreground">
-              {sent
-                ? ja
-                  ? email + ' に送信しました。10分以内に入力してください。'
-                  : 'Sent to ' + email + '. Valid for 10 minutes.'
-                : ja
-                  ? '初回ログイン時にアカウントが作成されます。'
-                  : 'An account is created on first sign-in.'}
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <button disabled={busy} className="primary-action">
-                <Mail className="size-4" />
-                {busy ? '…' : sent ? (ja ? 'ログイン' : 'Sign in') : ja ? '確認コードを送信' : 'Send code'}
-              </button>
-              {sent && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="min-h-11 text-sm text-primary"
-                  onClick={() => {
-                    setCode('');
-                    setSent(false);
-                    setError('');
-                  }}
-                >
-                  {ja ? 'メール変更・再送' : 'Change email or resend'}
-                </button>
-              )}
+                <circle cx="94" cy="66" r="18" className="fill-good stroke-card" strokeWidth="4" />
+                <path d="m87 66 5 5 9-10" className="stroke-card" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+              </svg>
+              <h1 className="text-[22px] font-semibold tracking-tight md:text-3xl">{ja ? 'サイトの稼働監視' : 'Uptime monitoring'}</h1>
             </div>
-          </form>
-          <div className="mt-4">
-            <SignInOptions data={data} run={run} />
+            <p className="mt-3 text-sm leading-6 text-muted-foreground md:text-base md:leading-7">
+              {ja
+                ? '大阪・フェニックス・シンガポールの3拠点から監視し、障害や復旧をメール、Discord、Webhook でお知らせします。'
+                : 'Monitor from Osaka, Phoenix and Singapore. Get downtime and recovery alerts by email, Discord or webhook.'}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <h2 className="mb-4 text-xl font-semibold">
+              {data.pending
+                ? ja
+                  ? '二段階認証'
+                  : 'Two-step verification'
+                : sent
+                  ? ja
+                    ? 'メールを確認'
+                    : 'Check your email'
+                  : ja
+                    ? 'ログイン'
+                    : 'Sign in'}
+            </h2>
+            {data.pending ? (
+              <p className="mb-4 text-sm text-muted-foreground">
+                {ja ? 'パスキーでログインを完了してください。' : 'Use your passkey to finish signing in.'}
+              </p>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!busy && !passkeyBusy) void run(sent ? 'login' : 'code', { email, code });
+                }}
+              >
+                {sent && (
+                  <p role="status" className="mb-4 text-sm leading-6 text-muted-foreground">
+                    {ja
+                      ? email + ' に送信したコードを10分以内に入力してください。'
+                      : 'Enter the code sent to ' + email + ' within 10 minutes.'}
+                  </p>
+                )}
+                <label className="block text-sm font-medium">
+                  {sent ? (ja ? '8桁の確認コード' : '8-digit code') : ja ? 'メールアドレス' : 'Email address'}
+                  {sent ? (
+                    <input
+                      key="code"
+                      autoFocus
+                      required
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      pattern="[0-9]{8}"
+                      maxLength={8}
+                      className={field + ' mt-2 h-12 text-center text-xl tracking-[.25em] tabular-nums'}
+                      value={code}
+                      readOnly={busy}
+                      onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
+                    />
+                  ) : (
+                    <input
+                      key="email"
+                      type="email"
+                      required
+                      maxLength={254}
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      className={field + ' mt-2 h-12 font-normal'}
+                      value={email}
+                      readOnly={busy}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  )}
+                </label>
+                {!sent && (
+                  <p className="mt-2 text-[13px] text-muted-foreground">
+                    {ja ? '初回ログイン時にアカウントを作成します。' : 'Your first sign-in creates an account.'}
+                  </p>
+                )}
+                <button disabled={busy || passkeyBusy} className="primary-action mt-5 w-full">
+                  {!sent && <Mail className="size-4" aria-hidden />}
+                  {busy
+                    ? ja
+                      ? '処理中…'
+                      : 'Working…'
+                    : sent
+                      ? ja
+                        ? 'ログイン'
+                        : 'Sign in'
+                      : ja
+                        ? '確認コードを送信'
+                        : 'Send verification code'}
+                </button>
+                {sent && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="mt-2 min-h-11 w-full text-sm text-primary hover:underline"
+                    onClick={() => {
+                      setCode('');
+                      setSent(false);
+                      setError('');
+                    }}
+                  >
+                    {ja ? 'メールアドレスの変更・再送' : 'Change email or resend'}
+                  </button>
+                )}
+              </form>
+            )}
+            {error && (
+              <p role="alert" className="mt-3 rounded-xl bg-bad-soft p-3 text-sm text-bad">
+                {error}
+              </p>
+            )}
+            {!sent && !data.pending && (
+              <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                {ja ? 'または' : 'or'}
+              </div>
+            )}
+            {(!sent || data.pending) && (
+              <fieldset disabled={busy} className="min-w-0">
+                <SignInOptions data={data} run={run} onBusy={setPasskeyBusy} />
+              </fieldset>
+            )}
           </div>
         </section>
       )}
@@ -909,15 +973,29 @@ export default function ServerMonitor() {
       )}
       {(!data?.email || adding || current) && (
         <>
-          <More label={ja ? '回線品質・測定拠点' : 'Connection quality and regions'}>
+          <More
+            label={
+              <span className="flex items-center gap-3">
+                <Activity aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                {ja ? '回線品質・測定拠点' : 'Connection quality and regions'}
+              </span>
+            }
+          >
             <MonitorQuality />
           </More>
-          <More label={ja ? '監視方法と通知条件' : 'Checks and alerts'}>
+          <More
+            label={
+              <span className="flex items-center gap-3">
+                <CircleHelp aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                {ja ? '監視方法と通知条件' : 'Checks and alerts'}
+              </span>
+            }
+          >
             <div className="space-y-2 text-sm text-muted-foreground">
               {ja ? (
                 <>
                   <p>
-                    標準の HTTPS 監視では大阪・フェニックス・シンガポールから HTTPS
+                    最大{monitorLimit}件まで登録できます。標準の HTTPS 監視では大阪・フェニックス・シンガポールから HTTPS
                     でトップページを確認します。2拠点以上の判定が一致した回だけを集計します。転送先はたどらず、HTTP 200〜399
                     を成功とします。稼働率は測定回数に対する成功の割合です。未測定の時間は含みません。
                   </p>
@@ -930,9 +1008,9 @@ export default function ServerMonitor() {
               ) : (
                 <>
                   <p>
-                    Standard HTTPS checks test the root from Osaka, Phoenix and Singapore. Only rounds with two matching votes count.
-                    HTTP 200–399 counts as success without following redirects. Uptime is the share of successful checks, excluding
-                    gaps.
+                    Add up to {monitorLimit} monitors. Standard HTTPS checks test the root from Osaka, Phoenix and Singapore. Only
+                    rounds with two matching votes count. HTTP 200–399 counts as success without following redirects. Uptime is the
+                    share of successful checks, excluding gaps.
                   </p>
                   <p>
                     Two consecutive failures trigger an incident. The next success triggers recovery. Alerts also cover DNS changes
