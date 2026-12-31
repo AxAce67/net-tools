@@ -304,7 +304,7 @@ export function Checks({ items }: { items: Check[] }) {
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
     <details open={open} className="group/detail result-detail">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-[inherit] group-open/detail:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 group-open/detail:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
         {aside !== undefined && <span className="max-w-[45%] text-right text-sm font-normal tabular-nums text-muted-foreground [overflow-wrap:anywhere]">{aside}</span>}
         <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/detail:rotate-180 group-open/detail:text-primary" />

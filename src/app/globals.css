@@ -168,13 +168,16 @@ html {
 @layer components {
   /* Keep adjacent, collapsed detail rows in a single visual group. */
   .result-detail {
-    @apply mt-3 rounded-2xl bg-card;
+    @apply mt-3 bg-card;
+    /* A summary can inherit its radius from the browser's slot instead of details. */
+    &, & > summary { @apply rounded-2xl; }
   }
   .result-detail:not([open]):has(+ .result-detail:not([open])) {
-    @apply rounded-b-sm;
+    &, & > summary { @apply rounded-b-sm; }
   }
   .result-detail:not([open]) + .result-detail:not([open]) {
-    @apply mt-0.5 rounded-t-sm;
+    @apply mt-0.5;
+    &, & > summary { @apply rounded-t-sm; }
   }
   .tool-action {
     @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium hover:bg-accent hover:no-underline disabled:text-muted-foreground disabled:hover:bg-transparent sm:px-3;
