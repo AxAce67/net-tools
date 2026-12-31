@@ -291,18 +291,7 @@ function MobileIndex() {
         >
           {(close) => (
             <>
-              {document.getElementById('result-export') && (
-                <button
-                  className="block min-h-11 w-full rounded-xl px-3 text-left text-primary hover:bg-accent"
-                  onClick={() => {
-                    close();
-                    requestAnimationFrame(() => document.getElementById('result-export')?.focus());
-                  }}
-                >
-                  {ja ? '結果の共有・出力' : 'Share and export'} ↓
-                </button>
-              )}
-              {!items.length && !document.getElementById('result-export') && (
+              {!items.length && (
                 <p className="p-3">{ja ? '見出しがありません。' : 'No headings.'}</p>
               )}
               {items.map((el, i) => (

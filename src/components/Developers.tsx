@@ -270,7 +270,7 @@ export default function Developers({ method }: { method?: Method }) {
           <section className="mt-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
               <h2 className="text-lg font-semibold">{reference}</h2>
-              <a className="inline-flex items-center gap-2 text-sm" href="/api/v1/openapi.json">
+              <a className="tool-action text-primary" href="/api/v1/openapi.json">
                 <FileJson className="size-4" />
                 OpenAPI 3.1
               </a>

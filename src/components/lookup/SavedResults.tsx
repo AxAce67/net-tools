@@ -11,14 +11,16 @@ import { Comparison, useHistory } from './HistoryPanel';
 import { addEntry, entryId, historyHref, target, type AdditionalTest, type Entry } from './history';
 import { isMeTest } from '../me/tests';
 
-const action = 'min-h-10 cursor-pointer text-sm font-medium text-primary hover:underline disabled:text-muted-foreground';
+const action = 'tool-action text-primary';
 
 export function SaveResult({
   tool,
   query,
   parameters = {},
   data,
+  compact = false,
 }: {
+  compact?: boolean;
   tool: AdditionalTest;
   query?: string;
   parameters?: Record<string, string>;
@@ -37,10 +39,11 @@ export function SaveResult({
         target(item) === target({ ...snapshot, receivedAt: '' }),
     );
   return (
-    <div className="my-2 px-1">
+    <div className="flex flex-wrap items-center gap-x-2">
       <button
         type="button"
-        className={action + ' inline-flex items-center gap-2'}
+        className="tool-action text-primary"
+        title={ja ? 'このブラウザの診断履歴に保存' : 'Save to history in this browser'}
         disabled={!!saved || raw === undefined}
         onClick={() => {
           const item = { ...snapshot, receivedAt: new Date().toISOString() };
@@ -49,13 +52,11 @@ export function SaveResult({
         }}
       >
         <History aria-hidden className="size-4" />
-        {saved ? (ja ? '保存済み' : 'Saved') : ja ? '診断履歴に保存' : 'Save to history'}
+        {saved ? (ja ? '保存済み' : 'Saved') : compact ? (ja ? '保存' : 'Save') : ja ? '診断履歴に保存' : 'Save to history'}
       </button>
-      <p className="text-xs text-muted-foreground">
-        {ja
-          ? 'このブラウザに最大20件保存します。ツール一覧の「診断履歴」で比較・削除できます。'
-          : 'Up to 20 results in this browser. Compare or delete them under Tools → History.'}
-      </p>
+      {!compact && <span className="text-xs text-muted-foreground">
+        {ja ? 'このブラウザに最大20件' : 'Up to 20 on this browser'}
+      </span>}
       {(failed || raw === undefined) && (
         <p role="alert">{ja ? 'ブラウザの保存設定と空き容量を確認してください。' : 'Check browser storage settings and space.'}</p>
       )}

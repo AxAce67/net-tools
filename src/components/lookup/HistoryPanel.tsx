@@ -5,7 +5,7 @@ import { useKept } from '../useKept';
 import { isTool } from './tools';
 import Picker from '../Picker';
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useMemo, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, History } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import type { Dictionary } from '@/i18n/dictionaries';
@@ -57,7 +57,7 @@ function fieldName(path: string, regions: Regions) {
 }
 
 type Labels = Dictionary['lookup']['history'];
-const action = 'min-h-9 cursor-pointer text-sm text-primary hover:underline disabled:cursor-default disabled:text-muted-foreground';
+const action = 'tool-action text-primary';
 
 export function Comparison({ saved, current, h, regions }: { regions: Regions; saved: Entry; current: Entry; h: Labels }) {
   const [detailed, setDetailed] = useState(false);
@@ -85,7 +85,7 @@ export function Comparison({ saved, current, h, regions }: { regions: Regions; s
   );
 }
 
-export default function HistoryPanel({ current, locale, t, regions }: { regions: Regions; current?: Entry; locale: Locale; t: Dictionary['lookup'] }) {
+export default function HistoryPanel({ current, locale, t, regions, actions }: { actions?: ReactNode; regions: Regions; current?: Entry; locale: Locale; t: Dictionary['lookup'] }) {
   const router = useRouter();
   const {entries: all, edit, failed, raw} = useHistory();
   const [,setView] = useKept('finder:view','all');
@@ -103,24 +103,21 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
   if (!current && !all.length) return null;
 
   return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)} className="group/history mt-1 min-w-0 text-[13px] [overflow-wrap:anywhere]">
-      <summary className="flex min-h-10 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 px-1 text-muted-foreground [&::-webkit-details-marker]:hidden">
-        <span className="inline-flex min-h-10 items-center gap-1.5 hover:text-primary">
+    <div className="mt-1 min-w-0 text-[13px] [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center text-muted-foreground">
+        <button type="button" className="tool-action" title={h.saveMenu} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           <History aria-hidden className="size-4" />
-          {all.length ? h.title + ' (' + all.length + ')' : h.saveMenu}
-          {baseline && <span className="text-primary">· {h.compare} ({current && changes(baseline,current).length})</span>}
-          <ChevronDown aria-hidden className="size-4 group-open/history:rotate-180" />
-        </span>
-        {current && <span className="ml-auto tabular-nums max-sm:hidden">
-          {t.received} <time dateTime={current.receivedAt} title={date(current)}>{new Date(current.receivedAt).toLocaleTimeString(locale)}</time>
-        </span>}
-      </summary>
+          {locale === 'ja' ? '履歴' : 'History'}
+          <ChevronDown aria-hidden className={expanded ? 'size-4 rotate-180' : 'size-4'} />
+        </button>
+        {actions}
+      </div>
       {expanded && <div className="mb-3 rounded-3xl bg-card px-5 py-3">
         <p className="my-2 text-xs text-muted-foreground">{h.note}</p>
         {(failed || raw === undefined) && <p role="alert">{h.failed}</p>}
         {current && <button className={action} disabled={saved || raw === undefined} onClick={() => edit((items) => addEntry(items, current))}>{saved ? h.saved : h.save}</button>}
         {current && baseline && <>
-          <label className="flex flex-wrap items-center gap-2 font-medium">{h.compare}
+          <label className="flex flex-wrap items-center gap-2 font-medium">{h.compare} ({changes(baseline,current).length})
             <Picker label={h.compare} value={entryId(baseline)} items={matches.map(item=>({value:entryId(item),label:date(item)}))} onChange={setSelected}/>
           </label>
           <Comparison saved={baseline} current={current} h={h} regions={regions} />
@@ -145,6 +142,6 @@ export default function HistoryPanel({ current, locale, t, regions }: { regions:
           router.push('/' + locale + '/lookup');
         }}>{locale==='ja'?'すべての履歴を管理':'Manage all history'} →</button>}
       </div>}
-    </details>
+    </div>
   );
 }

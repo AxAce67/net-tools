@@ -156,7 +156,8 @@ export function CopyButton({ text, labels, small = false }: { text: string | (()
           setTimeout(() => setFailed(false), 2000);
         }
       }}
-      className="-my-2 inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 sm:h-9 text-[13px] font-medium text-primary hover:bg-accent"
+      title={small ? labels.copy : undefined}
+      className="tool-action -my-2 shrink-0 text-primary"
     >
       {copied ? <CheckIcon aria-hidden className="size-3.5" /> : <Copy aria-hidden className="size-3.5" />}
       <span aria-live="polite" className={small && !failed ? 'sr-only' : undefined}>{failed ? (ja ? 'コピーできません' : 'Copy failed') : copied ? labels.copied : labels.copy}</span>
@@ -302,11 +303,11 @@ export function Checks({ items }: { items: Check[] }) {
 /** One topic of supporting detail, closed by default. One `More` per topic, so that its label says exactly what opens. */
 export function More({ label, aside, open, children }: { label: ReactNode; aside?: ReactNode; /** Open from the start. */ open?: boolean; children: ReactNode }) {
   return (
-    <details open={open} className="group mt-3 rounded-2xl bg-card open:ring-1 open:ring-border">
-      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 rounded-2xl group-open:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
+    <details open={open} className="group/detail result-detail">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-[inherit] group-open/detail:text-primary px-4 py-3 text-[15px] font-medium hover:bg-accent sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
         {aside !== undefined && <span className="max-w-[45%] text-right text-sm font-normal tabular-nums text-muted-foreground [overflow-wrap:anywhere]">{aside}</span>}
-        <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open:rotate-180 group-open:text-primary" />
+        <ChevronDown aria-hidden className="size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/detail:rotate-180 group-open/detail:text-primary" />
       </summary>
       <div className="px-4 pt-1 pb-4 sm:px-6 [overflow-wrap:anywhere]">
         <InCard value={true}>{children}</InCard>

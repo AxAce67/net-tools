@@ -5,7 +5,7 @@ import { examples, localReport } from '@/lib/labs';
 import { domainName } from '@/lib/expiry';
 import type { Lab } from './lookup/tools';
 import { fetchTool } from './lookup/tools';
-import { Card, CopyButton, pill } from './ui';
+import { Card, CopyButton } from './ui';
 
 async function onlineReport(tool: Lab, value: string, ja: boolean) {
   const inputs = value.trim().split(/\s+/);
@@ -166,11 +166,11 @@ export default function LabView({ tool }: { tool: Lab }) {
             <button disabled={busy || !value.trim()} className="primary-action">
               {busy ? '…' : online ? (ja ? '確認する' : 'Check') : ja ? '実行' : 'Run'}
             </button>
-            <button className={pill(false, true)} type="button" disabled={busy} onClick={() => change(examples[tool])}>
+            <button className="tool-action text-primary" type="button" disabled={busy} onClick={() => change(examples[tool])}>
               {ja ? '例を入力' : 'Use example'}
             </button>
             {value && (
-              <button className="px-2 text-sm text-primary" type="button" disabled={busy} onClick={() => change('')}>
+              <button className="tool-action text-muted-foreground" type="button" disabled={busy} onClick={() => change('')}>
                 {ja ? '消去' : 'Clear'}
               </button>
             )}

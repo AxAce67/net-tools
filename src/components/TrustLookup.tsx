@@ -35,14 +35,18 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
   const [origin, setOrigin] = useState(asn);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Chain | OriginReport | { error: string } | null>(null);
+  const [timing, setTiming] = useState<{receivedAt:string;elapsedMs:number}>();
   const api = '/api/' + kind + '?' + new URLSearchParams({ q, ...(asn ? { asn } : {}) });
   useEffect(() => {
     if (!q) return;
     const controller = new AbortController();
+    const start = performance.now();
     fetch(api, { signal: controller.signal, cache: 'no-store' })
       .then((r) => r.json())
       .then((data) => {
-        if (!controller.signal.aborted) setResult(data);
+        if (controller.signal.aborted) return;
+        setTiming({receivedAt:new Date().toISOString(),elapsedMs:Math.round(performance.now()-start)});
+        setResult(data);
       })
       .catch(() => {
         if (!controller.signal.aborted) setResult({ error: 'failed' });
@@ -84,7 +88,7 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
           />
         </label>
       )}
-      <div className="my-3 flex flex-wrap gap-x-4 px-1 text-sm">
+      {(!q || (result && "error" in result)) && <div className="my-3 flex flex-wrap gap-x-4 px-1 text-sm">
         {(dns ? ['cloudflare.com', 'example.org'] : ['1.1.1.1', '1.1.1.0/24']).map((example) => (
           <Link
             className="py-1"
@@ -95,7 +99,7 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
             {example.includes('/') ? ' · AS13335' : ''}
           </Link>
         ))}
-      </div>
+      </div>}
       {q &&
         (!result ? (
           <Loading label={ja ? '照会中' : 'Checking'} />
@@ -117,9 +121,11 @@ function Query({ kind, q, asn }: { kind: Kind; q: string; asn: string }) {
           />
         ) : (
           <>
+            <div className="my-1 flex flex-wrap items-center">
+              <SaveResult compact tool={kind} query={q} parameters={asn?{asn}:{}} data={result}/>
+              {timing && <ResultActions {...timing} command={`curl 'https://net.aki.sh${api}'`} api={api} json={() => JSON.stringify(result, null, 2)} />}
+            </div>
             {result.kind === 'dnssec' ? <Dns data={result} /> : <Rpki data={result} />}
-            <SaveResult tool={kind} query={q} parameters={asn?{asn}:{}} data={result}/>
-            <ResultActions command={`curl 'https://net.aki.sh${api}'`} api={api} json={() => JSON.stringify(result, null, 2)} />
           </>
         ))}
     </>

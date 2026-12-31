@@ -147,11 +147,19 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
         </p>
       )}
 
-      <div className="flow-root">
-      {state?.status==='done'&&<button type="button" className="float-right ml-2 mt-1 min-h-10 rounded-full px-3 text-[13px] text-primary hover:bg-accent" onClick={()=>document.getElementById('result-export')?.focus()}>{ja?'共有・出力':'Export'} ↓</button>}
-      <HistoryPanel regions={common.regions} locale={locale} t={t} current={state?.status === 'done' ? {
+      <HistoryPanel regions={common.regions} locale={locale} t={t}
+        actions={state?.status === 'done' && (
+          <ResultActions api={key} command={curlFor(tool,query,locale,extras)}
+            json={()=>JSON.stringify({query, parameters:extras,...state.result},null,2)}
+            receivedAt={state.result.receivedAt} elapsedMs={state.result.elapsedMs}
+            cache={(state.result.cache === 'hit' || state.result.cache === 'shared') && <span title={t.cacheNote}>
+              {state.result.cache === 'hit' ? t.cacheHit : t.sharedRequest}
+            </span>}
+          />
+        )}
+        current={state?.status === 'done' ? {
         tool, query, parameters: extras, data: state.result.data, receivedAt: state.result.receivedAt,
-      } : undefined} /></div>
+      } : undefined} />
       <div className={state?.status === 'done' ? 'mt-1' : 'mt-4'}>
         {state?.status === 'loading' && (tool==='ping'||tool==='propagation'?<RegionProgress rows={state.progress??[]} common={common} t={t}/>:<Waiting label={t.tools[tool].name+" · "+t.checking} />)}
         {state?.status === 'error' && <><ErrorBox message={t.errors[state.error] ?? t.errors.lookup_failed} /><button className="min-h-11 px-3 text-sm text-primary" onClick={submit}>{ja?'再試行':'Retry'}</button></>}
@@ -176,17 +184,8 @@ export default function LookupTool({ tool, locale, t, common, names }: { tool: T
             <Result key={key} result={state.result} t={t} common={common} locale={locale} />
             {related.length>0&&<nav aria-label={ja?'同じ対象を調べる':'Check the same target'} className="mt-5 flex flex-wrap items-center gap-2 text-sm">
               <span className="mr-1 text-muted-foreground">{ja?'関連ツール':'Related tools'}</span>
-              {related.map(id=><Link key={id} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-card px-4 hover:bg-accent hover:no-underline" href={'/'+locale+'/lookup/'+id+'?q='+encodeURIComponent(query)}>{t.tools[id].name} <ArrowRight aria-hidden className="size-3.5"/></Link>)}
+              {related.map(id=><Link key={id} className="tool-action text-primary" href={'/'+locale+'/lookup/'+id+'?q='+encodeURIComponent(query)}>{t.tools[id].name} <ArrowRight aria-hidden className="size-3.5"/></Link>)}
             </nav>}
-            <ResultActions api={key} command={curlFor(tool,query,locale,extras)}
-              json={()=>JSON.stringify({query, parameters:extras,...state.result},null,2)}
-              meta={<span title={t.cacheNote}>
-                {t.received} <time dateTime={state.result.receivedAt}>{new Date(state.result.receivedAt).toLocaleString(locale)}</time>
-                {' · '}{state.result.elapsedMs} ms
-                {state.result.cache === 'hit' && ` · ${t.cacheHit}`}
-                {state.result.cache === 'shared' && ` · ${t.sharedRequest}`}
-              </span>}
-            />
           </>
         )}
         {isGuide(guide) && (state?.status === 'error' || state?.status === 'done') && (

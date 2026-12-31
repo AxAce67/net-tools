@@ -54,10 +54,10 @@ export function CodeSample({ code, title, json }: { code: string; title: string;
   const [raw, toggle] = useState(false);
   return (
     <div className="min-w-0 rounded-2xl bg-background p-3 sm:p-4">
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <div className="mb-1 -mt-1 flex min-h-11 flex-wrap items-center gap-1 text-xs text-muted-foreground">
         <span className="mr-auto font-medium">{title}</span>
         {json !== undefined && (
-          <button className="min-h-8 text-primary" type="button" onClick={() => toggle(!raw)}>
+          <button className="tool-action text-primary" type="button" onClick={() => toggle(!raw)}>
             {raw ? (ja ? 'ツリー' : 'Tree') : ja ? 'プレーン表示' : 'Raw'}
           </button>
         )}

@@ -46,7 +46,7 @@ type Command = (action: string, params?: Record<string, unknown>) => Promise<boo
 const field = 'min-h-11 min-w-0 w-full bg-background border border-input rounded-xl px-3';
 const card = 'rounded-3xl bg-card p-4 sm:p-6 space-y-3';
 const sub = 'text-sm text-muted-foreground';
-const action = 'min-h-11 text-sm font-medium text-primary hover:underline';
+const action = 'tool-action text-primary';
 export function SignInOptions({ data, run, onBusy }: { data: Dashboard; run: Command; onBusy?: (busy: boolean) => void }) {
   const ja = useLocale() === 'ja';
   const [error, setError] = useState('');

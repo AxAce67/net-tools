@@ -166,6 +166,19 @@ html {
 }
 
 @layer components {
+  /* Keep adjacent, collapsed detail rows in a single visual group. */
+  .result-detail {
+    @apply mt-3 rounded-2xl bg-card;
+  }
+  .result-detail:not([open]):has(+ .result-detail:not([open])) {
+    @apply rounded-b-sm;
+  }
+  .result-detail:not([open]) + .result-detail:not([open]) {
+    @apply mt-0.5 rounded-t-sm;
+  }
+  .tool-action {
+    @apply inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2 text-[13px] font-medium hover:bg-accent hover:no-underline disabled:text-muted-foreground disabled:hover:bg-transparent sm:px-3;
+  }
   .primary-action, .quiet-action {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap hover:no-underline;
   }
